@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "circuit-diagram"
+version = "0.1.0"
+description = "Generate Irwin & Nelms style circuit diagrams as SVG, from a netlist"
+readme = "README.md"
+requires-python = ">=3.10"
+keywords = ["circuit", "schematic", "diagram", "svg", "netlist", "electronics"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Topic :: Multimedia :: Graphics",
+]
+dependencies = [
+    # Typesets LaTeX labels into SVG outlines, so figures need no font.
+    "matplotlib>=3.7",
+    # Planarity testing and the automatic layout engine (circuit_diagram/_engine).
+    "networkx>=3.0",
+]
+
+[project.optional-dependencies]
+# Unit tests and linting.
+dev = ["pytest>=7", "pyflakes>=3"]
+# Running and re-executing the example notebook.
+notebook = ["jupyter", "nbformat>=5", "nbclient>=0.7", "ipython>=8"]
+# The art calibration scripts in tools/, which measure reference figures.
+tools = ["numpy", "pillow", "scipy"]
+
+[tool.setuptools.packages.find]
+include = ["circuit_diagram*"]
+
+[tool.setuptools.package-data]
+# The vendored engine's provenance note travels with the code it describes.
+"circuit_diagram._engine" = ["README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

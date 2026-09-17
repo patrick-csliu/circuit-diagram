@@ -1,0 +1,21 @@
+# Generated output (the figure gallery, and wherever an example is run)
+out/
+
+# Scratch space, not part of the project
+temp/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Editors
+.vscode/

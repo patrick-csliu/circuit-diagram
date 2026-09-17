@@ -1,0 +1,190 @@
+"""Placement: where components sit.
+
+Placement is optional, but authoritative when given. Each entry states a
+component's endpoints; the first endpoint is the component's first-listed pin,
+which for a two-terminal part is ``p``, the ``+`` terminal.
+
+Corners come from ``wire`` components that appear only here. A wire is
+electrically a short, so it gives a net its drawn geometry without altering the
+topology the netlist declares.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+from .model import Circuit, Component
+
+#: Coordinates within this distance are the same point. Placement is written by
+#: hand on a nominal integer grid, so the tolerance only has to absorb the
+#: rounding in values like 0.1+0.2 -- not any real modelling slack.
+EPS = 1e-6
+
+
+class PlacementError(ValueError):
+    """A placement entry is malformed or inconsistent with the netlist."""
+
+
+@dataclass(frozen=True)
+class Point:
+    x: float
+    y: float
+
+    def __sub__(self, other: "Point") -> tuple[float, float]:
+        return self.x - other.x, self.y - other.y
+
+    def distance(self, other: "Point") -> float:
+        return math.hypot(*(self - other))
+
+    def key(self) -> tuple[int, int]:
+        """Quantised identity, so coincident endpoints hash together."""
+        q = 1.0 / EPS
+        return round(self.x * q), round(self.y * q)
+
+    def __str__(self) -> str:
+        def n(v: float) -> str:
+            return f"{v:g}"
+        return f"({n(self.x)},{n(self.y)})"
+
+
+@dataclass
+class Placement:
+    """One component's drawn segment."""
+
+    name: str
+    start: Point
+    end: Point
+    #: Set for wires, which exist only here and have no netlist row.
+    virtual: bool = False
+
+    @property
+    def length(self) -> float:
+        return self.start.distance(self.end)
+
+    @property
+    def angle(self) -> float:
+        """Direction from start to end, in radians."""
+        dx, dy = self.end - self.start
+        return math.atan2(dy, dx)
+
+    def endpoints(self) -> tuple[Point, Point]:
+        return self.start, self.end
+
+
+_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)"
+_SEG = re.compile(
+    rf"^\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*-\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*$"
+)
+
+
+def parse_segment(text: object, name: str) -> tuple[Point, Point]:
+    """Parse ``"(x1,y1)-(x2,y2)"``, or a pair of coordinate pairs."""
+    if isinstance(text, str):
+        m = _SEG.match(text)
+        if not m:
+            raise PlacementError(
+                f"{name}: cannot read placement {text!r}; "
+                f'expected "(x1,y1)-(x2,y2)"'
+            )
+        x1, y1, x2, y2 = (float(g) for g in m.groups())
+    else:
+        try:
+            (x1, y1), (x2, y2) = text  # type: ignore[misc]
+            x1, y1, x2, y2 = float(x1), float(y1), float(x2), float(y2)
+        except (TypeError, ValueError) as exc:
+            raise PlacementError(
+                f"{name}: cannot read placement {text!r}; expected "
+                f'"(x1,y1)-(x2,y2)" or ((x1,y1),(x2,y2))'
+            ) from exc
+
+    start, end = Point(x1, y1), Point(x2, y2)
+    if start.distance(end) < EPS:
+        raise PlacementError(
+            f"{name}: placement is zero-length at {start}"
+        )
+    return start, end
+
+
+def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
+    """Build placements from ``{name: segment}``.
+
+    Names not in the netlist are taken to be wires, which is the only kind of
+    component that may appear here and nowhere else.
+    """
+    placements: dict[str, Placement] = {}
+
+    for name, text in entries.items():
+        if not isinstance(name, str):
+            raise PlacementError(f"placement key must be a string, got {name!r}")
+        start, end = parse_segment(text, name)
+
+        comp = circuit.components.get(name)
+        if comp is None:
+            # Not in the netlist, so it must be a wire adding corners.
+            placements[name] = Placement(name, start, end, virtual=True)
+            continue
+
+        if comp.is_relation:
+            raise PlacementError(
+                f"{name}: a {comp.type.name} is a relation between components "
+                f"and has no placement of its own; it is drawn from the "
+                f"placements of {' and '.join(comp.nodes)}"
+            )
+        _check_length(comp, start, end)
+        placements[name] = Placement(name, start, end)
+
+    return placements
+
+
+def _check_length(comp: Component, start: Point, end: Point) -> None:
+    """A segment must be long enough to hold the symbol's fixed-length body."""
+    from .style import BODY_LENGTH
+
+    if comp.type.name == "gnd":
+        return
+    length = start.distance(end)
+    if length + EPS < BODY_LENGTH:
+        raise PlacementError(
+            f"{comp.name}: segment {start}-{end} is {length:g} units long, "
+            f"shorter than the {BODY_LENGTH:g}-unit body of a "
+            f"{comp.type.name}. Body length is fixed by the art; leads absorb "
+            f"slack, so a segment cannot be shorter than its body."
+        )
+
+
+def pin_points(comp: Component, placement: Placement) -> dict[str, Point]:
+    """Map each connected pin of ``comp`` to a drawn point.
+
+    Two-terminal parts run first-pin to second-pin along the segment. Multi-pin
+    parts are handled by their symbol builder, which owns the geometry; until
+    those land, only their first two pins are placed.
+    """
+    pins = comp.connected_pins
+    if not pins:
+        return {}
+    points = {pins[0]: placement.start}
+    if len(pins) > 1:
+        points[pins[1]] = placement.end
+    return points
+
+
+def wire_endpoints(placement: Placement) -> dict[str, Point]:
+    return {"p": placement.start, "n": placement.end}
+
+
+def is_wire(name: str, circuit: Circuit) -> bool:
+    return name not in circuit.components
+
+
+__all__ = [
+    "EPS",
+    "Placement",
+    "PlacementError",
+    "Point",
+    "is_wire",
+    "parse_placement",
+    "parse_segment",
+    "pin_points",
+    "wire_endpoints",
+]

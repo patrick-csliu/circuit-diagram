@@ -1,0 +1,65 @@
+# Vendored: `circuitdraw`
+
+A **verbatim copy** of the `circuitdraw` package from the separate project
+`circuit-diagram-network`, first taken 2026-09-15 and last re-synced 2026-09-17.
+
+It is not ours. Nothing in this directory is edited — not for style, not to fix
+a bug we hit here. A bug found here is fixed *there*, and then re-synced. That
+is what keeps the diff below meaningful: if it prints nothing, this copy is the
+upstream algorithm exactly, and any difference in behaviour is in our adapter.
+
+## Sync history
+
+- **2026-09-15** — first copy.
+- **2026-09-17** — pin-aware path covers. A net pinned to the left or right may
+  only sit at the end of a contracted row, and when there are side pins the
+  search also offers covers made of a single path. Before this, the engine only
+  ever built maximal flattenings, so a K4 with its source pinned left (the
+  Wheatstone bridge, the lattice) could never be a ladder and fell back to a 4×4
+  staircase. Rows are now also laid out in the direction a pinned member needs.
+  Every public name used here is unchanged; the new parameters are optional.
+
+## Re-sync
+
+```bash
+cp ../circuit-diagram-network/circuitdraw/*.py circuit_diagram/_engine/
+```
+
+## Check it is still a faithful copy
+
+```bash
+diff -r --exclude=__pycache__ --exclude=README.md \
+    circuit_diagram/_engine ../circuit-diagram-network/circuitdraw
+```
+
+## Why a copy rather than an import
+
+An earlier version loaded the sibling project by file path. That project was
+then restructured — `visibility_layout.py` and `orthogonal_layout.py` became the
+`circuitdraw` package — and every automatic placement in this project broke at
+once. A layout engine is not something to reach across a directory boundary for.
+
+Every import inside these modules is relative, so the copy needs no edits at all.
+
+## What this package is used for
+
+`circuit_diagram/network_layout.py` is the only caller, and it uses five names:
+
+| name | for |
+|---|---|
+| `check_planar_topology` | the planarity gate, with a Kuratowski certificate |
+| `Constraints` | ground at the bottom, ports at the borders |
+| `build_orthogonal_layout` | the drawing |
+| `set_search_level` | how hard to search for a tight one |
+| `verify_drawing` | an independent check, used by the tests |
+
+**`octilinear.py` is never called.** It allows 45-degree wires; this project's
+art is orthogonal, and a diagonal segment is not a thing any figure here may
+contain. It is copied only so that the diff above stays clean.
+
+`svg.py` and `cases.py` are likewise unused — this package renders its own art
+and generates its own test corpus.
+
+## What it needs
+
+`networkx`, and nothing else beyond the standard library.

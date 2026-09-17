@@ -1,0 +1,175 @@
+"""Fill in the wires when every component is already placed.
+
+Giving every component's coordinates and leaving the wiring out is a normal way
+to draw a circuit: the components are where you want them, and the rails between
+them are bookkeeping. This works that bookkeeping out.
+
+Nothing here moves a component. The coordinates you gave are kept exactly; all
+that is added is wire between pins that the netlist says are the same net and the
+drawing has left apart. Supply all the wires yourself and nothing is added.
+
+What it will route:
+
+* pins that share a ``y`` (or share an ``x``) -- a straight run between
+  consecutive ones, which is the ordinary rail;
+* a net with exactly two pins that are not in line -- an L through one corner,
+  taking whichever corner crosses nothing.
+
+Anything else is refused by name rather than guessed at. Three scattered pins
+need a judgement about where the wire should run that belongs to you.
+"""
+from __future__ import annotations
+
+from .model import Circuit
+from .place import EPS, Placement, Point
+
+Seg = tuple[float, float, float, float]
+
+
+class RoutingError(ValueError):
+    """The wires cannot be filled in automatically."""
+
+
+def _orient(v: float) -> float:
+    return 0.0 if abs(v) < EPS else (1.0 if v > 0 else -1.0)
+
+
+def _crosses(a: Seg, b: Seg) -> bool:
+    """Do two segments meet anywhere but a shared endpoint or a T-junction?
+
+    The same rule the drawing is held to everywhere else: touching end to end is
+    a connection, an endpoint landing on another segment's interior is a
+    T-junction, and anything else is a crossing.
+    """
+    def side(px, py, qx, qy, rx, ry):
+        return _orient((qx - px) * (ry - py) - (qy - py) * (rx - px))
+
+    def on(px, py, ax, ay, bx, by):
+        if side(ax, ay, bx, by, px, py):
+            return False
+        dot = (px - ax) * (bx - ax) + (py - ay) * (by - ay)
+        return -EPS <= dot <= (bx - ax) ** 2 + (by - ay) ** 2 + EPS
+
+    ax, ay, bx, by = a
+    cx, cy, dx, dy = b
+    o = [side(ax, ay, bx, by, cx, cy), side(ax, ay, bx, by, dx, dy),
+         side(cx, cy, dx, dy, ax, ay), side(cx, cy, dx, dy, bx, by)]
+    hit = (o[0] != o[1] and o[2] != o[3]) or any(
+        [o[0] == 0 and on(cx, cy, ax, ay, bx, by),
+         o[1] == 0 and on(dx, dy, ax, ay, bx, by),
+         o[2] == 0 and on(ax, ay, cx, cy, dx, dy),
+         o[3] == 0 and on(bx, by, cx, cy, dx, dy)])
+    if not hit:
+        return False
+    ends_a = {(ax, ay), (bx, by)}
+    ends_b = {(cx, cy), (dx, dy)}
+    if ends_a & ends_b:
+        return False
+    tee = (any(on(px, py, cx, cy, dx, dy) for px, py in ends_a)
+           or any(on(px, py, ax, ay, bx, by) for px, py in ends_b))
+    return not tee
+
+
+def crossings(segments: dict[str, Seg]) -> list[tuple[str, str]]:
+    """Every pair of segments that genuinely crosses."""
+    items = sorted(segments.items())
+    return [(n1, n2) for i, (n1, s1) in enumerate(items)
+            for n2, s2 in items[i + 1:] if _crosses(s1, s2)]
+
+
+def _segments(placements: dict[str, Placement]) -> dict[str, Seg]:
+    return {n: (p.start.x, p.start.y, p.end.x, p.end.y)
+            for n, p in placements.items()}
+
+
+def _piece_of(groups: list[list[Point]]) -> dict[tuple[float, float], int]:
+    return {(p.x, p.y): i for i, g in enumerate(groups) for p in g}
+
+
+def _straight_run(points: list[tuple[float, float]], groups) -> list[Seg]:
+    """Consecutive points along a rail, joined where they are not joined yet."""
+    piece = _piece_of(groups)
+    joined = {i: i for i in range(len(groups))}
+
+    def root(i):
+        while joined[i] != i:
+            joined[i] = joined[joined[i]]
+            i = joined[i]
+        return i
+
+    out: list[Seg] = []
+    for a, b in zip(points, points[1:]):
+        if abs(a[0] - b[0]) < EPS and abs(a[1] - b[1]) < EPS:
+            continue                                    # two pins on one spot
+        ra, rb = root(piece[a]), root(piece[b])
+        if ra == rb:
+            continue                                    # already connected
+        joined[rb] = ra
+        out.append((a[0], a[1], b[0], b[1]))
+    return out
+
+
+def _elbow(a: tuple[float, float], b: tuple[float, float],
+           through: tuple[float, float]) -> list[Seg]:
+    return [(a[0], a[1], through[0], through[1]),
+            (through[0], through[1], b[0], b[1])]
+
+
+def complete(circuit: Circuit, placements: dict[str, Placement]
+             ) -> dict[str, str]:
+    """Wires to add so every net is drawn in one piece.
+
+    Returns ``{name: "(x1,y1)-(x2,y2)"}``, empty when nothing is missing.
+    Raises :class:`RoutingError` for a net it will not guess at.
+    """
+    from .validate import pieces
+
+    existing = _segments(placements)
+    added: dict[str, Seg] = {}
+
+    for net, groups in sorted(pieces(circuit, placements).items()):
+        if len(groups) < 2:
+            continue                                    # already in one piece
+        points = sorted({(p.x, p.y) for g in groups for p in g})
+        flat = len({y for _, y in points}) == 1
+        upright = len({x for x, _ in points}) == 1
+
+        if flat or upright:
+            runs = _straight_run(
+                sorted(points, key=lambda q: (q[1], q[0]) if upright else q),
+                groups)
+        elif len(points) == 2:
+            (a, b) = points
+            runs = None
+            for corner in ((b[0], a[1]), (a[0], b[1])):
+                trial = _elbow(a, b, corner)
+                busy = dict(existing) | {f"_t{i}": s for i, s in enumerate(added.values())}
+                if not any(_crosses(t, s) for t in trial for s in busy.values()):
+                    runs = trial
+                    break
+            if runs is None:
+                raise RoutingError(
+                    f"net {net!r} needs a wire that turns a corner, and both "
+                    f"corners cross something already drawn. Add that wire in "
+                    f"`place` yourself.")
+        else:
+            raise RoutingError(
+                f"net {net!r} is drawn in {len(groups)} pieces whose pins are "
+                f"not in one line ({', '.join(f'({x:g},{y:g})' for x, y in points)}), "
+                f"so where the wire should run is a judgement call. Add that "
+                f"wire in `place` yourself, or leave the placement out entirely "
+                f"and let the whole circuit be laid out.")
+
+        for i, seg in enumerate(runs):
+            added[f"W_{net}_{i}"] = seg
+
+    clashes = crossings(existing | added)
+    fresh = [c for c in clashes if c[0] in added or c[1] in added]
+    if fresh:
+        raise RoutingError(
+            "the wires needed here would cross the drawing: "
+            + ", ".join(f"{a} over {b}" for a, b in fresh)
+            + ". Add them in `place` yourself.")
+
+    return {n: f"({s[0]:g},{s[1]:g})-({s[2]:g},{s[3]:g})"
+            for n, s in added.items()}

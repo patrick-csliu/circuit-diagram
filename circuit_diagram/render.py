@@ -1,0 +1,136 @@
+"""Emit SVG.
+
+Everything upstream works in grid units; the single ``scale`` on the root group
+is the only place output size is decided.
+"""
+from __future__ import annotations
+
+from xml.sax.saxutils import escape
+
+from .layout import Drawing, bounds, build
+from .model import Circuit
+from .place import Placement
+from .style import SCALE
+from .symbols import Circle, Path, Primitive
+from .validate import check
+
+#: Blank space around the circuit, in grid units.
+MARGIN = 0.9
+
+
+def _fmt(v: float) -> str:
+    return f"{v:g}"
+
+
+def _primitive(p: Primitive) -> str:
+    if isinstance(p, Path):
+        return (
+            f'<path d="{p.d}" fill="{p.fill}" stroke="{p.stroke}" '
+            f'stroke-width="{_fmt(p.width)}" stroke-linejoin="{p.linejoin}" '
+            f'stroke-linecap="{p.linecap}"/>'
+        )
+    if isinstance(p, Circle):
+        return (
+            f'<circle cx="{_fmt(p.cx)}" cy="{_fmt(p.cy)}" r="{_fmt(p.r)}" '
+            f'fill="{p.fill}" stroke="{p.stroke}" '
+            f'stroke-width="{_fmt(p.width)}"/>'
+        )
+    raise TypeError(f"cannot render {type(p).__name__}")
+
+
+def to_svg(circuit: Circuit, placements: dict[str, Placement],
+           scale: float = SCALE, title: str | None = None,
+           validate: bool = True, background: str | None = "#ffffff",
+           label_sides: dict[str, str] | None = None,
+           annotations=()) -> str:
+    """Render a placed circuit to an SVG document.
+
+    The art is black-on-white, so a white ``background`` is the default. Pass
+    ``None`` for a transparent document.
+
+    Corner rounding is not a parameter: it is art, always on, at
+    ``style.CORNER_RADIUS``. See ``layout.build``.
+    """
+    if validate:
+        check(circuit, placements)
+
+    drawing: Drawing = build(circuit, placements, label_sides, annotations)
+    x0, y0, x1, y1 = bounds(circuit, placements, drawing)
+    x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
+    w, h = (x1 - x0) * scale, (y1 - y0) * scale
+
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_fmt(w)}" '
+        f'height="{_fmt(h)}" viewBox="0 0 {_fmt(w)} {_fmt(h)}">'
+    ]
+    if title:
+        out.append(f"<title>{escape(title)}</title>")
+    if background:
+        out.append(
+            f'<rect width="{_fmt(w)}" height="{_fmt(h)}" fill="{background}"/>')
+    out.append(
+        f'<g transform="scale({_fmt(scale)}) '
+        f'translate({_fmt(-x0)},{_fmt(-y0)})">'
+    )
+
+    # Corner fillets first. They sit at bends, where nothing else is drawn, so
+    # the order is not load-bearing -- but under is the safe side, and the
+    # shortened stubs these arcs join are ordered inside their own item.
+    if drawing.corners:
+        out.append('<g id="corners">')
+        out.extend(_primitive(p) for p in drawing.corners)
+        out.append("</g>")
+
+    # Two layers, not one pass per component. Every wire and every lead
+    # (under=True) is painted before any component body, so a body always sits
+    # over whatever wire ends on it -- including a wire or lead belonging to a
+    # *different* component painted later. Ordering only inside each component
+    # missed that: a port has no leads of its own, its terminals sit exactly
+    # where other components' leads end, and those leads painted over it.
+    # Primitive order within each layer is item.primitives' own, which
+    # corner-rounding and several tests rely on positionally.
+    for layer, suffix in ((True, "-leads"), (False, "")):
+        for item in drawing.items:
+            prims = [p for p in item.primitives if p.under == layer]
+            if not prims:
+                continue
+            # A bare wire is all wiring, so it keeps its own name; a
+            # component's body keeps the plain id and its leads get a suffix.
+            has_body = any(not p.under for p in item.primitives)
+            name = item.name + (suffix if has_body else "")
+            out.append(
+                f'<g id="{escape(name)}" transform="translate('
+                f'{_fmt(item.cx)},{_fmt(item.cy)}) rotate({_fmt(item.angle)})">'
+            )
+            out.extend(_primitive(p) for p in prims)
+            out.append("</g>")
+
+    if drawing.dots:
+        out.append('<g id="junctions">')
+        out.extend(_primitive(d) for d in drawing.dots)
+        out.append("</g>")
+
+    if drawing.overlay:
+        out.append('<g id="annotations">')
+        out.extend(_primitive(p) for p in drawing.overlay)
+        out.append("</g>")
+
+    for text in drawing.labels:
+        out.append(
+            f'<g id="label-{escape(text.name)}" transform="translate('
+            f'{_fmt(text.x)},{_fmt(text.y)})">'
+            f'<path d="{text.d}" fill="{text.color}" stroke="none"/></g>'
+        )
+
+    out.append("</g></svg>")
+    return "\n".join(out)
+
+
+def write_svg(path, circuit: Circuit, placements: dict[str, Placement],
+              **kw) -> Drawing:
+    """Render to ``path``. Returns the drawing, so callers can see what was skipped."""
+    svg = to_svg(circuit, placements, **kw)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(svg)
+    return build(circuit, placements, kw.get("label_sides"),
+                 kw.get("annotations", ()))

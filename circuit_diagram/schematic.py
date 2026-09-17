@@ -1,0 +1,240 @@
+"""A schematic: a circuit *and* how it is drawn, in one JSON file.
+
+The three layers a figure is made of -- netlist, placement, annotations -- are
+normally passed as Python objects and exist only for the length of a call. A
+schematic is those same layers written down, so a figure becomes a file you can
+keep, diff, edit by hand and draw again later.
+
+It is not a placement, and deliberately not called one. A *placement* is the
+geometry mapping and nothing else; it cannot draw a circuit on its own, because
+what makes ``R1`` a resistor is the netlist. A *schematic* carries both, which
+is what the word means in EDA, and so is the thing that draws alone::
+
+    draw_schematic("jpa.schematic.json", "jpa.svg")
+
+The format is ordinary JSON with no cleverness in it:
+
+    {
+      "version": 1,
+      "title": "Josephson parametric amplifier",
+      "netlist": [["port", "P1", ["1", "0"], "P"],
+                  ["R", "R1", ["1", "0"], "R"]],
+      "placement": {"P1": "(0,0)-(0,3)", "R1": "(3,0)-(3,3)"},
+      "label_sides": {"R1": "left"},
+      "annotations": [{"kind": "voltage", "component": "R1",
+                       "label": "v_1", "side": "left"}]
+    }
+
+``placement`` is **exactly** the mapping you would pass to :class:`Diagram`, so
+a list and a file are interchangeable -- which is the point of writing it this
+way rather than as a list of records. ``netlist`` rows are JSON arrays rather
+than tuples, and ``parse_netlist`` already accepts those unchanged.
+
+Only ``version``, ``netlist`` and ``placement`` are required. ``version`` is
+checked on load so that a later format change fails by name instead of drawing
+something subtly wrong.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from .annotate import Voltage
+from .model import Circuit
+
+#: Bumped only for a change an old reader could not survive. Adding an optional
+#: key is not such a change.
+SCHEMATIC_VERSION = 1
+
+_REQUIRED = ("netlist", "placement")
+
+
+class SchematicError(ValueError):
+    """A schematic file is malformed, or is a version this cannot read."""
+
+
+# --- building one -----------------------------------------------------------
+
+def netlist_rows(circuit: Circuit) -> list[list]:
+    """The netlist, back in the form it was written in.
+
+    Rebuilt from the parsed circuit rather than kept as handed in, so what gets
+    written is what was actually understood -- node names normalised to
+    strings, every optional pin explicit.
+    """
+    return [[c.type.name, c.name, list(c.nodes), c.label]
+            for c in circuit.components.values()]
+
+
+def _annotation_rows(annotations) -> list[dict]:
+    rows = []
+    for note in annotations:
+        if not isinstance(note, Voltage):
+            raise SchematicError(
+                f"cannot write a {type(note).__name__} annotation: only "
+                f"Voltage is serialisable so far."
+            )
+        rows.append({"kind": "voltage", "component": note.component,
+                     "label": note.label, "side": note.side})
+    return rows
+
+
+def _annotations_from(rows) -> tuple:
+    out = []
+    for row in rows:
+        kind = row.get("kind", "voltage")
+        if kind != "voltage":
+            raise SchematicError(
+                f"unknown annotation kind {kind!r}; this version understands "
+                f"'voltage' only."
+            )
+        out.append(Voltage(component=row["component"], label=row["label"],
+                           side=row.get("side", "left")))
+    return tuple(out)
+
+
+def to_schematic(figure) -> dict:
+    """A :class:`~circuit_diagram.diagram.Diagram` as a JSON-ready dict."""
+    out = {"version": SCHEMATIC_VERSION}
+    if figure.title is not None:
+        out["title"] = figure.title
+    out["netlist"] = netlist_rows(figure.circuit)
+    out["placement"] = {name: f"{p.start}-{p.end}"
+                        for name, p in figure.placements.items()}
+    if figure.label_sides:
+        out["label_sides"] = dict(figure.label_sides)
+    if figure.annotations:
+        out["annotations"] = _annotation_rows(figure.annotations)
+    return out
+
+
+# --- reading and writing ----------------------------------------------------
+
+def load_schematic(source) -> dict:
+    """The parts of a schematic, ready to pass on.
+
+    ``source`` is a path, or an already-loaded dict -- so a caller can edit one
+    in memory without a round trip through the disk. The result always has
+    ``netlist`` and ``placement``; ``title``, ``label_sides`` and
+    ``annotations`` appear only if the file carried them.
+    """
+    if isinstance(source, dict):
+        data, where = source, "<dict>"
+    else:
+        where = os.fspath(source)
+        try:
+            with open(where, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except FileNotFoundError:
+            raise SchematicError(f"no schematic at {where}") from None
+        except json.JSONDecodeError as exc:
+            raise SchematicError(f"{where} is not valid JSON: {exc}") from None
+
+    if not isinstance(data, dict):
+        raise SchematicError(
+            f"{where}: a schematic is a JSON object with 'netlist' and "
+            f"'placement' keys, not a {type(data).__name__}."
+        )
+    version = data.get("version")
+    if version != SCHEMATIC_VERSION:
+        raise SchematicError(
+            f"{where}: schematic version {version!r}, but this reads version "
+            f"{SCHEMATIC_VERSION}."
+        )
+    missing = [k for k in _REQUIRED if k not in data]
+    if missing:
+        raise SchematicError(
+            f"{where}: schematic is missing {', '.join(missing)}. A bare "
+            f"mapping of names to segments is a *placement*, not a schematic; "
+            f"pass it as one, alongside its netlist."
+        )
+    out = {"netlist": data["netlist"], "placement": data["placement"]}
+    for key in ("title", "label_sides"):
+        if key in data:
+            out[key] = data[key]
+    if "annotations" in data:
+        out["annotations"] = _annotations_from(data["annotations"])
+    return out
+
+
+#: Stands in for a list of rows while the rest of the document is formatted.
+#: A NUL cannot appear in a JSON string, so it cannot collide with a title.
+_HOLE = chr(0) + "row" + chr(0)
+
+#: The order keys are written in: what the figure *is*, then where it goes,
+#: then how it is dressed.
+_ORDER = ("version", "title", "netlist", "placement", "label_sides",
+          "annotations")
+
+#: Written one per line rather than one field per line.
+_BY_ROW = ("netlist", "annotations")
+
+
+def write_schematic(path, data: dict) -> None:
+    """Write a schematic dict to ``path``, formatted to be read and diffed.
+
+    Plain ``indent=2`` puts every string of every netlist row on its own line,
+    which turns a five-component circuit into eighty lines and makes a diff
+    unreadable. A row is the unit that changes, so a row gets a line.
+    """
+    shell = {key: data[key] for key in _ORDER if key in data}
+    rows = {key: shell[key] for key in _BY_ROW if key in shell}
+    text = json.dumps({**shell, **dict.fromkeys(rows, _HOLE)},
+                      indent=2, ensure_ascii=False)
+    for key, value in rows.items():
+        lines = ",\n".join("    " + json.dumps(row, ensure_ascii=False)
+                           for row in value)
+        block = "[\n" + lines + "\n  ]" if value else "[]"
+        text = text.replace(json.dumps(_HOLE), block, 1)
+    Path(path).write_text(text + "\n", encoding="utf-8")
+
+
+def save_schematic(path, netlist, placement=None, *, title: str | None = None,
+                   label_sides: dict[str, str] | None = None,
+                   annotations=()):
+    """Write ``netlist`` and its geometry to ``path`` as a schematic.
+
+    With no ``placement`` the geometry is worked out first, so this is how a
+    netlist alone becomes a file you can keep::
+
+        save_schematic("jpa.schematic.json", netlist)
+
+    Returns the :class:`~circuit_diagram.diagram.Diagram`, so the figure stays
+    available -- the same shape as :func:`circuit_diagram.draw`.
+    """
+    from .diagram import Diagram
+
+    figure = Diagram(netlist, placement, title=title,
+                     label_sides=label_sides, annotations=annotations)
+    write_schematic(path, to_schematic(figure))
+    return figure
+
+
+# --- drawing from one -------------------------------------------------------
+
+def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
+    """Draw a schematic: the circuit, or the placement behind it.
+
+    ``sketch=False`` draws the circuit; ``sketch=True`` draws the *placement*
+    view instead -- every segment named and measured, which is what to look at
+    when a figure comes out wrong. Both come from the one file.
+
+    Returns the :class:`~circuit_diagram.diagram.Diagram` whether or not
+    ``path`` was given. Extra keywords go on to
+    :meth:`~circuit_diagram.diagram.Diagram.svg` or
+    :meth:`~circuit_diagram.diagram.Diagram.sketch`.
+    """
+    from .diagram import Diagram
+
+    parts = load_schematic(source)
+    figure = Diagram(parts["netlist"], parts["placement"],
+                     title=parts.get("title"),
+                     label_sides=parts.get("label_sides"),
+                     annotations=parts.get("annotations", ()))
+    if path is not None:
+        if sketch:
+            figure.sketch(path, **kw)
+        else:
+            figure.save(path, **kw)
+    return figure

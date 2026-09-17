@@ -1,0 +1,168 @@
+# Development
+
+[← documentation index](index.md)
+
+## Installing for development
+
+```bash
+pip install -e ".[dev]"
+```
+
+An editable install, plus `pytest` and `pyflakes`. Other extras, combinable:
+
+| extra | adds | for |
+|---|---|---|
+| `dev` | `pytest`, `pyflakes` | running the tests and lint |
+| `notebook` | `jupyter`, `nbformat`, `nbclient`, `ipython` | the example notebook |
+| `tools` | `numpy`, `pillow`, `scipy` | the art calibration scripts in `tools/` |
+
+```bash
+pip install -e ".[dev,notebook]"
+```
+
+The runtime dependencies — `matplotlib` for typesetting labels, `networkx` for
+planarity and layout — install with the package itself.
+
+## The two kinds of test
+
+They are kept apart on purpose: one kind asserts, the other is looked at.
+
+### Unit tests
+
+```bash
+python -m pytest
+```
+
+Assertions about the code. They never write into the project: anything they draw
+goes to a temporary directory. Among them:
+
+- `test_network_layout.py` — **rule 1**: 336 generated planar circuits must all
+  draw, checked by this package's validator *and* the engine's own independent
+  verifier, with no diagonal ever placed automatically. It also pins the
+  conventions (ground at the bottom, ports and a lone source at the borders) and
+  the ladder shape of a K4 with its source pinned.
+- The circuits the tests use live in `tests/circuits/`, as data only.
+- `test_figures.py` — builds the whole gallery into a temporary directory and
+  requires every figure to agree with its netlist.
+- `test_style.py`, `test_corners.py`, `test_art.py` — the art: joints,
+  corner rounding, measured proportions.
+- `test_schematic.py`, `test_box_text.py`, `test_render.py` and the rest — one
+  file per concern.
+
+The corpus tests run the engine at its cheapest search level, since they ask
+whether a drawing is *correct*, not how tight it is. The package itself uses a
+stronger one.
+
+Lint, excluding the vendored engine:
+
+```bash
+python -m pyflakes circuit_diagram/*.py tests figures
+```
+
+### Circuit diagram tests
+
+```bash
+python figures/build.py
+```
+
+Figures to look at, not assertions. This writes `out/`:
+
+| path | what |
+|---|---|
+| `out/index.html` | **the contact sheet** — every figure on one page, each captioned with its own `problems()` |
+| `out/components/` | each two-terminal type as a unit square of four, one per direction, so 0°, 90°, 180° and 270° sit in one picture |
+| `out/topologies/` | 24 circuits placed from their netlists alone: chains, bundles, ladders with bridges, grids, a high-degree hub, a tree, a non-2-connected circuit, and seeded random planar circuits |
+| `out/octilinear/` | hand-placed diagonal figures, and a diagonal variant of each topology — its automatic schematic with components added corner to corner — saved with its `.schematic.json` |
+
+Open `out/index.html` in a browser. Some in-editor previews show HTML without
+loading the images beside it; serving the folder avoids that:
+
+```bash
+cd out && python -m http.server
+```
+
+The build is deterministic — the random circuits are seeded — so two builds
+produce identical files, and a diff between builds shows exactly what a code
+change did to the drawings.
+
+The sources live in `figures/`:
+
+| module | builds |
+|---|---|
+| `figures/components.py` | the component squares |
+| `figures/topologies.py` | the circuit catalogue |
+| `figures/octilinear.py` | hand-placed diagonals and the diagonal variants |
+| `figures/build.py` | all of it, plus the index pages |
+
+## Examples
+
+The examples import the package as a user would, so install it first
+(`pip install -e .`). Each writes into an `out/` folder in the directory you run
+it from, which is not stored.
+
+| example | shows |
+|---|---|
+| `examples/draw_example.py` | a circuit with a dependent source, a bridge and voltage marks, drawn with one call to `draw` |
+| `examples/diagram_example.py` | the same circuit through `Diagram`: check it, look at the parsed nets, then write the diagram, placement diagram and schematic |
+| `examples/wheatstone.ipynb` | a Wheatstone bridge from netlist only, to your own placement (including diagonals), label sides, voltage annotations, `Diagram`, schematic files, the placement diagram, and errors |
+
+```bash
+python examples/draw_example.py
+python examples/diagram_example.py
+```
+
+The notebook needs the `notebook` extra.
+
+## Tools
+
+The art was calibrated against scanned reference figures:
+
+| script | does |
+|---|---|
+| `tools/measure_art.py` | measures symbol proportions from the reference figures, as ratios of the resistor body |
+| `tools/compare_symbol.py` | compares the generated symbols against those measurements |
+
+They need the `tools` extra and the reference image folder, whose location is
+set at the top of each script. They are not needed to use or test the package.
+The values they produced are recorded, with provenance, in [art.md](art.md).
+
+## Re-syncing the layout engine
+
+`circuit_diagram/_engine/` is a **verbatim copy** of the `circuitdraw` package
+from the separate project `circuit-diagram-network`. It is never edited here: a
+bug found in it is fixed upstream, then copied across.
+
+```bash
+cp ../circuit-diagram-network/circuitdraw/*.py circuit_diagram/_engine/
+```
+
+Check the copy is faithful — no output means identical:
+
+```bash
+diff -r --exclude=__pycache__ --exclude=README.md \
+    circuit_diagram/_engine ../circuit-diagram-network/circuitdraw
+```
+
+Then record the date and what changed in `circuit_diagram/_engine/README.md`, and
+before accepting a re-sync:
+
+1. run the unit tests, which include the 336-circuit corpus;
+2. build the gallery before and after, and look at every figure that changed.
+
+The package calls only public engine names — `build_orthogonal_layout`,
+`check_planar_topology`, `Constraints`, `set_search_level`, `verify_drawing` —
+so an upstream change that keeps those signatures needs no change here.
+
+## Project layout
+
+| path | holds |
+|---|---|
+| `circuit_diagram/` | the package — module guide in [index.md](index.md#the-modules) |
+| `circuit_diagram/_engine/` | the vendored layout engine |
+| `tests/` | unit tests |
+| `figures/` | the circuit diagram tests |
+| `out/` | generated by `figures/build.py` |
+| `examples/` | example scripts and the notebook |
+| `tools/` | art calibration scripts |
+| `docs/` | this documentation |
+| `pyproject.toml` | packaging and dependencies |

@@ -1,0 +1,403 @@
+"""Automatic placement from a netlist alone.
+
+The layout engine is a verbatim copy of the ``circuitdraw`` package from the
+separate project ``circuit-diagram-network``, vendored at :mod:`._engine` --
+see the README there. That project solves the problem this one only needs the
+answer to: given a planar topology, produce a crossing-free orthogonal drawing,
+always. The guarantee is unconditional -- every planar topology draws -- because
+it carries the pieces this package never had: biconnectivity augmentation,
+compaction, a search over embeddings, outer faces and pole pairs, and a
+contraction pass that lets a component be drawn *horizontally*.
+
+Its model is already ours. A topology *node* is a connected region of grid
+points and a *component* is the one grid edge where two regions touch, which is
+exactly "a net is a rail, a component hangs between two rails". So what happens
+here is a transcription, not a translation:
+
+    a node's bar          -> that net's wires, one per straight run
+    a component's edge    -> the component's segment
+    the rest of its path  -> the lead wires either side of it
+    the bottom pin        -> the ground convention
+    the left/right pins   -> the port convention
+
+**The engine is never modified**, and ``octilinear`` is never called, so no
+segment in a figure is ever diagonal.
+
+This runs when a caller gives *no* placement at all. A partial placement still
+goes to :mod:`circuit_diagram.autoplace`, which reads pinned components as
+relations; a complete one is honoured as written. See ``docs/placement.md``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ._engine import (Constraints, build_orthogonal_layout,
+                      check_planar_topology, set_search_level,
+                      verify_drawing)
+from .autoplace import GND_STUB, PITCH, LayoutError
+from .model import Circuit
+from .topology import NetGraph, PlanarityError, net_graph
+
+#: The engine's search budget: ``fast`` / ``balanced`` / ``thorough``. Fixed here
+#: rather than exposed, for the reason ``corner_radius`` is fixed -- how hard
+#: the layout looks for a tight drawing is the figure's craft, not a caller's
+#: parameter. The budget is a *count*, never a clock, so one netlist always
+#: draws one figure.
+SEARCH = "balanced"
+
+#: How many cyclic rotations of the component order to try when a convention
+#: comes out unsatisfied. The engine's constraints pin *nets*, but a convention
+#: like "the port on the left" is about a *component*, and which component of a
+#: pinned net reaches the border follows the order they are handed in. Rotating
+#: is the cheapest lever, and it needs no change to the engine. Only paid for
+#: when the first attempt leaves something unmet.
+ROTATIONS = 8
+
+_TUNED = False
+
+
+class _Edge:
+    """Their ``TopoEdge`` shape: ``id`` indexes back into our own edge list."""
+
+    __slots__ = ("id", "u", "v")
+
+    def __init__(self, ident: int, u: int, v: int) -> None:
+        self.id, self.u, self.v = ident, u, v
+
+
+# --- the circuit, as a topology they accept ---------------------------------
+
+def _tune() -> None:
+    """Set the engine's search level, once.
+
+    ``set_search_level`` rebinds globals inside the engine, so it is a process-
+    wide setting rather than a per-call argument -- which is why this is done
+    here rather than threaded through ``solve``.
+    """
+    global _TUNED
+    if not _TUNED:
+        set_search_level(SEARCH)
+        _TUNED = True
+
+
+def _topology(graph: NetGraph) -> tuple[list[str], dict[str, int]]:
+    """Net names in netlist order, and the index each takes."""
+    nets = list(graph.vertices)
+    return nets, {net: i for i, net in enumerate(nets)}
+
+
+def _refuse_self_loops(graph: NetGraph) -> None:
+    """A component with both pins on one net is a short across nothing.
+
+    Caught here because their layout does not check for it and fails deep
+    inside with an unpackable value instead.
+    """
+    looped = [name for name, u, v in graph.edges if u == v]
+    if looped:
+        raise LayoutError(
+            f"{', '.join(sorted(looped))}: both pins are on the same net, so "
+            f"the component shorts itself out and has nowhere to be drawn. Fix "
+            f"the netlist, or place it yourself."
+        )
+
+
+def _check_planar(circuit: Circuit, graph: NetGraph,
+                  nets: list[str], edges: list[_Edge]) -> None:
+    """The engine's Boyer-Myrvold gate, certificate named in our terms."""
+    planar, cert = check_planar_topology(len(nets), edges)
+    if planar:
+        return
+    pairs = {frozenset((nets[a], nets[b])) for a, b in cert}
+    blame = sorted(name for name, u, v in graph.edges
+                   if frozenset((u, v)) in pairs)
+    raise PlanarityError(
+        f"this circuit cannot be drawn without a crossing, and crossings are "
+        f"not implemented. The tangle is among: {', '.join(blame)}. Place it "
+        f"yourself, or redraw it with one of those components moved."
+    )
+
+
+# --- conventions ------------------------------------------------------------
+
+def _ground(graph: NetGraph) -> str | None:
+    """Which net belongs at the bottom, or ``None`` to leave it to the layout.
+
+    A ``gnd`` symbol says so outright; failing that the usual reference names.
+    Unlike :mod:`circuit_diagram.autoplace` there is no "busiest net" fallback:
+    a circuit with no ground has no bottom row worth forcing, and leaving it
+    free lets the layout pick a tighter drawing.
+    """
+    marked = sorted(net for _, net in graph.pendants)
+    if marked:
+        return marked[0]
+    named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
+    return named[0] if named else None
+
+
+def _bordered(circuit: Circuit) -> list[str]:
+    """Which components want the left and right borders, and why.
+
+    Ports first: they are the circuit's external interface, so a single port
+    goes left, two go left and right, and more spread first-to-last. A single
+    independent source takes the left only when no port is competing for it --
+    at most two nets may be pinned per side, and one component's two nets fill
+    a side exactly.
+    """
+    ports = circuit.of_type("port")
+    if ports:
+        if len(ports) == 1:
+            return [ports[0].name]
+        return [ports[0].name, ports[-1].name]
+    sources = [c for c in circuit.placeable if c.type.name in ("V", "I")]
+    return [sources[0].name] if len(sources) == 1 else []
+
+
+def _constraints(circuit: Circuit, graph: NetGraph,
+                 index: dict[str, int]):
+    """The engine's ``Constraints``, and which component each border is for."""
+    ends = {name: (u, v) for name, u, v in graph.edges}
+    ground = _ground(graph)
+    wanted = _bordered(circuit)
+    wanted = [n for n in wanted if n in ends]
+
+    def pins(name):
+        u, v = ends[name]
+        return (index[u], index[v])
+
+    left = pins(wanted[0]) if wanted else ()
+    right = pins(wanted[1]) if len(wanted) > 1 else ()
+    cons = Constraints(
+        bottom=index[ground] if ground is not None else None,
+        left=left, right=right)
+    return cons, wanted
+
+
+def _unmet(wanted: list[str], columns: dict[str, int], grid) -> int:
+    """How far a drawing is from the border conventions. Zero is ideal.
+
+    Their constraints pin *nets*, and a pinned net only guarantees that *some*
+    component of it reaches the border -- so whether the port itself got there
+    is measured here, after the fact, rather than assumed.
+    """
+    if not wanted:
+        return 0
+    missed = 0 if columns.get(wanted[0]) == 0 else 1
+    if len(wanted) > 1:
+        missed += 0 if columns.get(wanted[1]) == grid.width - 1 else 1
+    return missed
+
+
+# --- their drawing, as our placement ----------------------------------------
+
+def _prefix(circuit: Circuit) -> str:
+    """A wire-name prefix no component has taken.
+
+    ``place`` reads any name absent from the netlist as a wire, so a component
+    actually called ``W_0`` would otherwise swallow a generated one.
+    """
+    prefix = "W_"
+    while any(name.startswith(prefix) for name in circuit.components):
+        prefix += "_"
+    return prefix
+
+
+def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
+               order: list[int], blobs, routed, grid) -> dict[str, str]:
+    """Transcribe one of their drawings into a placement mapping."""
+    index = {net: i for i, net in enumerate(nets)}
+    out: dict[str, str] = {}
+    wire = _prefix(circuit)
+
+    def seg(a, b) -> str:
+        return (f"({a[0] * PITCH:g},{a[1] * PITCH:g})-"
+                f"({b[0] * PITCH:g},{b[1] * PITCH:g})")
+
+    # Where a wire meets each net, and every grid segment drawn -- both needed
+    # to hang a ground symbol from a real junction without running it over a
+    # wire. See _stub.
+    attached: dict[str, set[tuple[int, int]]] = {net: set() for net in nets}
+    drawn: list[tuple[tuple[int, int], tuple[int, int]]] = []
+
+    for edge in routed:
+        name, u, v = graph.edges[order[edge.id]]
+        a, b = edge.component_edge
+        path = edge.path
+        # The path runs from u's region to v's region and the component sits on
+        # one segment *along* it -- not necessarily touching either bar. So the
+        # end nearer the start of the path is u's. Ordering by row instead is
+        # wrong whenever the component has a lead, and silently mislabels which
+        # pin is which.
+        near, far = (a, b) if path.index(a) < path.index(b) else (b, a)
+        ends = {nets[edge.u]: near, nets[edge.v]: far}
+        first, second = [n for n in circuit.components[name].nodes
+                         if n is not None]
+        out[name] = seg(ends[first], ends[second])
+
+        for i in range(len(path) - 1):
+            p, q = path[i], path[i + 1]
+            drawn.append((p, q))
+            if {p, q} != {a, b}:
+                out[f"{wire}{name}_{i}"] = seg(p, q)
+        attached[nets[edge.u]].add(tuple(path[0]))
+        attached[nets[edge.v]].add(tuple(path[-1]))
+
+    for node, blob in blobs.items():
+        for i, (a, b) in enumerate(_straight_runs(blob.points)):
+            drawn.append((a, b))
+            out[f"{wire}net{nets[node]}_{i}"] = seg(a, b)
+
+    centre = (grid.width - 1) / 2.0
+    for name, net in graph.pendants:
+        out[name] = seg(*_stub(blobs[index[net]].points, attached[net],
+                               drawn, centre))
+
+    return out
+
+
+def _straight_runs(points: list[tuple[int, int]]):
+    """A bar, split into the straight segments it is actually made of.
+
+    A bar used to be a single horizontal run, and joining its first point to its
+    last was the same thing. It is not any more: the contraction pass expands a
+    contracted row into sub-bars, and a bar can come back vertical or bent --
+    ``[(2,0), (2,1), (3,1)]`` is an L. Joining first to last would draw that as
+    a *diagonal*, which is not a shape this art has.
+    """
+    runs = []
+    start = 0
+    for i in range(1, len(points)):
+        nxt = points[i + 1] if i + 1 < len(points) else None
+        if nxt is not None:
+            a, b, c = points[start], points[i], nxt
+            if (a[0] == b[0] == c[0]) or (a[1] == b[1] == c[1]):
+                continue                       # still going the same way
+        runs.append((points[start], points[i]))
+        start = i
+    return runs
+
+
+def _leaves_downward(point, drawn) -> bool:
+    """Does any drawn segment run below ``point`` from it or through it?"""
+    x, y = point
+    for (x1, y1), (x2, y2) in drawn:
+        if x1 == x2 == x and min(y1, y2) <= y < max(y1, y2):
+            return True
+    return False
+
+
+def _stub(points, junctions, drawn, centre: float):
+    """Where a ``gnd`` symbol hangs: the wire junction nearest the figure's centre.
+
+    A ground hangs from a place wires actually meet its rail -- never from a
+    bare stretch between two of them, which reads as a stray wire. Of those
+    junctions it takes the lowest row, since ground belongs at the bottom, and
+    skips any where a wire already continues downward, because the stub would
+    be drawn over it. Among the rest it takes the one nearest the horizontal
+    centre of the *whole* figure, not of its own rail; a tie goes right.
+
+    If none qualifies -- the ground rail did not make it to the bottom row --
+    it falls back to the rail's midpoint rather than cover a wire.
+    """
+    drop = GND_STUB / PITCH
+    if junctions:
+        low = max(y for _x, y in junctions)
+        usable = [(x, y) for x, y in junctions
+                  if y == low and not _leaves_downward((x, y), drawn)]
+        if usable:
+            x, y = min(usable, key=lambda q: (abs(q[0] - centre), -q[0]))
+            return (x, y), (x, y + drop)
+
+    lo, hi = points[0][0], points[-1][0]
+    row = points[0][1]
+    mid = (lo + hi) / 2.0
+    return (mid, row), (mid, row + drop)
+
+
+# --- the front door ---------------------------------------------------------
+
+@dataclass
+class _Drawn:
+    """One finished layout, and the inputs needed to check it.
+
+    ``solve`` returns only the placement, but the engine ships an independent
+    verifier that works on its own output, and it can only be trusted on the
+    drawing that was actually used -- not on a fresh one built with the same
+    topology, which the rotation search may well have rejected. So the pieces
+    are kept together and :func:`verified` hands them to it.
+    """
+
+    placement: dict[str, str]
+    nodes: int
+    edges: list
+    grid: object
+    blobs: dict
+    routed: list
+
+
+def _draw(circuit: Circuit) -> _Drawn:
+    """The layout, chosen and transcribed. See :func:`solve`."""
+    graph = net_graph(circuit)          # also refuses anything over two pins
+    _refuse_self_loops(graph)
+    if not graph.edges:
+        raise LayoutError(
+            "nothing to lay out: no component in this netlist joins two nets. "
+            "Automatic placement arranges components between nets, so a "
+            "netlist of markers alone has no geometry to solve."
+        )
+
+    _tune()
+    nets, index = _topology(graph)
+    base = [_Edge(i, index[u], index[v])
+            for i, (_, u, v) in enumerate(graph.edges)]
+    _check_planar(circuit, graph, nets, base)
+
+    cons, wanted = _constraints(circuit, graph, index)
+
+    # One layout is usually the answer. Rotating the component order only buys
+    # anything when a border convention came out unmet, so it is only paid for
+    # then -- and the rotation is deterministic, so a netlist still draws one
+    # figure. See ROTATIONS.
+    best = None
+    for turn in range(min(len(base), ROTATIONS)):
+        order = list(range(turn, len(base))) + list(range(turn))
+        edges = [_Edge(i, base[j].u, base[j].v) for i, j in enumerate(order)]
+        grid, blobs, routed, report = build_orthogonal_layout(
+            len(nets), edges, cons)
+        columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
+                   for e in routed}
+        score = (_unmet(wanted, columns, grid) + len(report.get("warnings", ())),
+                 grid.width * grid.height)
+        if best is None or score < best[0]:
+            best = (score, order, edges, grid, blobs, routed)
+        if score[0] == 0:
+            break
+
+    _score, order, edges, grid, blobs, routed = best
+    return _Drawn(
+        placement=_placement(circuit, graph, nets, order, blobs, routed, grid),
+        nodes=len(nets), edges=edges, grid=grid, blobs=blobs, routed=routed)
+
+
+def verified(circuit: Circuit) -> tuple[dict[str, str], list[str]]:
+    """``(placement, problems)`` -- the drawing, and the engine's own verdict.
+
+    ``verify_drawing`` re-derives the model's rules from its definition rather
+    than calling the layout's own checker, so it is evidence in a way a
+    self-check is not. Kept out of :func:`solve` because it is a second full
+    pass over the drawing and the drawing is already guaranteed; the tests run
+    it over the whole corpus, where it is worth the time.
+    """
+    drawn = _draw(circuit)
+    return drawn.placement, verify_drawing(
+        drawn.nodes, drawn.edges, drawn.grid, drawn.blobs, drawn.routed)
+
+
+def solve(circuit: Circuit) -> dict[str, str]:
+    """Place every component in ``circuit`` from its topology alone.
+
+    Returns the mapping :func:`circuit_diagram.parse_placement` wants, with
+    generated wires alongside the components. Every planar circuit succeeds;
+    a non-planar one raises :class:`~circuit_diagram.topology.PlanarityError`
+    naming the components involved.
+    """
+    return _draw(circuit).placement
