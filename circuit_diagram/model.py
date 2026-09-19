@@ -9,7 +9,10 @@ A netlist row is a uniform 4-slot tuple::
     (type, name, nodes, label)
 
 ``nodes`` is always a tuple, in the pin order declared by the component type.
-``label`` is a LaTeX string, or ``None``.
+``label`` is a LaTeX string, or ``None``. An empty string is the same as
+``None``: no label. A label running to several lines is written either with
+newlines in that string or as a sequence of strings, one per line; both are
+kept as a tuple of lines.
 """
 from __future__ import annotations
 
@@ -32,7 +35,8 @@ class Component:
     #: One entry per pin in :attr:`pins`. An optional pin may be ``None``,
     #: meaning it is neither connected nor drawn.
     nodes: tuple[str | None, ...]
-    label: str | None = None
+    #: A LaTeX string, a tuple of them (one line each), or ``None``.
+    label: str | tuple[str, ...] | None = None
 
     @property
     def pins(self) -> tuple[str, ...]:
@@ -114,7 +118,9 @@ class Circuit:
             raise KeyError(f"no component named {name!r}") from None
 
 
-def _check_row(row: object, index: int) -> tuple[str, str, object, str | None]:
+def _check_row(
+    row: object, index: int
+) -> tuple[str, str, object, str | tuple[str, ...] | None]:
     """Unpack and shape-check one netlist row."""
     where = f"netlist row {index}"
     if not isinstance(row, (tuple, list)):
@@ -128,9 +134,18 @@ def _check_row(row: object, index: int) -> tuple[str, str, object, str | None]:
     if not isinstance(type_name, str) or not isinstance(name, str):
         raise NetlistError(f"{where}: type and name must both be strings -- {row!r}")
     if label is not None and not isinstance(label, str):
-        raise NetlistError(
-            f"{where}: label must be a string or None, got {type(label).__name__}"
-        )
+        # A multi-line label may also arrive as a sequence of lines, which is
+        # the same thing as a string with newlines in it.
+        if (not isinstance(label, (tuple, list))
+                or not all(isinstance(line, str) for line in label)):
+            raise NetlistError(
+                f"{where}: label must be a string, a sequence of strings "
+                f"(one per line) or None, got {type(label).__name__}"
+            )
+        label = tuple(label)
+    # An empty label is no label: '' and ('', '') both mean None.
+    if label == "" or (isinstance(label, tuple) and not any(label)):
+        label = None
     return type_name, name, nodes, label
 
 

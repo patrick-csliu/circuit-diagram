@@ -16,8 +16,8 @@ Colours come from the previous project's component design SVGs (``elements_v1/``
 ``elements_v2/``, ``template_v2.svg``), not from the scanned book figures, whose
 colours disagree between captures.
 
-``docs/art.md`` records the provenance of every value below. The input language
-never exposes any of them.
+``docs/art.md`` lists every value below and the rules the art follows. The
+input language never exposes any of them.
 """
 from __future__ import annotations
 
@@ -41,6 +41,16 @@ VOLTAGE = "#d12938"
 
 CURRENT_INDEP = "#7b1d23"
 CURRENT_DEP = "#8f2329"
+
+#: Mesh-current loops, from elements_v2/mesh_current.svg -- its own red, close
+#: to the current sources' but not the same value.
+MESH = "#841f27"
+
+#: A terminal drawn back from the circuit, as test15 draws the port it measures
+#: Vo across: the ring and the wire running out to it are both grey rather than
+#: black. The one palette entry with no design SVG behind it, so it is measured
+#: from the figure -- a flat 184,184,186 over the whole run-out, read as neutral.
+GREY = "#b8b8b8"
 
 #: Assumption, not a measurement: elements_v2/op.svg uses #84bce1, but the book
 #: art is distinctly dark and op.svg looks like an unfinished draft (four bare
@@ -123,6 +133,10 @@ R_AMPLITUDE = R_PEAK_TO_PEAK * BODY_LENGTH / 2.0
 #: op.svg strokes at 0.79375 against the resistor's 1.00013 in template_v2.svg.
 STROKE_OPAMP = STROKE * 0.794
 
+#: The + and - of a voltage annotation are drawn slimmer than a wire: test12's
+#: bars are ~1.2 px against a ~3 px wire, test8's + is 1 px against ~2.2 px.
+ANNOTATION_STROKE = 0.42 * STROKE
+
 # --- hand-set design values -------------------------------------------------
 #
 # Everything below is a design decision, not a reading off the reference art.
@@ -176,6 +190,12 @@ CORNER_RADIUS = mm(0.5)
 #: a cap height near 0.38; an em is roughly cap/0.7, hence 0.545 of the body.
 LABEL_SIZE = 0.545 * BODY_LENGTH
 
+#: Baseline-to-baseline spacing of a multi-line label, as a multiple of the em.
+#: test2 sets '10 kOhm' over 'P = 3.6 mW': both digit rows measure a 23 px cap
+#: and their baselines are 47 px apart, so the gap is 2.04 caps, and 1.43 ems at
+#: the cap/0.7 the label size already assumes.
+LINE_HEIGHT = 1.43
+
 #: Clearance between a symbol's edge and its label. The book varies this a lot
 #: -- labels go wherever they fit -- so 0.28 of the body is a workable default,
 #: not a measurement. Override per label when a figure needs it.
@@ -190,8 +210,37 @@ BOX_TEXT_PAD = mm(1.0)
 #: Radius of a filled junction dot, in grid units.
 NODE_RADIUS = 0.085
 
-#: Radius of a hollow open terminal, in grid units.
-TERMINAL_RADIUS = 0.10
+#: Radius of the hollow grey terminal ring (`gport`, `gtap`), in grid units.
+#: Black terminals are not rings: `port` and `tap` are filled dots drawn at
+#: NODE_RADIUS, like a junction. test15's grey ring measures 20 px across
+#: against a 72.5 px grid unit.
+TERMINAL_RADIUS = 0.146
+
+#: Stroke width of the grey terminal ring, set apart from STROKE.
+GREY_TERMINAL_STROKE = STROKE * 0.68
+
+#: Length and width of the small solid triangle that marks a current's direction
+#: on a wire. Measured as a fraction of the body: test2's arrow is 13 x 12 px
+#: against a 64 px body, test3's 10 x 8 against 41 px -- so a touch longer than
+#: it is wide, and about a fifth of a body either way.
+CURRENT_MARK_LENGTH = 0.329 * BODY_LENGTH
+CURRENT_MARK_WIDTH = 0.246 * BODY_LENGTH
+
+#: The network box (box.py). How far it overhangs its outermost port terminals,
+#: and how far it stands off a port on a side with no opposite port. In grid
+#: units, like the art: a port one cell tall (3 units) gives a box 4 tall, and a
+#: one-port box half a cell deep -- taller than a cell, narrower than one.
+BOX_MARGIN = 0.5
+BOX_DEPTH = 1.5
+
+#: The flat grey the book fills a network box with. test34 and test35 both
+#: sample 175,176,178 across the box's interior.
+BOX_GREY = "#afb0b2"
+
+#: Radius of a mesh-current loop, in grid units: test15's loops measure 91 px
+#: across against a 72.5 px grid unit, so 1.26 units wide. Its art comes from
+#: elements_v2/mesh_current.svg, which spans two radii -- see symbols.MESH_LOOP.
+MESH_RADIUS = 0.732
 
 LINEJOIN = "bevel"
 LINECAP = "butt"

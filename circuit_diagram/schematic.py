@@ -38,9 +38,10 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import fields
 from pathlib import Path
 
-from .annotate import Voltage
+from .annotate import KINDS
 from .model import Circuit
 
 #: Bumped only for a change an old reader could not survive. Adding an optional
@@ -68,29 +69,104 @@ def netlist_rows(circuit: Circuit) -> list[list]:
 
 
 def _annotation_rows(annotations) -> list[dict]:
+    """One row per annotation: its kind, then its own fields as written.
+
+    Fields left at their default are left out, so a row carries only what was
+    actually said -- and a default that changes later is not frozen into every
+    file ever written.
+    """
+    by_class = {cls: kind for kind, cls in KINDS.items()}
     rows = []
     for note in annotations:
-        if not isinstance(note, Voltage):
+        kind = by_class.get(type(note))
+        if kind is None:
             raise SchematicError(
-                f"cannot write a {type(note).__name__} annotation: only "
-                f"Voltage is serialisable so far."
+                f"cannot write a {type(note).__name__} annotation: the kinds "
+                f"this version knows are {', '.join(sorted(KINDS))}."
             )
-        rows.append({"kind": "voltage", "component": note.component,
-                     "label": note.label, "side": note.side})
+        row = {"kind": kind}
+        for f in fields(note):
+            value = getattr(note, f.name)
+            if value != f.default:
+                row[f.name] = _json(value)
+        rows.append(row)
     return rows
+
+
+def _json(value):
+    """A field value as JSON can hold it: tuples as lists, styles as dicts."""
+    if isinstance(value, tuple):
+        return list(value)
+    if hasattr(value, "as_dict"):
+        return value.as_dict()
+    return value
+
+
+def _style_from(data, where: str):
+    from .text import TextStyle
+    if data is None or isinstance(data, TextStyle):
+        return data
+    try:
+        return TextStyle(**data)
+    except (TypeError, ValueError) as error:
+        raise SchematicError(f"cannot read the text style in {where}: "
+                             f"{error}") from None
+
+
+def _placement_from(entries: dict) -> dict:
+    """The placement, with any network box turned back into a ``Box``."""
+    from .box import Box
+    out = {}
+    for name, value in entries.items():
+        if isinstance(value, dict) and "box" in value:
+            spec = dict(value["box"])
+            if "style" in spec:
+                spec["style"] = _style_from(spec["style"], f"box {name!r}")
+            if isinstance(spec.get("label"), list):
+                spec["label"] = tuple(spec["label"])
+            try:
+                value = Box(**spec)
+            except TypeError as error:
+                raise SchematicError(
+                    f"cannot read box {name!r}: {error}") from None
+        out[name] = value
+    return out
 
 
 def _annotations_from(rows) -> tuple:
     out = []
     for row in rows:
+        if isinstance(row, tuple(KINDS.values())):
+            out.append(row)          # already an annotation: load_schematic's
+            continue                 # own output, handed back in
         kind = row.get("kind", "voltage")
-        if kind != "voltage":
+        cls = KINDS.get(kind)
+        if cls is None:
             raise SchematicError(
                 f"unknown annotation kind {kind!r}; this version understands "
-                f"'voltage' only."
+                f"{', '.join(sorted(KINDS))}."
             )
-        out.append(Voltage(component=row["component"], label=row["label"],
-                           side=row.get("side", "left")))
+        names = {f.name for f in fields(cls)}
+        extra = set(row) - names - {"kind"}
+        if extra:
+            raise SchematicError(
+                f"annotation kind {kind!r} has no field(s) "
+                f"{', '.join(sorted(extra))}."
+            )
+        kwargs = {k: v for k, v in row.items() if k != "kind"}
+        for key in ("centre", "at"):           # JSON has no tuples
+            if isinstance(kwargs.get(key), list):
+                kwargs[key] = tuple(kwargs[key])
+        if isinstance(kwargs.get("label"), list):
+            kwargs["label"] = tuple(kwargs["label"])
+        if "style" in kwargs:
+            kwargs["style"] = _style_from(kwargs["style"],
+                                          f"a {kind!r} annotation")
+        try:
+            out.append(cls(**kwargs))
+        except TypeError as error:
+            raise SchematicError(
+                f"cannot read a {kind!r} annotation: {error}") from None
     return tuple(out)
 
 
@@ -100,10 +176,23 @@ def to_schematic(figure) -> dict:
     if figure.title is not None:
         out["title"] = figure.title
     out["netlist"] = netlist_rows(figure.circuit)
-    out["placement"] = {name: f"{p.start}-{p.end}"
+    out["placement"] = {name: str(p.start) if p.is_point
+                        else f"{p.start}-{p.end}"
                         for name, p in figure.placements.items()}
+    for name, box in getattr(figure, "boxes", {}).items():
+        out["placement"][name] = {"box": box.as_dict()}
+    if getattr(figure, "component_scale", 1.0) != 1.0:
+        out["component_scale"] = figure.component_scale
     if figure.label_sides:
         out["label_sides"] = dict(figure.label_sides)
+    if getattr(figure, "text", None) is not None:
+        out["text"] = figure.text.as_dict()
+    if getattr(figure, "label_styles", None):
+        out["label_styles"] = {n: st.as_dict()
+                               for n, st in figure.label_styles.items()}
+    if getattr(figure, "label_offsets", None):
+        out["label_offsets"] = {n: list(v)
+                                for n, v in figure.label_offsets.items()}
     if figure.annotations:
         out["annotations"] = _annotation_rows(figure.annotations)
     return out
@@ -149,10 +238,21 @@ def load_schematic(source) -> dict:
             f"mapping of names to segments is a *placement*, not a schematic; "
             f"pass it as one, alongside its netlist."
         )
-    out = {"netlist": data["netlist"], "placement": data["placement"]}
-    for key in ("title", "label_sides"):
+    # The version is kept, so what this returns can be edited and handed
+    # straight back -- to this, or to draw_schematic.
+    out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
+           "placement": _placement_from(data["placement"])}
+    for key in ("title", "label_sides", "component_scale"):
         if key in data:
             out[key] = data[key]
+    if "text" in data:
+        out["text"] = _style_from(data["text"], "'text'")
+    if "label_styles" in data:
+        out["label_styles"] = {n: _style_from(st, f"label_styles[{n!r}]")
+                               for n, st in data["label_styles"].items()}
+    if "label_offsets" in data:
+        out["label_offsets"] = {n: tuple(v)
+                                for n, v in data["label_offsets"].items()}
     if "annotations" in data:
         out["annotations"] = _annotations_from(data["annotations"])
     return out
@@ -164,7 +264,8 @@ _HOLE = chr(0) + "row" + chr(0)
 
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
-_ORDER = ("version", "title", "netlist", "placement", "label_sides",
+_ORDER = ("version", "title", "netlist", "placement", "component_scale",
+          "label_sides", "text", "label_styles", "label_offsets",
           "annotations")
 
 #: Written one per line rather than one field per line.
@@ -192,7 +293,7 @@ def write_schematic(path, data: dict) -> None:
 
 def save_schematic(path, netlist, placement=None, *, title: str | None = None,
                    label_sides: dict[str, str] | None = None,
-                   annotations=()):
+                   annotations=(), **dress):
     """Write ``netlist`` and its geometry to ``path`` as a schematic.
 
     With no ``placement`` the geometry is worked out first, so this is how a
@@ -206,7 +307,8 @@ def save_schematic(path, netlist, placement=None, *, title: str | None = None,
     from .diagram import Diagram
 
     figure = Diagram(netlist, placement, title=title,
-                     label_sides=label_sides, annotations=annotations)
+                     label_sides=label_sides, annotations=annotations,
+                     **dress)
     write_schematic(path, to_schematic(figure))
     return figure
 
@@ -231,7 +333,11 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
     figure = Diagram(parts["netlist"], parts["placement"],
                      title=parts.get("title"),
                      label_sides=parts.get("label_sides"),
-                     annotations=parts.get("annotations", ()))
+                     annotations=parts.get("annotations", ()),
+                     text=parts.get("text"),
+                     label_styles=parts.get("label_styles"),
+                     label_offsets=parts.get("label_offsets"),
+                     component_scale=parts.get("component_scale", 1.0))
     if path is not None:
         if sketch:
             figure.sketch(path, **kw)

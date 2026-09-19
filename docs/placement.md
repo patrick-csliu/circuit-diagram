@@ -2,6 +2,10 @@
 
 [← documentation index](index.md)
 
+This page is about how geometry is **worked out** when you do not give all of
+it. To write a placement yourself — its format, wires, taps, network boxes —
+see [input.md](input.md#2-place).
+
 How much geometry you supply picks which engine runs:
 
 | you gave | engine | what it guarantees |

@@ -74,6 +74,7 @@ from .style import (
     STROKE,
     STROKE_OPAMP,
     TERMINAL_RADIUS,
+    GREY_TERMINAL_STROKE,
 )
 
 # --- primitives -------------------------------------------------------------
@@ -430,17 +431,47 @@ def switch(comp: Component, length: float) -> list[Primitive]:
     return [blade, *contacts, *leads(length, lead_stop(comp), BLACK)]
 
 
+def _dot(x: float, color: str) -> Circle:
+    """A filled terminal, drawn by the same numbers as a junction dot."""
+    return Circle(x, 0, NODE_RADIUS, color, STROKE, fill=color)
+
+
+def _ring(x: float, color: str) -> Circle:
+    """A hollow terminal, filled white so it paints over the wire running in."""
+    return Circle(x, 0, TERMINAL_RADIUS, color, GREY_TERMINAL_STROKE,
+                  fill="#ffffff")
+
+
 def port(comp: Component, length: float) -> list[Primitive]:
-    """Two hollow terminals with nothing between them.
+    """Two filled terminals with nothing between them.
 
     A port is an open circuit, so there is deliberately no body and no leads --
     drawing a line between the terminals would short the thing it represents.
+    test20 and test21 mark their terminals with dots the size of a junction dot,
+    so that is what a black port is.
     """
     half = length / 2.0
-    return [
-        Circle(-half, 0, TERMINAL_RADIUS, BLACK, fill="#ffffff"),
-        Circle(half, 0, TERMINAL_RADIUS, BLACK, fill="#ffffff"),
-    ]
+    return [_dot(-half, comp.type.color), _dot(half, comp.type.color)]
+
+
+def grey_port(comp: Component, length: float) -> list[Primitive]:
+    """Two hollow grey rings: a port held back from the circuit, as in test15."""
+    half = length / 2.0
+    return [_ring(-half, comp.type.color), _ring(half, comp.type.color)]
+
+
+def tap(comp: Component, length: float) -> list[Primitive]:
+    """One filled terminal, marking a net rather than joining two.
+
+    Half a port: the same dot, on its own pin, with the label beside it. Like a
+    port it draws no lead, so the wire arriving at it stops at the dot.
+    """
+    return [_dot(0, comp.type.color)]
+
+
+def grey_tap(comp: Component, length: float) -> list[Primitive]:
+    """One hollow grey ring: half a ``gport``."""
+    return [_ring(0, comp.type.color)]
 
 
 def amplifier(comp: Component, length: float) -> list[Primitive]:
@@ -459,6 +490,64 @@ def amplifier(comp: Component, length: float) -> list[Primitive]:
 
 def node_dot(x: float, y: float) -> Circle:
     return Circle(x, y, NODE_RADIUS, BLACK, STROKE, fill=BLACK)
+
+
+#: The mesh-current loop, taken verbatim from the previous project's
+#: ``elements_v2/mesh_current.svg`` and scaled so it spans two units: an almost
+#: closed ring with an arrowhead, drawn as one filled outline (out along the
+#: outer edge, back along the inner, then the head) rather than a stroked arc.
+#: As drawn it turns clockwise, with the gap and the head at the upper right.
+MESH_LOOP = (
+    ("M", (0.0971, -0.9519)),
+    ("C", (-0.0962, -0.9675), (-0.2941, -0.9243), (-0.4687, -0.8203)),
+    ("C", (-0.8178, -0.6121), (-0.9971, -0.2056), (-0.9151, 0.1925)),
+    ("C", (-0.8331, 0.5906), (-0.5079, 0.8934), (-0.1049, 0.9467)),
+    ("C", (0.298, 1), (0.6908, 0.7922), (0.8734, 0.4291)),
+    ("L", (0.8142, 0.3992)),
+    ("C", (0.6441, 0.7373), (0.2789, 0.9305), (-0.0963, 0.8809)),
+    ("C", (-0.4715, 0.8313), (-0.7738, 0.5498), (-0.8501, 0.1791)),
+    ("C", (-0.9264, -0.1915), (-0.7598, -0.5695), (-0.4347, -0.7633)),
+    ("C", (-0.1097, -0.9571), (0.3534, -0.9145), (0.6432, -0.671)),
+    ("L", (0.5824, -0.6107)),
+    ("L", (0.9348, -0.4033)),
+    ("L", (0.7467, -0.7644)),
+    ("L", (0.6782, -0.7066)),
+    ("C", (0.5226, -0.8374), (0.2903, -0.9363), (0.0971, -0.9519)),
+    ("Z",),
+)
+
+
+def mesh_loop(cx: float, cy: float, radius: float, color: str,
+              clockwise: bool = True) -> Path:
+    """:data:`MESH_LOOP` placed at ``cx, cy``, filled, turning either way.
+
+    Mirroring in x reverses the turn, which also carries the arrowhead round to
+    the other side -- the head is part of the same outline, so it cannot end up
+    pointing against the loop it belongs to.
+    """
+    sx = radius if clockwise else -radius
+    out = []
+    for step in MESH_LOOP:
+        if step[0] == "Z":
+            out.append("Z")
+            continue
+        coords = " ".join(f"{cx + x * sx:g},{cy + y * radius:g}"
+                          for x, y in step[1:])
+        out.append(f"{step[0]} {coords}")
+    return Path(" ".join(out), color, 0, fill=color)
+
+
+def arrow_head(tip_x: float, tip_y: float, ux: float, uy: float,
+               length: float, width: float, color: str) -> Path:
+    """A filled triangle with its tip at ``tip_x, tip_y`` pointing along ``u``.
+
+    Filled with no stroke, for the reason ``_arrow`` gives: a stroke on a fill
+    widens the base past the measurement.
+    """
+    bx, by = tip_x - ux * length, tip_y - uy * length
+    px, py = -uy * width / 2.0, ux * width / 2.0
+    return Path(f"M {tip_x:g},{tip_y:g} L {bx + px:g},{by + py:g} "
+                f"L {bx - px:g},{by - py:g} Z", color, 0, fill=color)
 
 
 # --- per-type geometry lookups ----------------------------------------------
@@ -481,7 +570,10 @@ def across_half(comp: Component) -> float:
         "switch": _SW_LIFT + _SW_CONTACT,
         # The widest (first) bar sets the perpendicular extent.
         "gnd": GROUND_BAR_1 / 2.0,
-        "port": TERMINAL_RADIUS,
+        "port": NODE_RADIUS,
+        "gport": TERMINAL_RADIUS,
+        "tap": NODE_RADIUS,
+        "gtap": TERMINAL_RADIUS,
     }.get(t, BODY_LENGTH / 2.0)
 
 
@@ -543,15 +635,15 @@ def lead_stop(comp: Component | None) -> tuple[float, float] | None:
     are thinner than the wire, so it is pushed IN instead -- see
     ``_AMP_APEX_INSET``.
 
-    ``None`` means no lead exists to trim there (a ``port``) or the type is
-    unknown -- either way, any corner touching that endpoint is left sharp
+    ``None`` means no lead exists to trim there (any open terminal) or the type
+    is unknown -- either way, any corner touching that endpoint is left sharp
     rather than guessed at. ``(0.0, 0.0)`` means one continuous line, not split
     stubs (``gnd``, a wire -- ``comp is None``).
     """
     if comp is None:
         return 0.0, 0.0
     t = comp.type.name
-    if t == "port":
+    if comp.type.open_terminal:
         return None
 
     half = BODY_LENGTH / 2.0
@@ -600,5 +692,8 @@ BUILDERS = {
     "switch": switch,
     "gnd": ground,
     "port": port,
+    "gport": grey_port,
+    "tap": tap,
+    "gtap": grey_tap,
     "wire": wire,
 }

@@ -7,6 +7,7 @@ from circuit_diagram import parse_netlist
 from circuit_diagram.topology import (
     PlanarityError, TopologyError, embed, net_graph,
 )
+import sample_circuits
 
 
 def _graph(pairs):
@@ -58,10 +59,7 @@ PETERSEN = ([(f"o{i}", f"o{(i + 1) % 5}") for i in range(5)]
     'jpa_two_junction',
 ])
 def test_every_example_embeds(name):
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-    mod = __import__(name)
+    mod = sample_circuits.get(name)
     assert euler_holds(net_graph(parse_netlist(mod.netlist)))
 
 

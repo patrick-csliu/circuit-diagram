@@ -71,11 +71,41 @@ class Placement:
     def endpoints(self) -> tuple[Point, Point]:
         return self.start, self.end
 
+    @property
+    def is_point(self) -> bool:
+        """A tap is placed at one point, so its start and end coincide."""
+        return self.start.key() == self.end.key()
+
 
 _NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)"
 _SEG = re.compile(
     rf"^\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*-\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*$"
 )
+_PT = re.compile(rf"^\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*$")
+
+
+def is_point_type(comp: Component) -> bool:
+    """A one-pin open terminal -- a tap -- is placed at a point, not along a
+    segment: it is only a mark on a net, with no lead of its own."""
+    return comp.type.open_terminal and len(comp.type.pins) == 1
+
+
+def parse_point(text: object, name: str) -> Point:
+    """Parse ``"(x,y)"``, or a coordinate pair."""
+    if isinstance(text, str):
+        m = _PT.match(text)
+        if not m:
+            raise PlacementError(
+                f"{name}: a tap is placed at a single point -- write "
+                f'"(x,y)", not {text!r}')
+        return Point(float(m.group(1)), float(m.group(2)))
+    try:
+        x, y = text  # type: ignore[misc]
+        return Point(float(x), float(y))
+    except (TypeError, ValueError):
+        raise PlacementError(
+            f"{name}: a tap is placed at a single point -- write "
+            f'"(x,y)" or (x, y), not {text!r}') from None
 
 
 def parse_segment(text: object, name: str) -> tuple[Point, Point]:
@@ -117,9 +147,18 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     for name, text in entries.items():
         if not isinstance(name, str):
             raise PlacementError(f"placement key must be a string, got {name!r}")
+        comp = circuit.components.get(name)
+        if comp is not None and is_point_type(comp):
+            point = parse_point(text, name)
+            placements[name] = Placement(name, point, point)
+            continue
+        if isinstance(text, str) and _PT.match(text):
+            raise PlacementError(
+                f"{name}: only a tap is placed at a single point; "
+                f'{"a wire" if comp is None else "a " + comp.type.name} needs '
+                f'a segment "(x1,y1)-(x2,y2)"')
         start, end = parse_segment(text, name)
 
-        comp = circuit.components.get(name)
         if comp is None:
             # Not in the netlist, so it must be a wire adding corners.
             placements[name] = Placement(name, start, end, virtual=True)
@@ -141,7 +180,9 @@ def _check_length(comp: Component, start: Point, end: Point) -> None:
     """A segment must be long enough to hold the symbol's fixed-length body."""
     from .style import BODY_LENGTH
 
-    if comp.type.name == "gnd":
+    # A one-pin marker -- a ground, a tap -- hangs off a single point, so its
+    # segment is a stub whose length says only which way the symbol faces.
+    if len(comp.type.pins) == 1:
         return
     length = start.distance(end)
     if length + EPS < BODY_LENGTH:
@@ -151,6 +192,30 @@ def _check_length(comp: Component, start: Point, end: Point) -> None:
             f"{comp.type.name}. Body length is fixed by the art; leads absorb "
             f"slack, so a segment cannot be shorter than its body."
         )
+
+
+def scaled(placements: dict[str, Placement], circuit: Circuit,
+           factor: float) -> dict[str, Placement]:
+    """Every placement with its coordinates multiplied by ``factor``.
+
+    How ``component_scale`` is drawn: the grid shrinks while the art does not,
+    so each segment is checked again against the body it has to hold.
+    """
+    out: dict[str, Placement] = {}
+    for name, p in placements.items():
+        start = Point(p.start.x * factor, p.start.y * factor)
+        end = Point(p.end.x * factor, p.end.y * factor)
+        comp = circuit.components.get(name)
+        if comp is not None and not p.virtual:
+            try:
+                _check_length(comp, start, end)
+            except PlacementError as error:
+                raise PlacementError(
+                    f"{error} -- component_scale={1 / factor:g} shrinks the "
+                    f"grid that far; use a smaller scale or a longer "
+                    f"segment") from None
+        out[name] = Placement(name, start, end, virtual=p.virtual)
+    return out
 
 
 def pin_points(comp: Component, placement: Placement) -> dict[str, Point]:

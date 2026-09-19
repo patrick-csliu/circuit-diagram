@@ -90,19 +90,29 @@ def _net_at(circuit: Circuit, name: str,
 
 
 def sketch(circuit: Circuit, placements: dict[str, Placement],
-           title: str | None = None, scale: float = SCALE) -> str:
+           title: str | None = None, scale: float = SCALE,
+           boxes: dict | None = None) -> str:
     """An SVG showing what ``placements`` says, with its problems marked.
 
     Never raises: a placement worth sketching is usually one that does not
-    validate.
+    validate. Network ``boxes`` are outlined and named.
     """
+    rects = {}
+    for name, box in (boxes or {}).items():
+        try:
+            rects[name] = box.rect(name)
+        except Exception:                           # never let the view fail
+            continue
     x0, y0, x1, y1 = _bounds(placements)
+    for bx0, by0, bx1, by1 in rects.values():
+        x0, y0 = min(x0, bx0), min(y0, by0)
+        x1, y1 = max(x1, bx1), max(y1, by1)
     x0, y0 = x0 - MARGIN, y0 - MARGIN
     x1, y1 = x1 + MARGIN, y1 + MARGIN
 
     from .validate import Issue, problems
     try:
-        issues = problems(circuit, placements)
+        issues = problems(circuit, placements, boxes)
     except Exception as exc:                       # never let the view fail
         issues = [Issue("error", f"{type(exc).__name__}: {exc}")]
 
@@ -122,6 +132,15 @@ def sketch(circuit: Circuit, placements: dict[str, Placement],
         out.insert(1, f"<title>{escape(title)}</title>")
 
     out += _grid(x0, y0, x1, y1, scale)
+    for name, (bx0, by0, bx1, by1) in rects.items():
+        out.append(f'<rect x="{_fmt(bx0)}" y="{_fmt(by0)}" '
+                   f'width="{_fmt(bx1 - bx0)}" height="{_fmt(by1 - by0)}" '
+                   f'fill="none" stroke="#888888" '
+                   f'stroke-dasharray="{_fmt(4 / scale)}" '
+                   f'stroke-width="{_fmt(1.5 / scale)}"/>')
+        out.append(f'<text x="{_fmt((bx0 + bx1) / 2)}" '
+                   f'y="{_fmt((by0 + by1) / 2)}" font-size="{_fmt(12 / scale)}" '
+                   f'text-anchor="middle" fill="#888888">{escape(name)}</text>')
     out += _segments(circuit, placements, scale)
     out += _endpoints(circuit, placements, scale)
     out.append("</g>")
@@ -216,7 +235,8 @@ def _endpoints(circuit: Circuit, placements: dict[str, Placement],
         comp = circuit.components.get(name)
         for pt in p.endpoints():
             points[pt.key()] = (pt.x, pt.y)
-            if comp is not None and comp.type.name in ("gnd", "port"):
+            if comp is not None and (comp.type.open_terminal
+                                     or comp.type.name == "gnd"):
                 by_design.add(pt.key())
 
     out: list[str] = []

@@ -40,21 +40,23 @@ A list of uniform 4-slot tuples:
 - **`name`** — unique across the circuit. This is the handle `place` and
   `annotate` use.
 - **`nodes`** — always a tuple, in the pin order the type declares.
-- **`label`** — a LaTeX string, or `None`. For a `square` the label is written inside the box,
-  so it has no side and `label_sides` ignores it.
+- **`label`** — a LaTeX string, a tuple of strings (one per line), or `None`
+  for no label. An empty string `''` is the same as `None`. For a `square` the
+  label is written inside the box, so it has no side and `label_sides` ignores
+  it.
 
 ```python
 netlist = [
     ('V',     'V1', ('a', 'b'),                     '12 V'),
-    ('R',     'R1', ('a', 'b'),                     r'2\,k\Omega'),
+    ('R',     'R1', ('a', 'b'),                     r'2\,\mathrm{k\Omega}'),
     ('opamp', 'U1', ('inp', 'inn', 'out'),          None),
     ('gnd',   'G1', ('b',),                         None),
     ('K',     'M1', ('L1', 'L2'),                   'M'),
 ]
 ```
 
-All four slots are always present. Pass `None` for an absent label rather than
-shortening the tuple.
+All four slots are always present. Pass `None` (or `''`) for an absent label
+rather than shortening the tuple.
 
 ### Nodes must be a tuple
 
@@ -87,7 +89,8 @@ positive one. Write `None` at the position to suppress one pin individually:
 ('opamp', 'U4', ('p', 'm', 'o', None, 'gnd'), None)  # ee grounded, no cc
 ```
 
-This is the arrangement in `temp/IMG_5466`. A required pin may never be `None`.
+This is how the book draws an op-amp whose negative supply is simply grounded.
+A required pin may never be `None`.
 
 ### Relations
 
@@ -96,9 +99,9 @@ it is drawn as an annotation between the two inductors it couples. Both targets
 must exist and both must be inductors.
 
 Mutual coupling is a relation rather than a four-pin component because the
-reference art places coupled coils in entirely separate meshes
-(`temp/IMG_5471`, `temp/IMG_5472`) as often as it places them adjacent and
-mirrored (`temp/IMG_5468`). A four-pin component cannot express the former.
+reference art places coupled coils in entirely separate meshes as often as it
+places them adjacent and mirrored. A four-pin component cannot express the
+former.
 
 ### Wires are not netlist entries
 
@@ -106,12 +109,26 @@ A wire is electrically a short, so it carries no topology and is rejected in a
 netlist. Wires exist only in `place`, where they give a net its drawn corners —
 see below.
 
+### Network boxes are not netlist entries either
+
+A `Box` — a labelled rectangle standing for a network that is not drawn — joins
+no nets, so like a wire it is written only in `place`. See
+[Network boxes](#network-boxes) below.
+
 ## 2. `place`
 
-Optional. When given, it is authoritative: the drawing is exactly what you
-state. When omitted, it is worked out — see [placement.md](placement.md).
+Optional. What happens depends on how much of it you give:
 
-Each entry gives a component's endpoints.
+| you give | what happens |
+|---|---|
+| nothing | the whole geometry is worked out from the netlist |
+| **some** components | those are read as *relations* — which way each runs, what sits above or beside what, left-to-right order — and the rest is fitted around them, so a pinned component keeps its arrangement but may move |
+| **every** component | the coordinates are kept exactly; any wires the drawing still needs are added |
+
+How the geometry is worked out in the first two cases is described in
+[placement.md](placement.md).
+
+Each entry maps a name to where it goes.
 
 ```python
 place = {
@@ -120,12 +137,15 @@ place = {
 }
 ```
 
-Either form is accepted:
+| value | for | example |
+|---|---|---|
+| a segment string | a component or a wire | `'R1': '(4,0)-(4,3)'` |
+| a pair of points | the same | `'R1': ((4, 0), (4, 3))` |
+| a point | a `tap` or `gtap` only | `'T1': '(4,1.5)'` or `(4, 1.5)` |
+| a `Box` | a network box | `'N': Box(left='(4,0)-(4,3)')` — see [Network boxes](#network-boxes) |
 
-```python
-'R1': '(4,0)-(4,3)'          # string
-'R1': ((4, 0), (4, 3))       # pair of pairs
-```
+A segment for a tap, or a point for anything else, is an error that says which
+form it needs.
 
 **The first endpoint is the first-listed pin** — `p` on a two-terminal part,
 which is also the `+` terminal. That single convention replaces the old project's
@@ -136,14 +156,75 @@ opaque `0..7` direction codes.
 which usually shows up as a short — see the validation section.
 
 Coordinates are arbitrary floats. Integers are a convenient default, not a
-constraint: diagonal segments are ordinary segments, so the diamond bridge in
-`circuit_img_test/test11.png` needs no special handling.
+constraint: diagonal segments are ordinary segments, so a diamond-shaped bridge
+(the book's figure 11, `book-11` in the gallery) needs no special handling.
 
 Two pins at the same point are connected, with no wire needed. Wires are only
 required where a net has to travel.
 
-Segment length is free. **Body length is fixed by the art and leads absorb the
-difference** — a longer segment grows its leads, not its symbol.
+### Coordinates and the grid
+
+Coordinates have no fixed unit, but one scale is recommended:
+
+- **Use 3 units per grid cell** — put nodes on multiples of 3, so a component
+  between two neighbouring nodes gets a segment 3 long.
+- It is the grid **automatic placement** uses, so a figure you place and one
+  that is worked out come out at the same scale — and a partial placement fits
+  in with the rest.
+- Half a cell, **1.5**, is a good length for a short stub: a tap's wire, a
+  port held back from the circuit.
+- One unit is **54 SVG px** at the default `scale`, so a cell is 162 px.
+
+**Symbols have a fixed size; the rest of a segment is wire.** A component's body
+is drawn at its own size whatever its segment, and the leads grow or shrink to
+fill the rest. Against a 3-unit cell:
+
+| part | body along the segment | body across | wire each side, on one cell |
+|---|---|---|---|
+| `R` | 0.78 | 0.34 | 1.11 |
+| `L` | 0.92 | 0.48 | 1.04 |
+| `C`, `Cpol` | 0.25 | 0.67 | 1.38 |
+| `V`, `I` | 1.02 | 0.96 | 0.99 |
+| `v`, `i` | 1.20 | 1.20 | 0.90 |
+| `square`, `xbox` | 0.84 | 0.78 | 1.08 |
+| `amp` | 0.80 | 0.78 | 1.10 |
+
+- **A segment may not be shorter than the body length**, `BODY_LENGTH` = 0.78;
+  a shorter one is a `PlacementError`. A source's circle (1.02) or a diamond
+  (1.20) needs a little more to leave any wire at all.
+- **A longer segment only lengthens the wire**: the symbol never stretches.
+- **A diagonal across one cell** is 3√2 ≈ 4.24 long — the same body, more
+  wire. Diagonals are ordinary segments, so a diamond-shaped bridge (the
+  book's figure 11, `book-11` in the gallery) needs no special handling.
+- **Around the symbols**, against the same cell: a label is 0.43 high and
+  stands 0.22 off its symbol; a mesh loop has a radius of 0.73, so it sits
+  inside a one-cell mesh with room to spare.
+
+Coordinates are ordinary floats, so nothing forces the grid — it is the scale
+the art is drawn for.
+
+#### `component_scale`: the same placement, drawn denser
+
+`component_scale=k` divides every coordinate by `k` when the figure is drawn.
+The grid and so every wire shrink; symbols, labels, strokes and mesh loops keep
+their size. For a resistor on one 3-unit cell:
+
+| `k` | a cell is drawn | wire each side |
+|---|---|---|
+| `1` (default) | 3 | 1.11 |
+| `1.5` | 2 | 0.61 |
+| `2` | 1.5 | 0.36 |
+
+- **Your coordinates stay as written**: validation, `sketch()` and a saved
+  schematic all use them; only the drawing is scaled.
+- **Grid positions scale too**: a mesh centre, a note's point, a voltage's
+  `offset` and a box's ports.
+- **A segment divided below `BODY_LENGTH` (0.78) is refused**, and the error
+  names `component_scale`: with one-cell segments that is past `k` ≈ 3.8. The
+  larger symbols run out of wire sooner — a source's circle at `k` ≈ 2.9, a
+  diamond at `k` = 2.5 — so keep `k` well under those.
+- **When to use it**: to tighten a figure without rewriting its placement — or
+  to draw a one-cell diagonal (4.24) one cell long, with `k = 1.414`.
 
 ### Corners come from wires
 
@@ -172,6 +253,65 @@ therefore serves any number of branches without being split at each one:
 Two segments merely **crossing** are not joined. Only an endpoint meeting a
 wire's interior counts, so an X crossing stays unconnected, as schematic
 convention requires. To connect at a crossing, end a wire there.
+
+### Network boxes
+
+A **network box** is a labelled rectangle standing for a network the figure
+does not draw — "the rest of the circuit", an unknown two-port. It is not a
+component: it has no netlist row and joins no nets, so, like a wire, it is
+written only here, under a name that is not in the netlist.
+
+```python
+from circuit_diagram import Box
+
+place = {
+    'V1': '(0,0)-(0,3)', 'W_t': '(0,0)-(4,0)', 'W_b': '(0,3)-(4,3)',
+    'N': Box(left='(4,0)-(4,3)', right='(6,0)-(6,3)', label='N'),
+    'W_t2': '(6,0)-(9,0)', 'RL': '(9,0)-(9,3)', 'W_b2': '(6,3)-(9,3)',
+}
+```
+
+Its fields:
+
+| field | default | meaning |
+|---|---|---|
+| `left`, `right` | `None` | a port on that side: an **upright** segment between its two terminals, e.g. `'(4,0)-(4,3)'` |
+| `top`, `bottom` | `None` | a port on that side: a **flat** segment, e.g. `'(4,0)-(7,0)'` |
+| `label` | `None` | LaTeX written inside the box, shrunk to fit; a tuple for several lines |
+| `style` | `None` | a `TextStyle` for the label |
+| `fill` | `None` | the fill colour; `None` is white, `style.BOX_GREY` is the book's grey |
+| `depth` | `None` | how far the box stands off a port with no opposite port; `None` is `BOX_DEPTH` (1.5) |
+
+How the box is sized, from its ports:
+
+- **Opposite ports** (`left` and `right`, or `top` and `bottom`): it spans
+  exactly between them.
+- **A lone port** on an axis: it stands `depth` off that port, away from the
+  circuit.
+- **An axis with no port**: it overhangs the ports' terminals by `BOX_MARGIN`
+  (0.5) at each end.
+
+The rules:
+
+- give at least one port;
+- a `left` port must lie left of a `right` one, and a `top` above a `bottom`;
+- the figure must be **placed in full**, wires included — nothing in the
+  netlist says where a box goes;
+- every terminal must have a wire or a component pin ending on it;
+- each terminal belongs to whichever net reaches it: the box joins nothing,
+  so the two terminals of a port are usually two different nets;
+- the box is drawn over the wires that end on it.
+
+A **one-port** box has a single port and stands `depth` off it — here a grey
+block labelled on two lines:
+
+```python
+'N': Box(left='(4,0)-(4,3)', label=(r'\mathrm{ac}', r'\mathrm{circuit}'),
+         fill=BOX_GREY, depth=4)
+```
+
+A box survives a schematic file as `{"box": {...}}` holding the fields that are
+set.
 
 ### Validation
 
@@ -204,14 +344,23 @@ no electrical model at all.
 
 ## 3. `annotate`
 
-Optional, and anchored to component pins and nets by name — never to raw
-coordinates, so annotations follow whatever they are attached to.
+Optional: a list of annotation objects, passed as `annotations=`. Wherever an
+annotation is about a component it is anchored to the component's **name**,
+never to coordinates, so it follows the component when the placement changes.
 
-Covers element labels and their side, `+`/`−` polarity pairs, branch current
-arrows, circled node numbers, open `a`/`b` terminals, boxes with captions,
-overlay highlight paths, grayed-out inactive wires, and brace grouping.
+| kind | anchored to | draws |
+|---|---|---|
+| `Voltage(component, label, side)` | a component | a `+` and `−` at its ends with the label between; `span` and `offset` move them, `plus` turns them round |
+| `Current(segment, label)` | a wire or component | a small triangle giving the current's direction |
+| `Mesh(centre, label)` | a point | a mesh current's circular arrow, label inside |
+| `Note(label, at, side)` | a point | free text — a node's name, say |
 
-**One exception:** a mesh-current loop arrow attaches to a *face*, not a node,
-and is specified as an ordered list of the nodes bounding the loop.
+`Mesh` and `Note` take a point because what they mark — a face of the drawing,
+a node — is not any one component. Points move with `component_scale`.
+
+The rest of a figure's dressing is not an annotation: labels come from the
+netlist, their side from `label_sides`, their look from `text` and
+`label_styles`; open terminals are the components `port`, `gport`, `tap` and
+`gtap`; a network box is a `Box` in the placement.
 
 Full reference: [annotations.md](annotations.md).

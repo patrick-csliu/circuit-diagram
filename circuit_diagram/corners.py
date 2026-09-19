@@ -79,6 +79,8 @@ def find_corners(circuit: Circuit, placements: dict[str, Placement],
     # (name, end) entries at each quantised point.
     at: dict[tuple[int, int], list[tuple[str, str]]] = {}
     for name, placement in placements.items():
+        if placement.is_point:
+            continue                   # a tap has no direction to round
         at.setdefault(placement.start.key(), []).append((name, "start"))
         at.setdefault(placement.end.key(), []).append((name, "end"))
 

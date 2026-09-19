@@ -38,8 +38,13 @@ class NetGraph:
     vertices: list[str] = field(default_factory=list)
     #: ``(component name, net, net)``. Parallel entries and self-loops are kept.
     edges: list[tuple[str, str, str]] = field(default_factory=list)
-    #: ``(component name, net)`` for one-pin components -- a ``gnd`` marker.
+    #: ``(component name, net)`` for one-pin components -- a ``gnd`` marker, or
+    #: a labelled tap. Both hang off a net rather than joining two.
     pendants: list[tuple[str, str]] = field(default_factory=list)
+    #: The subset of :attr:`pendants` that are actually grounds. Only these
+    #: carry the reference-node convention; a tap marks a terminal and says
+    #: nothing about which net belongs at the bottom of the drawing.
+    grounds: list[tuple[str, str]] = field(default_factory=list)
 
     def neighbours(self) -> dict[str, set[str]]:
         adj: dict[str, set[str]] = {v: set() for v in self.vertices}
@@ -75,14 +80,17 @@ def net_graph(circuit: Circuit) -> NetGraph:
         nodes = [n for n in comp.nodes if n is not None]
         if len(nodes) == 1:
             graph.pendants.append((comp.name, nodes[0]))
+            if comp.type.name == "gnd":
+                graph.grounds.append((comp.name, nodes[0]))
         elif len(nodes) == 2:
             graph.edges.append((comp.name, nodes[0], nodes[1]))
         else:
             raise TopologyError(
                 f"{comp.name} ({comp.type.name}) has {len(nodes)} connected "
                 f"pins. Automatic placement models a component as an edge "
-                f"between two nets, so it handles two-terminal components and a "
-                f"one-pin gnd only. Give an explicit placement for this circuit."
+                f"between two nets, so it handles two-terminal components and "
+                f"one-pin markers only. Give an explicit placement for this "
+                f"circuit."
             )
     return graph
 

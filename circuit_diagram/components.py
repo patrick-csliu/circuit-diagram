@@ -17,6 +17,7 @@ from .style import (
     CAPACITOR,
     CURRENT_DEP,
     CURRENT_INDEP,
+    GREY,
     INDUCTOR,
     OPAMP,
     RESISTOR,
@@ -41,6 +42,10 @@ class ComponentType:
     #: A relation names other components rather than nets. It has no geometry of
     #: its own and is drawn as an annotation between the components it names.
     relation: bool = False
+    #: An open terminal marks a net rather than joining one net to another: a
+    #: port's pair, or a single tap. Its own art already marks the point, so no
+    #: junction dot is drawn over it and a free end of one is not a loose wire.
+    open_terminal: bool = False
     aliases: tuple[str, ...] = field(default=())
 
     @property
@@ -94,9 +99,16 @@ TYPES: dict[str, ComponentType] = {
         _t("square", ("p", "n"), BLACK),
         _t("xbox", ("p", "n"), BLACK),
         _t("gnd", ("p",), BLACK),
-        # An open terminal pair. Nothing is drawn between the two circles --
-        # a port *is* an open circuit.
-        _t("port", ("p", "n"), BLACK),
+        # An open terminal pair. Nothing is drawn between the two terminals --
+        # a port *is* an open circuit. Black terminals are filled dots the size
+        # of a junction dot (test20, test21); `gport` is a pair of hollow grey
+        # rings, the way test15 draws a port held back from the circuit.
+        _t("port", ("p", "n"), BLACK, open_terminal=True),
+        _t("gport", ("p", "n"), GREY, open_terminal=True),
+        # One terminal on its own, labelled: the 'a' and 'b' of a two-terminal
+        # network. A dot, or a grey ring for `gtap`.
+        _t("tap", ("p",), BLACK, open_terminal=True),
+        _t("gtap", ("p",), GREY, open_terminal=True),
         # SPDT carries a third pin; SPST omits it.
         _t("switch", ("p", "a", "b"), BLACK, optional_pins=("b",)),
         # Mutual coupling names two inductors, not two nets.

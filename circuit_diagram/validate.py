@@ -58,11 +58,14 @@ class _Union:
             self._parent[rb] = ra
 
 
-def problems(circuit: Circuit, placements: dict[str, Placement]) -> list[Issue]:
+def problems(circuit: Circuit, placements: dict[str, Placement],
+             boxes: dict | None = None) -> list[Issue]:
     """Every inconsistency between ``circuit`` and ``placements``.
 
     Returns an empty list when the drawing matches the netlist. Reports all
-    problems at once rather than stopping at the first.
+    problems at once rather than stopping at the first. ``boxes`` are network
+    boxes: they join no nets, so the only thing checked is that every port
+    terminal has something ending on it.
     """
     if not placements:
         return []
@@ -85,6 +88,10 @@ def problems(circuit: Circuit, placements: dict[str, Placement]) -> list[Issue]:
     found += _shorts(nets_at)
     found += _split_nets(circuit, union, pin_locations)
     found += _dangling(circuit, placements, union, nets_at)
+    if boxes:
+        from .box import unattached
+        found += [Issue("dangling", message)
+                  for message in unattached(boxes, placements)]
     return found
 
 
@@ -229,9 +236,10 @@ def _dangling(circuit, placements, union, nets_at) -> list[Issue]:
     return out
 
 
-def check(circuit: Circuit, placements: dict[str, Placement]) -> None:
+def check(circuit: Circuit, placements: dict[str, Placement],
+          boxes: dict | None = None) -> None:
     """Raise :class:`ValidationError` if the drawing disagrees with the netlist."""
-    found = problems(circuit, placements)
+    found = problems(circuit, placements, boxes)
     if found:
         bullets = "\n".join(f"  - {issue}" for issue in found)
         raise ValidationError(

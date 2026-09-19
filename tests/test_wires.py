@@ -1,15 +1,12 @@
 """Filling in the wires when every component is already placed."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-
-from circuit_diagram import (                                  # noqa: E402
+from circuit_diagram import (
     Diagram, parse_netlist, parse_placement, problems,
 )
-from circuit_diagram.wires import RoutingError, complete       # noqa: E402
+from circuit_diagram.wires import RoutingError, complete
+import sample_circuits
 
 
 def _components_only(mod):
@@ -24,7 +21,7 @@ def test_components_without_wires_are_completed(name):
     """The case that prompted this: every component placed, the wiring left
     out. It used to be taken as authoritative and fail validation with split
     nets."""
-    circuit, bare = _components_only(__import__(name))
+    circuit, bare = _components_only(sample_circuits.get(name))
     placed = parse_placement(bare, circuit)
     assert problems(circuit, placed), "this placement should start incomplete"
 
@@ -37,13 +34,13 @@ def test_components_without_wires_are_completed(name):
 def test_a_fully_wired_placement_gets_nothing_added(name):
     """Nothing is added where nothing is missing -- which is what keeps the
     hand-placed examples byte-identical."""
-    mod = __import__(name)
+    mod = sample_circuits.get(name)
     circuit = parse_netlist(mod.netlist)
     assert complete(circuit, parse_placement(mod.placement, circuit)) == {}
 
 
 def test_components_are_never_moved():
-    import jpa
+    from sample_circuits import jpa
     circuit, bare = _components_only(jpa)
     d = Diagram(jpa.netlist, bare)
     for name, text in bare.items():
@@ -73,7 +70,7 @@ def test_three_scattered_pins_are_refused_by_name():
 
 
 def test_diagram_completes_the_wires():
-    import jpa
+    from sample_circuits import jpa
     circuit, bare = _components_only(jpa)
     d = Diagram(jpa.netlist, bare, title="wires filled in")
     assert not d.auto                           # coordinates were authoritative

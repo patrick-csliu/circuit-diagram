@@ -14,18 +14,22 @@ bytes.
 from __future__ import annotations
 
 import sys
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from figures import components, octilinear, topologies   # noqa: E402
+from figures import (annotations, book, components,   # noqa: E402
+                     octilinear, topologies)
 
 
 def build(out: Path) -> dict:
     """Write everything under ``out``. Returns what was written, per section."""
     made = {
         "components": components.build(out / "components"),
+        "annotations": annotations.build(out / "annotations"),
+        "book": book.build(out / "book"),
         "topologies": topologies.build(out / "topologies"),
         "octilinear": octilinear.build(out / "octilinear"),
     }
@@ -35,17 +39,22 @@ def build(out: Path) -> dict:
     return made
 
 
-def _tiles(folder, rows) -> str:
+def _tiles(folder, rows, captions=None) -> str:
+    """One tile per figure. ``captions`` maps a title to a second, smaller
+    caption line -- what a book figure leaves out, say."""
+    captions = captions or {}
     out = []
     for name, title, problems in rows:
         flag = ("" if not problems else
                 f'<p class="bad">{len(problems)} problem'
                 f'{"s" if len(problems) > 1 else ""}: '
                 f'{problems[0].kind}</p>')
+        extra = captions.get(title)
+        extra = f'<p class="small">{escape(extra)}</p>' if extra else ""
         out.append(
             f'<figure class="{"bad" if problems else ""}">'
             f'<a href="{folder}/{name}"><img src="{folder}/{name}" alt="{title}"></a>'
-            f'<figcaption>{title}{flag}</figcaption></figure>'
+            f'<figcaption>{title}{extra}{flag}</figcaption></figure>'
         )
     return "".join(out)
 
@@ -78,6 +87,9 @@ def _index(made: dict, without=()) -> str:
                f'netlists.</p>' if not bad else
                f'<p class="bad">{bad} of {counted} circuits disagree with '
                f'their netlist &mdash; see the red captions.</p>')
+    book_notes = {name: book.caption(name) for name in book.names()}
+    skipped = "; ".join(f"{name} ({escape(why)})"
+                        for name, why in book.SKIPPED.items())
     return f"""<!doctype html>
 <meta charset="utf-8">
 <title>Circuit diagram figures</title>
@@ -98,6 +110,7 @@ def _index(made: dict, without=()) -> str:
   figcaption {{ font-size: .8rem; color: #444; text-align: center;
                 margin-top: .35rem; }}
   a.plain {{ color: #2563eb; }}
+  p.small {{ margin: .2rem 0 0; font-size: .72rem; color: #777; }}
   .pairs {{ display: grid; gap: .75rem;
             grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); }}
   .pair {{ display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }}
@@ -117,6 +130,23 @@ same component joined corner to corner, so 0, 90, 180 and 270 degrees each appea
 once. The sheet that shows an orientation bug at a glance.
 <a class="plain" href="components/index.html">Open it on its own</a>.</p>
 <div class="grid">{_tiles("components", made["components"])}</div>
+
+<h2>Labels and annotations</h2>
+<p class="note">The dressing: what is drawn beside a circuit rather than in it.
+A voltage mark on each side and the three spans it can take, a current arrow at
+every spot it can take, mesh loops turning both ways, labels on several lines,
+the open terminals with the grey run-out that reaches one, text styles, network
+boxes, and one circuit drawn at two component scales.</p>
+<div class="grid">{_tiles("annotations", made["annotations"])}</div>
+
+<h2>Book figures</h2>
+<p class="note">The reference book's circuits, redrawn from
+<code>figures/book.py</code>: the features above working together in real
+circuits, and the figures the art was measured against. <code>book-N</code> is
+the book's figure N; what a figure leaves out is noted under it. Not drawn at
+all: {skipped}. Every one is also a unit test (<code>tests/test_book.py</code>):
+it must agree with its netlist and no label may land on anything.</p>
+<div class="grid">{_tiles("book", made["book"], book_notes)}</div>
 
 <h2>Topologies &mdash; placed automatically</h2>
 <p class="note">Each of these is a netlist and nothing else: the geometry is

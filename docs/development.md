@@ -13,8 +13,8 @@ An editable install, plus `pytest` and `pyflakes`. Other extras, combinable:
 | extra | adds | for |
 |---|---|---|
 | `dev` | `pytest`, `pyflakes` | running the tests and lint |
-| `notebook` | `jupyter`, `nbformat`, `nbclient`, `ipython` | the example notebook |
-| `tools` | `numpy`, `pillow`, `scipy` | the art calibration scripts in `tools/` |
+| `notebook` | `jupyter`, `nbformat`, `nbclient`, `ipython` | the example notebooks |
+| `tools` | `numpy`, `pillow`, `scipy` | the art calibration scripts (see [Tools](#tools)) |
 
 ```bash
 pip install -e ".[dev,notebook]"
@@ -41,7 +41,12 @@ goes to a temporary directory. Among them:
   verifier, with no diagonal ever placed automatically. It also pins the
   conventions (ground at the bottom, ports and a lone source at the borders) and
   the ladder shape of a K4 with its source pinned.
-- The circuits the tests use live in `tests/circuits/`, as data only.
+- `test_book.py` — every book figure (`figures/book.py`) must agree with its
+  netlist, and no label in it may land on another label, an annotation's mark
+  or another component's symbol.
+- `tests/sample_circuits.py` holds the real circuits several tests run the whole
+  pipeline over — the JPA variants, a bridge, a loop, a ladder of every type —
+  as data only, one namespace each.
 - `test_figures.py` — builds the whole gallery into a temporary directory and
   requires every figure to agree with its netlist.
 - `test_style.py`, `test_corners.py`, `test_art.py` — the art: joints,
@@ -71,6 +76,8 @@ Figures to look at, not assertions. This writes `out/`:
 |---|---|
 | `out/index.html` | **the contact sheet** — every figure on one page, each captioned with its own `problems()` |
 | `out/components/` | each two-terminal type as a unit square of four, one per direction, so 0°, 90°, 180° and 270° sit in one picture |
+| `out/annotations/` | the dressing: voltage marks and their spans and offset, current arrows, mesh loops, notes, labels on several lines, terminals and the grey run-out, text styles, network boxes, `component_scale` |
+| `out/book/` | the reference book's figures redrawn, `book-N` for figure N, each captioned with what it leaves out |
 | `out/topologies/` | 24 circuits placed from their netlists alone: chains, bundles, ladders with bridges, grids, a high-degree hub, a tree, a non-2-connected circuit, and seeded random planar circuits |
 | `out/octilinear/` | hand-placed diagonal figures, and a diagonal variant of each topology — its automatic schematic with components added corner to corner — saved with its `.schematic.json` |
 
@@ -90,9 +97,20 @@ The sources live in `figures/`:
 | module | builds |
 |---|---|
 | `figures/components.py` | the component squares |
+| `figures/annotations.py` | the dressing sheets |
+| `figures/book.py` | the book figures, as data, and `figure(name)` to draw one |
 | `figures/topologies.py` | the circuit catalogue |
 | `figures/octilinear.py` | hand-placed diagonals and the diagonal variants |
 | `figures/build.py` | all of it, plus the index pages |
+| `figures/banner.py` | the README banner, `docs/images/banner.svg`: book figures packed into a mosaic of random tiles |
+
+The banner is not part of the build, since it is committed with the README.
+Regenerate it after an art change, or try another arrangement:
+
+```bash
+python figures/banner.py            # the default, seeded arrangement
+python figures/banner.py --seed 7   # a different one
+```
 
 ## Examples
 
@@ -105,26 +123,26 @@ it from, which is not stored.
 | `examples/draw_example.py` | a circuit with a dependent source, a bridge and voltage marks, drawn with one call to `draw` |
 | `examples/diagram_example.py` | the same circuit through `Diagram`: check it, look at the parsed nets, then write the diagram, placement diagram and schematic |
 | `examples/wheatstone.ipynb` | a Wheatstone bridge from netlist only, to your own placement (including diagonals), label sides, voltage annotations, `Diagram`, schematic files, the placement diagram, and errors |
+| `examples/netlist_and_components.ipynb` | the netlist row, labels, pin order, every component type, terminals, netlist errors |
+| `examples/annotations.ipynb` | each annotation and each of its arguments side by side; label placement; text styles |
+| `examples/placement.ipynb` | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale` |
+| `examples/draw_and_diagram.ipynb` | every argument of `draw`, every attribute and method of `Diagram`, schematic files, errors |
 
 ```bash
 python examples/draw_example.py
 python examples/diagram_example.py
 ```
 
-The notebook needs the `notebook` extra.
+The notebooks need the `notebook` extra.
 
 ## Tools
 
-The art was calibrated against scanned reference figures:
-
-| script | does |
-|---|---|
-| `tools/measure_art.py` | measures symbol proportions from the reference figures, as ratios of the resistor body |
-| `tools/compare_symbol.py` | compares the generated symbols against those measurements |
-
-They need the `tools` extra and the reference image folder, whose location is
-set at the top of each script. They are not needed to use or test the package.
-The values they produced are recorded, with provenance, in [art.md](art.md).
+The art was calibrated against scanned reference figures by two measurement
+scripts: one measured symbol proportions as ratios of the resistor body, the
+other compared the generated symbols against those measurements. Like the scans,
+they are kept outside the repository; they need the `tools` extra and the
+reference image folder, and nothing in the package or its tests uses them. The
+values they produced are recorded, with provenance, in [art.md](art.md).
 
 ## Re-syncing the layout engine
 
@@ -159,10 +177,9 @@ so an upstream change that keeps those signatures needs no change here.
 |---|---|
 | `circuit_diagram/` | the package — module guide in [index.md](index.md#the-modules) |
 | `circuit_diagram/_engine/` | the vendored layout engine |
-| `tests/` | unit tests |
-| `figures/` | the circuit diagram tests |
+| `tests/` | unit tests, and `sample_circuits.py`, the circuits they share |
+| `figures/` | the circuit diagram tests, including the book figures |
 | `out/` | generated by `figures/build.py` |
-| `examples/` | example scripts and the notebook |
-| `tools/` | art calibration scripts |
+| `examples/` | example scripts and notebooks |
 | `docs/` | this documentation |
 | `pyproject.toml` | packaging and dependencies |

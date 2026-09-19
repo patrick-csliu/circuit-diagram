@@ -1,17 +1,13 @@
 """A figure written down: netlist, placement and dressing in one JSON file."""
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-
-from circuit_diagram import (                                  # noqa: E402
-    Diagram, SchematicError, Voltage, draw, draw_schematic, load_schematic,
-    save_schematic,
+from circuit_diagram import (
+    Current, Diagram, Mesh, SchematicError, Voltage, draw, draw_schematic,
+    load_schematic, save_schematic,
 )
-from circuit_diagram.schematic import (                        # noqa: E402
+from circuit_diagram.schematic import (
     SCHEMATIC_VERSION, to_schematic, write_schematic,
 )
 
@@ -164,10 +160,45 @@ def test_broken_json_says_so(tmp_path):
 def test_an_unknown_annotation_kind_is_refused(tmp_path, figure):
     path = tmp_path / "f.json"
     data = to_schematic(figure)
+    data["annotations"] = [{"kind": "flux", "component": "R1", "label": "phi"}]
+    write_schematic(path, data)
+    with pytest.raises(SchematicError, match="flux"):
+        load_schematic(path)
+
+
+def test_a_field_the_kind_does_not_have_is_refused(tmp_path, figure):
+    """A current names a segment, not a component. Say so rather than
+    dropping the key on the floor."""
+    path = tmp_path / "f.json"
+    data = to_schematic(figure)
     data["annotations"] = [{"kind": "current", "component": "R1", "label": "i"}]
     write_schematic(path, data)
-    with pytest.raises(SchematicError, match="current"):
+    with pytest.raises(SchematicError, match="no field"):
         load_schematic(path)
+
+
+@pytest.mark.parametrize("note", [
+    Voltage('R1', 'V_x', side='right'),
+    Mesh((1.5, 2.0), 'I_1'),
+    Mesh((1.5, 2.0), 'I_2', direction='ccw', radius=0.8),
+    Current('R1', 'i'),
+    Current('R1', 'i_2', at='p', toward='p', side='left'),
+    Current('W_top', 'I', at=3),
+])
+def test_every_annotation_kind_survives_the_round_trip(tmp_path, figure, note):
+    path = tmp_path / "f.json"
+    figure.annotations = (note,)
+    figure.save_schematic(path)
+    assert load_schematic(path)["annotations"] == (note,)
+
+
+def test_a_default_is_not_written_into_the_file(tmp_path, figure):
+    """So a default that changes later is not frozen into every old file."""
+    path = tmp_path / "f.json"
+    figure.annotations = (Current('R1', 'i'),)
+    figure.save_schematic(path)
+    row = json.loads(path.read_text(encoding="utf-8"))["annotations"][0]
+    assert row == {"kind": "current", "segment": "R1", "label": "i"}
 
 
 # --- it has to stay readable ------------------------------------------------
@@ -181,3 +212,24 @@ def test_one_netlist_row_per_line(tmp_path, figure):
     rows = [ln for ln in lines if ln.strip().startswith('["')]
     assert len(rows) == len(JPA)
     assert all(ln.strip().endswith(("],", "]")) for ln in rows)
+
+
+def test_what_load_schematic_returns_can_be_edited_and_drawn(tmp_path):
+    """schematic.md: load, move something, draw the dict -- annotations, styles
+    and boxes included."""
+    from circuit_diagram import Box, TextStyle
+    path = tmp_path / "f.json"
+    Diagram([('V', 'V1', ('a', 'b'), 'V'), ('R', 'R1', ('c', 'd'), 'R')], {
+        'V1': '(0,0)-(0,3)', 'W_t': '(0,0)-(3,0)', 'W_b': '(0,3)-(3,3)',
+        'N': Box(left='(3,0)-(3,3)', right='(5,0)-(5,3)', label='N'),
+        'W_t2': '(5,0)-(8,0)', 'R1': '(8,0)-(8,3)', 'W_b2': '(5,3)-(8,3)'},
+        text=TextStyle(font='cm'),
+        annotations=[Voltage('R1', 'v', side='left')]).save_schematic(path)
+    parts = load_schematic(path)
+    parts["label_sides"] = {'V1': 'left'}
+    again = draw_schematic(parts)
+    assert again.problems() == []
+    assert again.text == TextStyle(font='cm')
+    assert again.annotations == (Voltage('R1', 'v', side='left'),)
+    assert set(again.boxes) == {'N'}
+    assert load_schematic(load_schematic(path)) == load_schematic(path)

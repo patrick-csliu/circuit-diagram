@@ -1,16 +1,13 @@
 """Placing a circuit that came with no geometry."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-
-from circuit_diagram import (                              # noqa: E402
+from circuit_diagram import (
     Diagram, parse_netlist, parse_placement, problems,
 )
-from circuit_diagram.autoplace import LayoutError, solve   # noqa: E402
-from circuit_diagram.topology import PlanarityError        # noqa: E402
+from circuit_diagram.autoplace import LayoutError, solve
+from circuit_diagram.topology import PlanarityError
+import sample_circuits
 
 #: Everything the solver handles today. `ladder` is excluded on purpose -- see
 #: test_a_second_embedding_is_refused_not_botched.
@@ -19,7 +16,7 @@ PLACEABLE = ['test13', 'test30', 'jpa', 'jpa_lumped', 'jpa_equivalent',
 
 
 def _auto(name):
-    circuit = parse_netlist(__import__(name).netlist)
+    circuit = parse_netlist(sample_circuits.get(name).netlist)
     return circuit, parse_placement(solve(circuit), circuit)
 
 
@@ -103,7 +100,7 @@ def test_a_second_embedding_is_refused_not_botched():
     net 1 sits on a separation pair. The one found puts a net's branches on the
     wrong side of its rail, and choosing between embeddings is not implemented
     -- so it must say so rather than draw a mess."""
-    import ladder
+    from sample_circuits import ladder
     with pytest.raises(LayoutError, match="more than one planar embedding"):
         solve(parse_netlist(ladder.netlist))
 
@@ -117,14 +114,14 @@ def test_a_multi_pin_component_is_refused():
 # --- through Diagram --------------------------------------------------------
 
 def test_diagram_places_a_bare_netlist():
-    import jpa
+    from sample_circuits import jpa
     d = Diagram(jpa.netlist, title="auto")
     assert d.auto and d.placements
     assert d.svg().startswith("<svg")
 
 
 def test_a_given_placement_still_wins():
-    import jpa
+    from sample_circuits import jpa
     d = Diagram(jpa.netlist, jpa.placement)
     assert not d.auto
     assert {k: str(v.start) + "-" + str(v.end) for k, v in d.placements.items()}
@@ -132,7 +129,7 @@ def test_a_given_placement_still_wins():
 
 
 def test_the_auto_example_runs(tmp_path):
-    import auto_bridge
+    from sample_circuits import auto_bridge
     d = Diagram(auto_bridge.netlist)
     out = tmp_path / "auto.svg"
     d.save(out)
@@ -153,15 +150,15 @@ def _mid_x(placed, name):
 
 
 def _solved(name, pinned):
-    circuit = parse_netlist(__import__(name).netlist)
-    mod = __import__(name)
+    circuit = parse_netlist(sample_circuits.get(name).netlist)
+    mod = sample_circuits.get(name)
     pins = {k: (mod.placement[k] if k in mod.placement else v)
             for k, v in pinned.items()}
     return circuit, parse_placement(solve(circuit, pins), circuit)
 
 
 def test_a_partial_placement_is_completed():
-    import jpa
+    from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
     placed = parse_placement(solve(circuit, {'C1': jpa.placement['C1']}), circuit)
     assert {c.name for c in circuit.placeable} <= set(placed)
@@ -170,7 +167,7 @@ def test_a_partial_placement_is_completed():
 
 
 def test_a_pinned_component_keeps_its_orientation():
-    import jpa
+    from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
     flat = parse_placement(solve(circuit, {'C1': jpa.placement['C1']}), circuit)
     upright = parse_placement(solve(circuit, {'C1': '(0,0)-(0,3)'}), circuit)
@@ -181,7 +178,7 @@ def test_a_pinned_component_keeps_its_orientation():
 def test_a_same_column_pin_holds():
     """The case worth having: two components stacked in one column, in a given
     height order. R4 sits above V1 on test13's right-hand leg."""
-    import test13
+    from sample_circuits import test13
     circuit = parse_netlist(test13.netlist)
     pinned = {k: test13.placement[k] for k in ('R4', 'V1')}
     placed = parse_placement(solve(circuit, pinned), circuit)
@@ -193,7 +190,7 @@ def test_a_same_column_pin_holds():
 
 
 def test_pins_still_produce_a_crossing_free_drawing():
-    import test13
+    from sample_circuits import test13
     circuit = parse_netlist(test13.netlist)
     pinned = {k: test13.placement[k] for k in ('R3', 'R4', 'V1')}
     placed = parse_placement(solve(circuit, pinned), circuit)
@@ -203,14 +200,14 @@ def test_pins_still_produce_a_crossing_free_drawing():
 def test_a_pin_that_cannot_be_honoured_says_why():
     """R1 runs between net 1 and ground, and ground never joins a rail, so it
     cannot be drawn horizontal."""
-    import jpa
+    from sample_circuits import jpa
     with pytest.raises(LayoutError, match="pinned horizontal"):
         solve(parse_netlist(jpa.netlist), {'R1': '(0,0)-(3,0)'})
 
 
 def test_pinning_a_wire_is_refused():
     """The solver runs its own wires, so it cannot honour a pinned one."""
-    import jpa
+    from sample_circuits import jpa
     with pytest.raises(LayoutError, match="placement-only wire"):
         solve(parse_netlist(jpa.netlist), {'W_in': '(0,0)-(3,0)'})
 
@@ -218,7 +215,7 @@ def test_pinning_a_wire_is_refused():
 # --- through Diagram --------------------------------------------------------
 
 def test_diagram_completes_a_partial_placement():
-    import jpa
+    from sample_circuits import jpa
     d = Diagram(jpa.netlist, {'C1': jpa.placement['C1']})
     assert d.auto                                # the solver ran
     assert {c.name for c in d.circuit.placeable} <= set(d.placements)
@@ -226,7 +223,7 @@ def test_diagram_completes_a_partial_placement():
 
 
 def test_diagram_still_honours_a_complete_placement():
-    import jpa
+    from sample_circuits import jpa
     d = Diagram(jpa.netlist, jpa.placement)
     assert not d.auto
     assert set(d.placements) == set(jpa.placement)
@@ -239,7 +236,7 @@ def _structure(name):
     from circuit_diagram.topology import embed, net_graph
     from circuit_diagram.autoplace import _choose_inside, _contract, _multigraph
 
-    circuit = parse_netlist(__import__(name).netlist)
+    circuit = parse_netlist(sample_circuits.get(name).netlist)
     graph = net_graph(circuit)
     orig = {n: (u, v) for n, u, v in graph.edges}
     m = _multigraph(graph, embed(graph).rotation)
@@ -264,16 +261,6 @@ def test_the_contraction_heuristic_holds(name, count, inside):
     assert _structure(name) == (count, inside)
 
 
-def test_ladder_still_has_no_structural_test():
-    """`ladder` would be the strongest case -- 2 rails, all 12 series
-    components horizontal -- but it cannot be auto-placed at all yet, so there
-    is nothing to assert. Kept as a marker so the gap is visible rather than
-    forgotten."""
-    import ladder
-    with pytest.raises(LayoutError):
-        solve(parse_netlist(ladder.netlist))
-
-
 # --- ordering pins and the port convention ----------------------------------
 
 def test_every_drawable_ordering_is_honoured():
@@ -286,7 +273,7 @@ def test_every_drawable_ordering_is_honoured():
     """
     import itertools
 
-    import jpa
+    from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
     net1, net2 = {'P1', 'R1'}, {'Lj1', 'C2'}
 
@@ -312,7 +299,7 @@ def test_every_drawable_ordering_is_honoured():
 
 
 def test_a_cross_rail_ordering_pin_is_refused():
-    import test13
+    from sample_circuits import test13
     with pytest.raises(LayoutError, match="different rails"):
         solve(parse_netlist(test13.netlist),
               {'R1': '(0,3)-(0,6)', 'R4': '(9,0)-(9,3)',
@@ -320,7 +307,7 @@ def test_a_cross_rail_ordering_pin_is_refused():
 
 
 def test_one_port_goes_on_the_left():
-    import jpa
+    from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
     placed = parse_placement(solve(circuit), circuit)
     xs = {n: _mid_x(placed, n) for n in circuit.components}
@@ -341,7 +328,7 @@ def test_two_ports_go_to_both_ends():
 
 def test_a_pinned_port_beats_the_convention():
     """The convention is a default. Pin a port and yours wins."""
-    import jpa
+    from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
     pinned = {'P1': '(9,0)-(9,3)', 'R1': '(0,0)-(0,3)'}
     placed = parse_placement(solve(circuit, pinned), circuit)

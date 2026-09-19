@@ -137,3 +137,9 @@ def test_wire_is_placement_only():
     """A wire is electrically a short, so it never carries topology."""
     with pytest.raises(NetlistError, match=r"only appear in `place`"):
         parse([('wire', 'W1', ('a', 'b'), None)])
+
+
+@pytest.mark.parametrize("empty", ['', ('',), ('', '')])
+def test_an_empty_label_is_no_label(empty):
+    circuit = parse([("R", "R1", ("a", "b"), empty)])
+    assert circuit['R1'].label is None

@@ -4,8 +4,9 @@ The shape of a schematic is not arbitrary: nets are **rails** -- horizontal
 lines -- and components are **branches** hanging between them. That is exactly a
 *visibility representation* of a planar graph, which is why this builds one
 (Tamassia-Tollis) rather than reaching for general orthogonal graph drawing. It
-also has no degree limit, and one is needed: ``tests/circuits/ladder.py`` has a net
-with thirteen connections, where the textbook orthogonal algorithms want four.
+also has no degree limit, and one is needed: the test suite's ``ladder`` sample
+(``tests/sample_circuits.py``) has a net with thirteen connections, where the
+textbook orthogonal algorithms want four.
 
 Four steps:
 
@@ -145,10 +146,10 @@ def read_pins(circuit: Circuit, placement: dict) -> Pins:
                 f"{name!r} is not in the netlist, so it is a placement-only "
                 f"wire. Automatic placement runs its own wires and cannot "
                 f"honour a pinned one -- pin the components instead.")
-        start, end = parse_segment(text, name)
         nets = [n for n in comp.nodes if n is not None]
         if len(nets) != 2:
-            continue                       # a gnd stub constrains nothing
+            continue              # a gnd stub or a tap point constrains nothing
+        start, end = parse_segment(text, name)
         spans[name] = (start.x, start.y, end.x, end.y)
 
         if abs(end.y - start.y) >= abs(end.x - start.x):
@@ -541,7 +542,9 @@ def _ground_rail(graph: NetGraph, rails: Rails, m: Multi,
     """
     if pins is not None and pins.bottom is not None:
         return rails.of[pins.bottom]        # the pins say which net is lowest
-    marked = [n for _, n in graph.pendants]
+    # Only a real ground, not any one-pin marker: a tap says which net carries a
+    # terminal, not which net belongs at the bottom.
+    marked = [n for _, n in graph.grounds]
     if marked:
         return rails.of[sorted(marked)[0]]
     named = [n for n in sorted(graph.vertices) if n in ("0", "gnd", "GND")]
@@ -785,7 +788,13 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
         junctions = [x for x in (at[rail][net] or [span[rail][net][0]])
                      if x not in below] or [span[rail][net][1]]
         x = min(junctions, key=lambda q: (abs(q - centre), -q))
-        out[name] = _segment((x, y), (x, y + GND_STUB))
+        comp = circuit.components[name]
+        if comp.type.open_terminal:
+            # A tap is a point: the ground's drop as a wire, the tap at its end.
+            out[f"W_{name}_lead"] = _segment((x, y), (x, y + GND_STUB))
+            out[name] = f"({x:g},{y + GND_STUB:g})"
+        else:
+            out[name] = _segment((x, y), (x, y + GND_STUB))
 
     _check_pins(pins, out, rails, y_of)
     return out
@@ -805,9 +814,10 @@ def _check_pins(pins: Pins, out: dict[str, str], rails: Rails,
     from .place import parse_segment
 
     mid: dict[str, float] = {}
-    for name, text in out.items():
-        a, b = parse_segment(text, name)
-        mid[name] = (a.x + b.x) / 2.0
+    for name in pins.vertical | pins.horizontal:
+        if name in out:
+            a, b = parse_segment(out[name], name)
+            mid[name] = (a.x + b.x) / 2.0
 
     for a, b in pins.left:
         if a in mid and b in mid and not mid[a] < mid[b] - 1e-9:

@@ -14,7 +14,7 @@ project; the pages below hold the detail.
 | [placement.md](placement.md) | how geometry is worked out — the layout engine, conventions, pinning, wire filling |
 | [schematic.md](schematic.md) | the schematic file: a figure saved as JSON, and drawing from it |
 | [validation.md](validation.md) | how a drawing is checked against its netlist, and every issue it reports |
-| [annotations.md](annotations.md) | labels and voltage marks |
+| [annotations.md](annotations.md) | labels, the four annotations (voltage, current, mesh, note), text styles |
 | [art.md](art.md) | the fixed art: palette, measurements, joints, corners, diagonals, text in boxes |
 | [development.md](development.md) | installing for development, tests, the figure gallery, examples, re-syncing the engine |
 
@@ -67,7 +67,7 @@ You never choose between them: `Diagram` picks from what you pass.
 
 ## The modules
 
-Nineteen modules plus the vendored layout engine, in the order a figure passes
+Twenty modules plus the vendored layout engine, in the order a figure passes
 through them.
 
 ### 1. Front door — what you import
@@ -84,7 +84,8 @@ through them.
 |---|---|
 | `components.py` | The registry of component types: pins, optional pins, colour, whether it is a relation. See [components.md](components.md). |
 | `model.py` | Turns netlist rows into a `Circuit` of `Component`s and `Net`s, and rejects bad rows — unknown type, wrong pin count, duplicate name. |
-| `place.py` | Turns placement strings like `"(0,3)-(3,3)"` into `Placement` segments, checks each is long enough for its body, and treats names not in the netlist as wires. |
+| `place.py` | Turns placement strings like `"(0,3)-(3,3)"` into `Placement` segments — or a single point `"(4,1.5)"` for a tap — checks each is long enough for its body, and treats names not in the netlist as wires. |
+| `box.py` | `Box`, a network drawn as a labelled rectangle: placement-only, like a wire, with a port on each side it is given. |
 
 ### 3. Working out geometry
 
@@ -109,9 +110,9 @@ through them.
 |---|---|
 | `style.py` | Every fixed art value: palette, body length, stroke, glyphs, corner radius, label size, box-text padding. See [art.md](art.md). |
 | `symbols.py` | One builder per component type, drawing the symbol in its own local frame with its leads, plus `lead_stop` — where a lead meets the body, which is what makes joints line up. |
-| `text.py` | Typesets LaTeX labels into SVG outlines through matplotlib, so figures need no font. |
+| `text.py` | Typesets LaTeX labels into SVG outlines through matplotlib, so figures need no font — one line or several — and `TextStyle`, a label's size, font, colour and italic. |
 | `corners.py` | Rounds the bend where two wires or leads meet at a corner, trimming each end by the right amount. |
-| `annotate.py` | Voltage annotations — a `+`/`−` pair and a label — anchored to a component name, not to coordinates. See [annotations.md](annotations.md). |
+| `annotate.py` | The annotations: `Voltage` (a `+`/`−` pair and a label, anchored to a component name), `Current` (an arrow on a wire or lead), `Mesh` (a loop at a point) and `Note` (text at a point). See [annotations.md](annotations.md). |
 
 ### 6. Output
 
@@ -126,11 +127,10 @@ through them.
 
 | folder | what it holds |
 |---|---|
-| `tests/` | unit tests — assertions about the code, writing nothing; `tests/circuits/` holds the circuits they use |
-| `figures/` | circuit-diagram tests — figures to look at, built into `out/` |
+| `tests/` | unit tests — assertions about the code, writing nothing; `tests/sample_circuits.py` holds the circuits several of them share |
+| `figures/` | circuit-diagram tests — figures to look at, built into `out/`, among them the reference book's figures (`figures/book.py`) |
 | `out/` | what `figures/build.py` draws, with `out/index.html` as the contact sheet |
-| `examples/` | two example scripts and a notebook, each writing into `out/` where it is run |
-| `tools/` | the measurement scripts used to calibrate the art against reference figures |
+| `examples/` | two example scripts and five notebooks — a whole-package overview (`wheatstone`) and one per area — each writing into `out/` where it is run |
 | `docs/` | this documentation |
 
 How to run each: [development.md](development.md).

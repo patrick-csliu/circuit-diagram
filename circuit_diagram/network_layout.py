@@ -126,8 +126,11 @@ def _ground(graph: NetGraph) -> str | None:
     Unlike :mod:`circuit_diagram.autoplace` there is no "busiest net" fallback:
     a circuit with no ground has no bottom row worth forcing, and leaving it
     free lets the layout pick a tighter drawing.
+
+    Only a real ground counts. Other one-pin markers -- a labelled tap -- hang
+    off a net without saying anything about which way up the figure goes.
     """
-    marked = sorted(net for _, net in graph.pendants)
+    marked = sorted(net for _, net in graph.grounds)
     if marked:
         return marked[0]
     named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
@@ -207,6 +210,8 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     index = {net: i for i, net in enumerate(nets)}
     out: dict[str, str] = {}
     wire = _prefix(circuit)
+    taps = {c.name for c in circuit.components.values()
+            if c.type.open_terminal and len(c.type.pins) == 1}
 
     def seg(a, b) -> str:
         return (f"({a[0] * PITCH:g},{a[1] * PITCH:g})-"
@@ -248,8 +253,15 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
 
     centre = (grid.width - 1) / 2.0
     for name, net in graph.pendants:
-        out[name] = seg(*_stub(blobs[index[net]].points, attached[net],
-                               drawn, centre))
+        top, drop = _stub(blobs[index[net]].points, attached[net], drawn,
+                          centre)
+        if name in taps:
+            # A tap is a point: the same drop a ground takes, as a wire, with
+            # the tap at its end.
+            out[f"{wire}{name}_lead"] = seg(top, drop)
+            out[name] = f"({drop[0] * PITCH:g},{drop[1] * PITCH:g})"
+        else:
+            out[name] = seg(top, drop)
 
     return out
 

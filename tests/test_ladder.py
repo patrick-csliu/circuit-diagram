@@ -1,15 +1,12 @@
 """Every component type, drawn both in series and as a shunt."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-import ladder  # noqa: E402
-
-from circuit_diagram import parse_netlist as parse  # noqa: E402
-from circuit_diagram.layout import build  # noqa: E402
-from circuit_diagram.place import parse_placement as place  # noqa: E402
+from circuit_diagram import parse_netlist as parse
+from circuit_diagram.layout import build
+from circuit_diagram.place import parse_placement as place
+from circuit_diagram.style import BLACK, NODE_RADIUS
+from sample_circuits import ladder
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +71,7 @@ def test_ground_rail_collects_every_shunt(drawing):
 
 @pytest.fixture(scope="module")
 def jpa():
-    import jpa as mod
+    from sample_circuits import jpa as mod
     circuit = parse(mod.netlist)
     placed = place(mod.placement, circuit)
     return mod, circuit, build(circuit, placed, mod.label_sides)
@@ -104,7 +101,8 @@ def test_port_is_an_open_circuit(jpa):
     assert all(isinstance(p, Circle) for p in port.primitives)
 
 
-def test_port_terminals_are_hollow(jpa):
+def test_port_terminals_are_junction_dots(jpa):
+    """A black port marks its terminals as test20/test21 do: filled dots."""
     _, _, d = jpa
     port = next(i for i in d.items if i.name == 'P1')
-    assert all(p.fill == "#ffffff" for p in port.primitives)
+    assert all(p.fill == BLACK and p.r == NODE_RADIUS for p in port.primitives)

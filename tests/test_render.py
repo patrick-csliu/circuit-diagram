@@ -106,11 +106,8 @@ def test_unsupported_type_is_reported_not_crashed():
 
 
 def test_reference_figure_test13():
-    """tests/circuits/test13.py reproduces circuit_img_test/test13.jpg."""
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-    import test13
+    """sample_circuits.test13 draws as the book's figure 13 does."""
+    from sample_circuits import test13
 
     c = parse(test13.netlist)
     p = place(test13.placement, c)

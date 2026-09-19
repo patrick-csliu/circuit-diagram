@@ -46,16 +46,31 @@ class Diagram:
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
                  label_sides: dict[str, str] | None = None,
-                 annotations=()) -> None:
+                 annotations=(), text=None,
+                 label_styles: dict | None = None,
+                 label_offsets: dict | None = None,
+                 component_scale: float = 1.0) -> None:
         if placement is not None and not hasattr(placement, "keys"):
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
             from .schematic import load_schematic
             placement = load_schematic(placement)["placement"]
+        if not component_scale > 0:
+            raise ValueError(
+                f"component_scale must be positive, got {component_scale!r}")
+        from .box import split
+        placement, self.boxes = split(placement)
         self.circuit: Circuit = parse_netlist(netlist)
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
+        if self.boxes and (missing or not placement):
+            from .place import PlacementError
+            raise PlacementError(
+                f"a network box ({', '.join(sorted(self.boxes))}) is only in "
+                f"the placement, so nothing could say where it goes: a figure "
+                f"with one needs the whole placement, wires included"
+                + (f" -- {', '.join(missing)} unplaced" if missing else ""))
         if placement and not missing:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still
@@ -88,6 +103,10 @@ class Diagram:
         self.title = title
         self.label_sides = label_sides
         self.annotations = tuple(annotations)
+        self.text = text
+        self.label_styles = label_styles
+        self.label_offsets = label_offsets
+        self.component_scale = float(component_scale)
         self._drawing: Drawing | None = None
 
     # --- checking ----------------------------------------------------------
@@ -99,12 +118,12 @@ class Diagram:
         -- see :meth:`check` for the strict form.
         """
         from .validate import problems
-        return problems(self.circuit, self.placements)
+        return problems(self.circuit, self.placements, self.boxes)
 
     def check(self) -> None:
         """Raise :class:`ValidationError` if the drawing contradicts the
         netlist."""
-        check(self.circuit, self.placements)
+        check(self.circuit, self.placements, self.boxes)
 
     # --- rendering ---------------------------------------------------------
 
@@ -116,26 +135,54 @@ class Diagram:
         """
         if self._drawing is None:
             self._require_placement()
-            self._drawing = build(self.circuit, self.placements,
-                                  self.label_sides, self.annotations)
+            placements, annotations, dress = self._drawn()
+            self._drawing = build(self.circuit, placements, self.label_sides,
+                                  annotations, **dress)
         return self._drawing
 
-    def svg(self, *, scale: float = SCALE, background: str | None = "#ffffff",
+    def _drawn(self):
+        """What is actually drawn: the placement at ``component_scale``.
+
+        ``self.placements`` stays in the caller's coordinates, which validation,
+        the sketch and the schematic file all use. Only the drawing shrinks the
+        grid -- and with it every coordinate an annotation carries.
+        """
+        dress = {"text": self.text, "label_styles": self.label_styles,
+                 "label_offsets": self.label_offsets, "boxes": self.boxes}
+        k = self.component_scale
+        if k == 1.0:
+            return self.placements, self.annotations, dress
+        from .place import scaled
+        f = 1.0 / k
+        placements = scaled(self.placements, self.circuit, f)
+        annotations = tuple(_scaled_note(a, f) for a in self.annotations)
+        dress["boxes"] = {n: b.scaled(f) for n, b in self.boxes.items()}
+        return placements, annotations, dress
+
+    def svg(self, *, scale: float | None = None,
+            background: str | None = "#ffffff",
             validate: bool = True) -> str:
         """The SVG document, as a string.
 
         ``scale`` is SVG user units per grid unit and so sets the output's pixel
-        size; ``background`` is white by default because the art is
+        size. The art is fixed in grid units, so at any ``component_scale`` a
+        component comes out the same size -- only the wires shorten.
+        ``background`` is white by default because the art is
         black-on-white -- pass ``None`` for a transparent document.
         ``validate=False`` renders anyway when the netlist and the placement
         disagree, which is occasionally what you want (a deliberately dangling
         stub, say).
         """
         self._require_placement()
-        return to_svg(self.circuit, self.placements, scale=scale,
-                      title=self.title, validate=validate,
+        if validate:
+            self.check()
+        placements, annotations, dress = self._drawn()
+        if scale is None:
+            scale = SCALE
+        return to_svg(self.circuit, placements, scale=scale,
+                      title=self.title, validate=False,
                       background=background, label_sides=self.label_sides,
-                      annotations=self.annotations)
+                      annotations=annotations, **dress)
 
     def sketch(self, path=None, **kw) -> str:
         """A debug view of the *placement* -- what you wrote, not what it draws.
@@ -146,7 +193,8 @@ class Diagram:
         worth looking at is usually the one that does not validate.
         """
         from .sketch import sketch
-        out = sketch(self.circuit, self.placements, title=self.title, **kw)
+        out = sketch(self.circuit, self.placements, title=self.title,
+                     boxes=self.boxes, **kw)
         if path is not None:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(out)
@@ -196,9 +244,28 @@ class Diagram:
                 f"{len(self.placements)} placed>")
 
 
+def _scaled_note(note, f: float):
+    """An annotation with every grid position it carries multiplied by ``f``.
+
+    A mesh centre, a note's point and a voltage column's ``offset`` are places
+    on the grid, so they move with it; everything else is art, or a name.
+    """
+    from dataclasses import replace
+
+    if hasattr(note, "centre"):
+        return replace(note, centre=(note.centre[0] * f, note.centre[1] * f))
+    if isinstance(getattr(note, "at", None), tuple):
+        return replace(note, at=(note.at[0] * f, note.at[1] * f))
+    if getattr(note, "offset", None) is not None:
+        return replace(note, offset=note.offset * f)
+    return note
+
+
 def draw(netlist, placement=None, path=None, *, title: str | None = None,
          label_sides: dict[str, str] | None = None, annotations=(),
-         schematic_path=None, scale: float = SCALE,
+         text=None, label_styles: dict | None = None,
+         label_offsets: dict | None = None, component_scale: float = 1.0,
+         schematic_path=None, scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
 
@@ -220,7 +287,10 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     For the SVG as a string, use ``Diagram(...).svg()``.
     """
     diagram = Diagram(netlist, placement, title=title,
-                      label_sides=label_sides, annotations=annotations)
+                      label_sides=label_sides, annotations=annotations,
+                      text=text, label_styles=label_styles,
+                      label_offsets=label_offsets,
+                      component_scale=component_scale)
     if path is not None:
         diagram.save(path, scale=scale, background=background,
                      validate=validate)

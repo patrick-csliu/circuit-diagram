@@ -20,10 +20,15 @@ from .place import EPS, Placement, Point, is_wire
 from .style import (BLACK, BODY_LENGTH, BOX_TEXT_PAD, CORNER_RADIUS,
                     LABEL_GAP, LABEL_SIZE, STROKE)
 from .symbols import Primitive, across_half, lead_stop
-from .text import typeset
+from .text import DEFAULT_TEXT, TextStyle, resolve, typeset
 
 #: Which way a label sits relative to its component, in figure coordinates.
 SIDES = ("left", "right", "above", "below")
+
+#: The edge a multi-line label's lines line up on, per side: the one facing the
+#: component, so the block grows away from the symbol rather than across it.
+_ALIGN_FOR_SIDE = {"right": "left", "left": "right",
+                   "above": "center", "below": "center"}
 
 
 @dataclass
@@ -78,6 +83,9 @@ class Drawing:
     corners: list[Primitive] = field(default_factory=list)
     #: Component types encountered with no symbol builder yet.
     skipped: list[str] = field(default_factory=list)
+    #: Ink boxes ``(x0, y0, x1, y1)`` of the annotations and network boxes --
+    #: what component labels keep clear of, and part of the page's extent.
+    marks: list[tuple[float, float, float, float]] = field(default_factory=list)
 
 
 def _segments(circuit: Circuit, placements: dict[str, Placement]):
@@ -125,7 +133,8 @@ def default_side(placement: Placement) -> str:
 
 
 def box_text_size(width: float, height: float, angle: float,
-                  size: float = LABEL_SIZE) -> float:
+                  size: float = LABEL_SIZE,
+                  room: tuple[float, float] | None = None) -> float:
     """The em size at which text measuring ``width`` x ``height`` at ``size``
     fits inside a ``square`` box turned by ``angle`` radians.
 
@@ -136,7 +145,14 @@ def box_text_size(width: float, height: float, angle: float,
     and both must be within the inner side. One rule then covers 0 and 90
     degrees, where the room is the whole inner square, and a 45-degree box,
     where it is less.
+
+    ``room`` is the inner width and height of an upright rectangle instead --
+    a network box, which never turns.
     """
+    if room is not None:
+        w, h = room
+        need = max(width / w, height / h) if w > 0 and h > 0 else float("inf")
+        return size if need <= 1.0 else size / need
     side = BODY_LENGTH - STROKE - 2.0 * BOX_TEXT_PAD
     c, s = abs(math.cos(angle)), abs(math.sin(angle))
     along = width * c + height * s
@@ -146,37 +162,45 @@ def box_text_size(width: float, height: float, angle: float,
 
 
 def place_inside(comp: Component, placement: Placement,
-                 size: float = LABEL_SIZE) -> PlacedText | None:
+                 style: TextStyle = DEFAULT_TEXT) -> PlacedText | None:
     """Typeset a ``square``'s label upright and centred inside the box.
 
     A box's label is its content -- a transfer function, a block name -- so it
     goes in the box rather than beside it, and ``label_sides`` does not apply.
     """
-    label = typeset(comp.label, size)
+    size = style.size
+    label = _set(comp.label, style, size, "center")
     if label.empty:
         return None
     fitted = box_text_size(label.width, label.height, placement.angle, size)
     if fitted != size:
-        label = typeset(comp.label, fitted)
+        label = _set(comp.label, style, fitted, "center")
     cx = (placement.start.x + placement.end.x) / 2.0
     cy = (placement.start.y + placement.end.y) / 2.0
     x = cx - label.x0 - label.width / 2.0
     y = cy - label.y0 - label.height / 2.0
-    return PlacedText(comp.name, label.d, x, y,
+    return PlacedText(comp.name, label.d, x, y, style.color,
                       bx=x + label.x0, by=y + label.y0,
                       bw=label.width, bh=label.height)
 
 
+def _set(latex, style: TextStyle, size: float, align: str):
+    return typeset(latex, size, align=align, font=style.font,
+                   italic=style.italic)
+
+
 def place_label(comp: Component, placement: Placement, side: str,
-                size: float = LABEL_SIZE,
+                style: TextStyle = DEFAULT_TEXT,
                 gap: float = LABEL_GAP) -> PlacedText | None:
     """Typeset a component's label and position it clear of the symbol."""
-    label = typeset(comp.label, size)
-    if label.empty:
-        return None
     if side not in SIDES:
         raise ValueError(
             f"{comp.name}: label side {side!r} must be one of {', '.join(SIDES)}")
+    # A label's lines stack flush on the edge facing the component, so a label
+    # to its right reads left-aligned and one above it reads centred.
+    label = _set(comp.label, style, style.size, _ALIGN_FOR_SIDE[side])
+    if label.empty:
+        return None
 
     cx = (placement.start.x + placement.end.x) / 2.0
     cy = (placement.start.y + placement.end.y) / 2.0
@@ -195,35 +219,62 @@ def place_label(comp: Component, placement: Placement, side: str,
         ax, ay = cx, cy + clear
         x, y = ax - label.x0 - label.width / 2.0, ay - label.y0
 
-    return PlacedText(comp.name, label.d, x, y,
+    return PlacedText(comp.name, label.d, x, y, style.color,
                       bx=x + label.x0, by=y + label.y0,
                       bw=label.width, bh=label.height)
 
 
+def _anchor(label, at: tuple[float, float], side: str) -> tuple[float, float]:
+    """Top-left corner of a label box put against ``at`` on ``side``."""
+    ax, ay = at
+    if side == "right":
+        return ax - label.x0, ay - label.y0 - label.height / 2.0
+    if side == "left":
+        return ax - label.x0 - label.width, ay - label.y0 - label.height / 2.0
+    if side == "above":
+        return ax - label.x0 - label.width / 2.0, ay - label.y0 - label.height
+    if side == "below":
+        return ax - label.x0 - label.width / 2.0, ay - label.y0
+    return ax - label.x0 - label.width / 2.0, ay - label.y0 - label.height / 2.0
+
+
 def _add_annotations(drawing: Drawing, annotations,
-                     placements: dict[str, Placement]) -> None:
-    """Position each annotation against the component it names."""
-    from .annotate import Voltage, glyphs, marks
+                     placements: dict[str, Placement],
+                     circuit: Circuit,
+                     text: TextStyle | None = None) -> list[PlacedText]:
+    """Ask each annotation for its geometry and put it on the drawing.
 
-    for ann in annotations:
-        if not isinstance(ann, Voltage):
+    Every kind answers with a :class:`~circuit_diagram.annotate.Mark`, so this
+    knows nothing about what any of them look like -- a new kind needs no change
+    here. Strokes and ink boxes go straight on; the labels are returned, so the
+    caller decides the order they are written in.
+    """
+    from .annotate import Mark
+
+    labels: list[PlacedText] = []
+    for index, ann in enumerate(annotations):
+        draw = getattr(ann, "draw", None)
+        if draw is None:
             raise TypeError(f"unsupported annotation {type(ann).__name__}")
-        placement = placements.get(ann.component)
-        if placement is None:
-            raise KeyError(
-                f"annotation names {ann.component!r}, which has no placement")
+        mark = draw(placements, circuit, text)
+        if not isinstance(mark, Mark):
+            raise TypeError(
+                f"{type(ann).__name__}.draw returned {type(mark).__name__}, "
+                f"not a Mark")
+        drawing.overlay.extend(mark.strokes)
+        drawing.marks.extend(mark.boxes)
 
-        plus, minus, at = marks(placement, ann.side)
-        drawing.overlay.extend(glyphs(plus, minus))
-
-        label = typeset(ann.label, LABEL_SIZE)
+        style = mark.style or resolve(text)
+        align = _ALIGN_FOR_SIDE.get(mark.side, "center")
+        label = _set(mark.label, style, style.size, align)
         if not label.empty:
-            x = at[0] - label.x0 - label.width / 2.0
-            y = at[1] - label.y0 - label.height / 2.0
-            drawing.labels.append(PlacedText(
-                f"{ann.component}-v", label.d, x, y,
+            x, y = _anchor(label, mark.at, mark.side)
+            name = mark.name or f"{type(ann).__name__.lower()}-{index}"
+            labels.append(PlacedText(
+                name, label.d, x, y, style.color,
                 bx=x + label.x0, by=y + label.y0,
                 bw=label.width, bh=label.height))
+    return labels
 
 
 def _trim_for_corners(name: str, comp: Component | None,
@@ -278,9 +329,159 @@ def _trim_for_corners(name: str, comp: Component | None,
     return out
 
 
+def _run_out(circuit: Circuit, placements: dict[str, Placement],
+             junctions: list[Point]
+             ) -> tuple[dict[str, Placement], dict[str, str]]:
+    """Wires that take a grey port's colour, and the placement to draw them from.
+
+    test15 holds its output port back from the circuit and draws the whole
+    run-out grey -- the ring *and* the wire reaching it. The wire is a placement
+    entry of its own, so the colour has to travel: start at the port's pins and
+    walk the wires leading away, stopping at the first intersection or
+    component. That is exactly as far as the grey goes in the book.
+
+    "First intersection" means along the wire, not only at its ends: a rail
+    drawn as one wire with branches meeting it mid-way (test12) greys only up to
+    the nearest branch. That wire is drawn as two pieces -- the grey run-out and
+    the black rest -- so the second value names what is grey, and the first is
+    the placement with such wires split. Only a two-pin port greys a run-out; a
+    lone ``gtap`` is a grey ring on a black wire.
+    """
+    from .validate import _interior
+
+    touching: dict[tuple[int, int], list[str]] = {}
+    for name, placement in placements.items():
+        for point in placement.endpoints():
+            touching.setdefault(point.key(), []).append(name)
+
+    stop = {p.key() for p in junctions}
+    drawn = dict(placements)
+    coloured: dict[str, str] = {}
+    for name, placement in placements.items():
+        comp = circuit.components.get(name)
+        if (comp is None or not comp.type.open_terminal
+                or len(comp.type.pins) != 2 or comp.type.color == BLACK):
+            continue
+        frontier = [p.key() for p in placement.endpoints()]
+        while frontier:
+            key = frontier.pop()
+            if key in stop:
+                continue
+            for other in touching.get(key, ()):
+                if other in coloured or other in circuit.components:
+                    continue            # done already, or a component: stop
+                wire = placements[other]
+                near, far = ((wire.start, wire.end)
+                             if wire.start.key() == key
+                             else (wire.end, wire.start))
+                inside = [j for j in junctions if _interior(j, near, far)]
+                if inside:
+                    cut = min(inside, key=near.distance)
+                    grey = f"{other}~out"
+                    drawn[grey] = Placement(grey, near, cut, virtual=True)
+                    drawn[other] = Placement(other, cut, far, virtual=True)
+                    coloured[grey] = comp.type.color
+                    coloured[other] = BLACK     # walked, and kept black
+                    continue
+                coloured[other] = comp.type.color
+                frontier.append(far.key())
+    return drawn, {n: c for n, c in coloured.items() if c != BLACK}
+
+
+Box_ = tuple[float, float, float, float]
+
+#: How far a label slides per try, when it has to move clear of something.
+_SLIDE_STEP = 0.05
+
+
+def _hits(a: Box_, b: Box_, eps: float = 1e-6) -> bool:
+    """Do two boxes overlap by more than a hair? Touching does not count."""
+    return (a[0] < b[2] - eps and b[0] < a[2] - eps
+            and a[1] < b[3] - eps and b[1] < a[3] - eps)
+
+
+def _body_box(comp: Component, placement: Placement) -> Box_:
+    """An upright box around a component's symbol, leads excluded."""
+    stops = lead_stop(comp)
+    along = max(stops) if stops and any(stops) else across_half(comp)
+    across = across_half(comp)
+    ux = math.cos(placement.angle)
+    uy = math.sin(placement.angle)
+    cx = (placement.start.x + placement.end.x) / 2.0
+    cy = (placement.start.y + placement.end.y) / 2.0
+    xs, ys = [], []
+    for a in (-along, along):
+        for c in (-across, across):
+            xs.append(cx + ux * a - uy * c)
+            ys.append(cy + uy * a + ux * c)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _moved(text: PlacedText, dx: float, dy: float) -> PlacedText:
+    return replace(text, x=text.x + dx, y=text.y + dy,
+                   bx=text.bx + dx, by=text.by + dy)
+
+
+def _slide_clear(text: PlacedText, placement: Placement,
+                 obstacles: list[Box_]) -> PlacedText:
+    """Move a component's label along its own component until it is clear.
+
+    That is what the book does when a label would land on a mesh loop or a
+    neighbour's label: it keeps the label beside its component and slides it
+    up or down the symbol. The smallest shift that clears wins; if none within
+    half the segment does, the label is left where it was. A label already
+    clear never moves.
+    """
+    if not any(_hits(text.bounds(), o) for o in obstacles):
+        return text
+    ux, uy = math.cos(placement.angle), math.sin(placement.angle)
+    limit = placement.length / 2.0
+    k = 1
+    while k * _SLIDE_STEP <= limit + 1e-9:
+        for d in (k * _SLIDE_STEP, -k * _SLIDE_STEP):
+            moved = _moved(text, ux * d, uy * d)
+            if not any(_hits(moved.bounds(), o) for o in obstacles):
+                return moved
+        k += 1
+    return text
+
+
+def _draw_box(name: str, box, text: TextStyle | None,
+              drawing: Drawing) -> tuple[Placed, PlacedText | None]:
+    """A network box: an outline filled white, its label fitted inside."""
+    from .symbols import Path
+
+    x0, y0, x1, y1 = box.rect(name)
+    w, h = x1 - x0, y1 - y0
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    outline = Path(f"M {-w / 2:g},{-h / 2:g} H {w / 2:g} V {h / 2:g} "
+                   f"H {-w / 2:g} Z", BLACK, STROKE,
+                   fill=box.fill or "#ffffff")
+    drawing.marks.append((x0, y0, x1, y1))
+
+    style = resolve(text, box.style)
+    label = _set(box.label, style, style.size, "center")
+    if label.empty:
+        return Placed(name, [outline], cx, cy, 0.0), None
+    room = (w - STROKE - 2.0 * BOX_TEXT_PAD, h - STROKE - 2.0 * BOX_TEXT_PAD)
+    fitted = box_text_size(label.width, label.height, 0.0, style.size, room)
+    if fitted != style.size:
+        label = _set(box.label, style, fitted, "center")
+    x = cx - label.x0 - label.width / 2.0
+    y = cy - label.y0 - label.height / 2.0
+    return (Placed(name, [outline], cx, cy, 0.0),
+            PlacedText(name, label.d, x, y, style.color,
+                       bx=x + label.x0, by=y + label.y0,
+                       bw=label.width, bh=label.height))
+
+
 def build(circuit: Circuit, placements: dict[str, Placement],
           label_sides: dict[str, str] | None = None,
-          annotations=(), corner_radius: float = CORNER_RADIUS) -> Drawing:
+          annotations=(), corner_radius: float = CORNER_RADIUS, *,
+          text: TextStyle | None = None,
+          label_styles: dict[str, TextStyle] | None = None,
+          label_offsets: dict[str, tuple[float, float]] | None = None,
+          boxes: dict | None = None) -> Drawing:
     """Turn a validated placement into positioned primitives.
 
     ``label_sides`` overrides where individual labels sit; anything unnamed
@@ -292,12 +493,25 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     parameter survives only as a test seam, so ``tests/test_corners.py`` can
     exercise the fillet math at radii a real figure never uses. Nothing
     user-facing passes it, and there is no "off".
+
+    ``text`` is the figure's text style and ``label_styles`` overrides it per
+    component. A component label that lands on another label, an annotation
+    or a neighbour's symbol slides along its component until it is clear;
+    ``label_offsets`` moves any label by hand instead, by its name. ``boxes``
+    are network boxes, drawn over the wires that end on them.
     """
     label_sides = label_sides or {}
+    label_styles = label_styles or {}
+    label_offsets = label_offsets or {}
     drawing = Drawing()
 
-    junctions = junction_points(circuit, placements)
-    trims, arcs = corners.compute(circuit, placements, junctions, corner_radius)
+    # A grey port's run-out may split a wire where it meets the circuit, so
+    # the wires are drawn from their own copy of the placement. Labels and
+    # annotations keep the placement as written.
+    drawn, run_out = _run_out(circuit, placements,
+                              junction_points(circuit, placements))
+    junctions = junction_points(circuit, drawn)
+    trims, arcs = corners.compute(circuit, drawn, junctions, corner_radius)
     drawing.corners.extend(arcs)
 
     # Bare wires are collected separately and emitted first, so that every
@@ -306,11 +520,14 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     # terminal would otherwise draw across it.
     wires: list[Placed] = []
     bodies: list[Placed] = []
+    component_labels: list[tuple[PlacedText, str, Placement, bool]] = []
 
-    for name, placement, wire in _segments(circuit, placements):
+    for name, placement, wire in _segments(circuit, drawn):
         comp = circuit.components.get(name)
         if wire:
             prims = symbols.BUILDERS["wire"](None, placement.length)
+            if name in run_out:
+                prims = [replace(p, stroke=run_out[name]) for p in prims]
         else:
             builder = symbols.BUILDERS.get(comp.type.name)
             if builder is None:
@@ -329,13 +546,23 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 name, list(prims), mx, my, math.degrees(placement.angle)))
 
         if comp is not None and comp.label:
+            style = resolve(text, label_styles.get(name))
             if comp.type.name == "square":
-                text = place_inside(comp, placement)
+                placed = place_inside(comp, placement, style)
+                fixed = True
             else:
                 side = label_sides.get(name, default_side(placement))
-                text = place_label(comp, placement, side)
-            if text is not None:
-                drawing.labels.append(text)
+                placed = place_label(comp, placement, side, style)
+                fixed = False
+            if placed is not None:
+                component_labels.append((placed, name, placement, fixed))
+
+    box_labels: list[PlacedText] = []
+    for name, box in (boxes or {}).items():
+        item, label = _draw_box(name, box, text, drawing)
+        bodies.append(item)
+        if label is not None:
+            box_labels.append(label)
 
     drawing.items = wires + bodies
 
@@ -344,18 +571,44 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     for rel in circuit.relations:
         drawing.skipped.append(f"{rel.name} ({rel.type.name})")
 
-    # A port's hollow terminal already marks the node, and a filled dot painted
-    # on top of it would hide the port entirely -- so no dot is drawn there.
-    # The point still counts as a junction for corner rounding above.
+    # An open terminal's own art already marks the node, and a filled dot
+    # painted on top would hide it entirely -- so no dot is drawn there. The
+    # point still counts as a junction for corner rounding above.
     terminals = {pt.key() for name, pl in placements.items()
                  if name in circuit.components
-                 and circuit.components[name].type.name == "port"
+                 and circuit.components[name].type.open_terminal
                  for pt in pl.endpoints()}
     for p in junctions:
         if p.key() not in terminals:
             drawing.dots.append(symbols.node_dot(p.x, p.y))
 
-    _add_annotations(drawing, annotations, placements)
+    note_labels = _add_annotations(drawing, annotations, placements, circuit,
+                                   text)
+
+    # Component labels go last, around everything that cannot move: the
+    # annotations, the box labels, and every symbol but their own.
+    bodies_at = {name: _body_box(circuit.components[name], pl)
+                 for name, pl in placements.items()
+                 if name in circuit.components}
+    fixed_boxes = (list(drawing.marks)
+                   + [t.bounds() for t in note_labels + box_labels])
+    settled: list[PlacedText] = []
+    for placed, name, placement, fixed in component_labels:
+        if name in label_offsets:
+            placed = _moved(placed, *label_offsets[name])
+        elif not fixed:
+            others = [b for n, b in bodies_at.items() if n != name]
+            placed = _slide_clear(
+                placed, placement,
+                fixed_boxes + others + [t.bounds() for t in settled])
+        settled.append(placed)
+
+    for group in (box_labels, note_labels):
+        for label in group:
+            if label.name in label_offsets:
+                label = _moved(label, *label_offsets[label.name])
+            settled.append(label)
+    drawing.labels = settled
     return drawing
 
 
@@ -376,6 +629,9 @@ def bounds(circuit: Circuit, placements: dict[str, Placement],
     if drawing is not None:
         for text in drawing.labels:
             bx0, by0, bx1, by1 = text.bounds()
+            xs += [bx0, bx1]
+            ys += [by0, by1]
+        for bx0, by0, bx1, by1 in drawing.marks:
             xs += [bx0, bx1]
             ys += [by0, by1]
     if not xs:

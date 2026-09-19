@@ -20,7 +20,7 @@ pip install .
 ```
 
 That brings in everything needed to draw. *More:* [development.md](development.md#installing-for-development)
-for the extras used by the tests and the notebook example.
+for the extras used by the tests and the example notebooks.
 
 ## 2. Your first diagram
 
@@ -61,7 +61,8 @@ Swap the nodes and the source is drawn the other way up.
 
 The type names: `R` `L` `C` `Cpol` for passives; `V` `I` for independent
 sources (drawn as circles) and `v` `i` for dependent ones (diamonds); `square`
-and `xbox` for blocks; `amp`, `switch`, `port`, and `gnd` with a single node.
+and `xbox` for blocks; `amp` and `switch`; `gnd` with a single node; and the
+open terminals `port`, `gport`, `tap` and `gtap` (step 12).
 
 *More:* [components.md](components.md) — every type, its pins, and what each pin
 means.
@@ -84,6 +85,18 @@ draw(netlist, path="rc_labelled.svg")
 
 Use raw strings (`r'...'`) so the backslashes reach LaTeX. Labels are drawn as
 shapes, not text, so the SVG looks the same everywhere with no font installed.
+
+A label on **several lines** is a tuple, one string per line. The lines are
+centred on each other and read as one block:
+
+```python
+draw([
+    ('V',   'V1', ('in', '0'),   r'V_s'),
+    ('R',   'R1', ('in', 'out'), (r'R_1', r'1\,\mathrm{k\Omega}')),
+    ('C',   'C1', ('out', '0'),  (r'C_1', r'100\,\mathrm{nF}')),
+    ('gnd', 'G1', ('0',),        None),
+], path="rc_two_lines.svg")
+```
 
 *More:* [annotations.md](annotations.md#component-labels).
 
@@ -116,6 +129,11 @@ Four rules:
 The component symbols have a fixed size; a longer segment just means more wire
 either side of the symbol.
 
+**Use 3 units per grid cell** — nodes on multiples of 3, as here. It is the
+grid automatic placement uses, and the size the symbols are drawn for: a
+resistor on one cell has about 1.1 units of wire each side. Sizes against the
+grid: [input.md](input.md#coordinates-and-the-grid).
+
 *More:* [input.md](input.md#2-place).
 
 ## 6. Placing only some
@@ -145,7 +163,8 @@ figure = Diagram(netlist, {
 print(sorted(figure.placements))     # a wire has been added along the bottom
 ```
 
-*More:* [placement.md](placement.md) — how geometry is worked out in each case.
+*More:* [input.md](input.md#2-place) — what giving none, some or all of the
+placement does.
 
 ## 7. When a drawing is wrong
 
@@ -215,8 +234,12 @@ figure.save_schematic("rc_diagram.schematic.json")
 ## 10. Label sides
 
 A label sits beside its component: on the right of an upright one, above a flat
-one. Move it with `label_sides`, mapping a component name to `"left"`,
-`"right"`, `"above"` or `"below"`:
+one. Move it with `label_sides`, mapping a component name to a side:
+
+| side | for |
+|---|---|
+| `"left"`, `"right"` | any component; the default for an upright one is `"right"` |
+| `"above"`, `"below"` | any component; the default for a flat one is `"above"` |
 
 ```python
 draw(netlist, placement, "rc_sides.svg",
@@ -232,9 +255,12 @@ text in boxes.
 ## 11. Annotations
 
 Labels name components. **Annotations** say something *about* them — drawn
-alongside the circuit rather than being part of it. The one available today is
-the voltage across a component: a `+` and a `−` at its two ends, and a label
-between them.
+alongside the circuit rather than being part of it. There are four: `Voltage`,
+`Current`, `Mesh` and `Note`.
+
+### The voltage across a component
+
+A `+` and a `−` at its two ends, and a label between them.
 
 ```python
 from circuit_diagram import Voltage
@@ -261,20 +287,145 @@ draw(netlist, placement, "rc_annotated.svg",
   left side. Put the voltage on the side opposite the component's own label, as
   above.
 
-**The `+` always goes at the component's first pin** — the first node in its
-netlist row. So the polarity comes from the netlist and can never contradict it:
-`C1` is `('out', '0')`, so `+` is at the `out` end. To mark the voltage the other
-way round, list the component's nodes the other way round.
+**By default the `+` goes at the component's first pin** — the first node in
+its netlist row. So the polarity comes from the netlist and can never contradict
+it: `C1` is `('out', '0')`, so `+` is at the `out` end.
+
+Three more options change the marks:
+
+- **`plus`** — the pin the `+` goes at: `'p'` (the default, the first pin) or
+  `'n'` to mark the voltage the other way round without touching the netlist.
+- **`span`** — how far apart the `+` and `−` sit: `'body'` (the default) just
+  past the symbol, or `'ends'` almost on the segment's terminals.
+- **`offset`** — how far the column stands from the component, in grid units.
+  Left unset it is worked out. Here it is the middle of the loop, 1.5 to the
+  left of `C1`:
+
+```python
+draw(netlist, placement, "rc_voltage_offset.svg",
+     label_sides={'V1': 'left', 'C1': 'right'},
+     annotations=[Voltage('C1', r'v_C', side='left', offset=1.5, span='ends')])
+```
+
+On a port the column needs no offset: it is set on the line through the two
+terminals, as a textbook draws it (step 12).
+
+### Currents, mesh loops and notes
+
+```python
+from circuit_diagram import Current, Mesh, Note
+
+draw(netlist, placement, "rc_currents.svg",
+     label_sides={'V1': 'left', 'C1': 'right'},
+     annotations=[
+         Current('R1', r'i', side='below'),     # an arrow on R1's lead
+         Mesh((1.5, 1.5), r'I_1'),              # a loop at the mesh's centre
+         Note(r'\mathrm{out}', at=(3, 0), side='above'),   # free text
+     ])
+```
+
+- **`Current(segment, label)`** is a small triangle on a wire or a component,
+  pointing from its first pin to its second (`toward='p'` turns it round).
+  `at` picks where it sits:
+  - `1`, `2`, `3` — near the upper (or left) end, the middle, near the lower
+    (or right) end, however the segment was written. On a diagonal the upper
+    end is first: from top-right to bottom-left, `1` is the top-right;
+  - `'p'`, `'n'` — on a component's lead, by pin.
+- **`Mesh(centre, label)`** is a circular arrow at a point, turning clockwise
+  (`direction='ccw'` for the other way). It takes a point, not a name, because
+  a mesh belongs to a face of the drawing rather than to any one component.
+- **`Note(label, at, side)`** is text at a point and nothing else — a node's
+  name, say. `side` puts the text above, below, left or right of the point.
 
 Annotations can be given to `draw`, to `Diagram`, and are saved in schematic
 files along with everything else. Pass as many as you like in the list.
 
+### When a label would land on something
+
+A label that would land on an annotation or on another label slides along its
+component until it is clear. To place one yourself, give `label_offsets`:
+
+```python
+draw(netlist, placement, "rc_nudged.svg",
+     label_offsets={'C1': (0, -0.4)})
+```
+
 *More:* [annotations.md](annotations.md).
 
-## 12. Size and background
+## 12. Ports and taps
 
-The figure itself is fixed; only the output is adjustable. `scale` sets the
-pixel size, and `background=None` makes the page transparent:
+A figure often ends in terminals rather than in a load. There are four, each
+drawing only the terminal mark: its art marks the node, so no junction dot is
+drawn over it.
+
+| type | pins | drawn as |
+|---|---|---|
+| `port` | 2 | two filled dots |
+| `gport` | 2 | two grey rings, and the wires out to them grey too |
+| `tap` | 1 | one filled dot, labelled |
+| `gtap` | 1 | one grey ring |
+
+A port is placed like any two-pin part. **A tap is placed at a single point**,
+not a segment; draw a wire to it and it sits on the wire's end:
+
+```python
+divider = [
+    ('V',     'V1', ('in', '0'),  r'V_s'),
+    ('R',     'R1', ('in', 'out'), r'R_1'),
+    ('R',     'R2', ('out', '0'), r'R_2'),
+    ('gport', 'P1', ('out', '0'), None),
+    ('tap',   'T1', ('in',),      r'a'),
+]
+divider_at = {
+    'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)',
+    'W_bot': '(0,3)-(3,3)',
+    'W_out': '(3,0)-(6,0)', 'W_ret': '(3,3)-(6,3)', 'P1': '(6,0)-(6,3)',
+    'W_tap': '(0,0)-(0,-1.5)', 'T1': '(0,-1.5)',
+}
+draw(divider, divider_at, "divider.svg",
+     label_sides={'V1': 'left', 'T1': 'right', 'R2': 'left'},
+     annotations=[Voltage('P1', r'v_o', side='right', span='ends')])
+```
+
+The `gport` is held back from the circuit, so the wires out to it are grey — as
+far as the first junction and no further. A `gtap` greys only its ring.
+
+*More:* [components.md](components.md#terminals).
+
+## 13. Network boxes
+
+A network the figure does not draw — "the rest of the circuit", an unknown
+two-port — is a labelled rectangle, a `Box`. It joins no nets, so like a wire it
+is written only in the placement. Each side you give is one port: the segment
+between its two terminals.
+
+```python
+from circuit_diagram import Box
+
+source_and_load = [
+    ('V', 'V1', ('a', 'b'), r'V_s'),
+    ('R', 'RL', ('c', 'd'), r'R_L'),
+]
+draw(source_and_load, {
+    'V1': '(0,0)-(0,3)', 'W_t': '(0,0)-(3,0)', 'W_b': '(0,3)-(3,3)',
+    'N': Box(left='(3,0)-(3,3)', right='(5,0)-(5,3)', label='N'),
+    'W_t2': '(5,0)-(8,0)', 'RL': '(8,0)-(8,3)', 'W_b2': '(5,3)-(8,3)',
+}, "two_port.svg", label_sides={'V1': 'left'})
+```
+
+A figure with a box has to be placed in full, since nothing in the netlist says
+where the box goes.
+
+*More:* [input.md](input.md#network-boxes) and
+[api.md](api.md#box).
+
+## 14. Size and background
+
+The figure itself is fixed; only the output is adjustable, through
+`figure.svg(...)`:
+
+- **`scale`** — SVG units per grid unit, which sets the pixel size (default 54);
+- **`background`** — the page colour; `None` makes it transparent.
 
 ```python
 figure = Diagram(netlist, placement)
@@ -282,12 +433,29 @@ with open("rc_large.svg", "w") as f:
     f.write(figure.svg(scale=90, background=None))
 ```
 
+Three settings change the drawing itself:
+
+- **`component_scale`** — how dense the grid is against the symbols: `2` halves
+  every coordinate, so the wires shorten and every symbol keeps its size
+  ([input.md](input.md#component_scale-the-same-placement-drawn-denser)).
+- **`text`** — a `TextStyle` for the whole figure: `size`, `font`, `color`,
+  `italic`.
+- **`label_styles`** — a `TextStyle` per component name, laid over `text`.
+
+```python
+from circuit_diagram import TextStyle
+
+draw(netlist, placement, "rc_styled.svg", component_scale=2,
+     text=TextStyle(font='cm'),
+     label_styles={'R1': TextStyle(color='#c00000')})
+```
+
 Nothing else is a setting — colours, stroke widths and symbol proportions are
 fixed art.
 
 *More:* [api.md](api.md#what-you-can-and-cannot-set).
 
-## 13. Diagonals
+## 15. Diagonals
 
 **Automatic placement is always orthogonal.** Every layout it works out uses
 horizontal and vertical segments only, on a grid of 3 — whatever the circuit.
@@ -332,7 +500,7 @@ Two things behave differently on a diagonal:
 
 *More:* [art.md](art.md#diagonal-components).
 
-## 14. Errors
+## 16. Errors
 
 Mistakes in the input are raised when the figure is built, each with a message
 naming what is wrong:
@@ -374,8 +542,13 @@ need them:
 
 - [input.md](input.md) — the exact input format
 - [components.md](components.md) — every component type
+- [annotations.md](annotations.md) — labels, the four annotations, text styles
 - [api.md](api.md) — the complete API
 
 And to see a whole circuit taken through all of this, run the examples in
-`examples/`, especially the Wheatstone bridge notebook. Everything else is
-listed in the [documentation index](index.md).
+`examples/`: the Wheatstone bridge notebook for an overview, then one notebook
+per area with every argument shown side by side —
+`netlist_and_components.ipynb`, `annotations.ipynb`, `placement.ipynb` and
+`draw_and_diagram.ipynb`. The gallery (`python figures/build.py`, then
+`out/index.html`) shows every feature, and the book's own figures redrawn.
+Everything else is listed in the [documentation index](index.md).

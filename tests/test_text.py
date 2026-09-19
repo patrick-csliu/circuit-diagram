@@ -6,7 +6,7 @@ from circuit_diagram.annotate import Voltage, marks
 from circuit_diagram.layout import build, default_side
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.render import to_svg
-from circuit_diagram.style import LABEL_SIZE
+from circuit_diagram.style import LABEL_SIZE, LINE_HEIGHT
 from circuit_diagram.text import typeset
 
 
@@ -143,10 +143,7 @@ def test_annotation_must_name_a_placed_component():
 
 
 def test_reference_figure_test13_notation():
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
-    import test13
+    from sample_circuits import test13
 
     c = parse(test13.netlist)
     p = place(test13.placement, c)
@@ -154,3 +151,59 @@ def test_reference_figure_test13_notation():
     # Eight component labels plus the two annotated voltages.
     assert len(d.labels) == 10
     assert len(d.overlay) == 6      # two voltages, three strokes each
+
+
+# --- multi-line labels ------------------------------------------------------
+
+TWO = (r'10\,\mathrm{k\Omega}', r'P = 3.6\,\mathrm{mW}')
+
+
+def test_newlines_and_a_sequence_are_the_same_label():
+    """test2 sets a resistor's value over its power. Either way of saying so."""
+    assert typeset("\n".join(TWO), LABEL_SIZE) == typeset(TWO, LABEL_SIZE)
+
+
+def test_a_second_line_is_stacked_below_the_first():
+    first, second = (typeset(line, LABEL_SIZE) for line in TWO)
+    two_line = typeset(TWO, LABEL_SIZE)
+    gap = LINE_HEIGHT * LABEL_SIZE
+    # Baselines a fixed gap apart, so the block runs from the first line's top
+    # edge to the second's bottom edge -- each measured from its own ink, which
+    # is why this is not just one line's height plus the gap.
+    expected = gap + second.y0 + second.height - first.y0
+    assert two_line.height == pytest.approx(expected, abs=1e-9)
+    assert two_line.width > first.width         # the second line is the longer
+    # Stacked downward: the block still starts where the single line did.
+    assert two_line.y0 == pytest.approx(first.y0)
+    assert two_line.x0 == pytest.approx(first.x0)
+
+
+def test_a_single_line_is_untouched_by_the_stacking():
+    """Byte-identical, so adding multi-line moved no existing figure."""
+    plain = typeset(r'1\,\mathrm{k\Omega}', LABEL_SIZE)
+    for align in ("left", "right", "center"):
+        assert typeset(r'1\,\mathrm{k\Omega}', LABEL_SIZE, align).d == plain.d
+
+
+def test_alignment_shifts_only_the_shorter_line():
+    left = typeset(TWO, LABEL_SIZE, "left")
+    right = typeset(TWO, LABEL_SIZE, "right")
+    centre = typeset(TWO, LABEL_SIZE, "center")
+    assert left.width == pytest.approx(right.width) == pytest.approx(centre.width)
+    assert left.d != right.d != centre.d
+
+
+def test_a_blank_line_takes_its_space_and_draws_nothing():
+    spaced = typeset(("A", "", "B"), LABEL_SIZE)
+    tight = typeset(("A", "B"), LABEL_SIZE)
+    assert spaced.height > tight.height
+    assert spaced.d.count("M") == tight.d.count("M")
+
+
+def test_a_labels_lines_lean_toward_its_component():
+    """A label right of a symbol reads flush left, and vice versa."""
+    c = parse([('R', 'X1', ('a', 'b'), TWO)])
+    p = place({'X1': '(0,0)-(0,3)'}, c)
+    right = build(c, p, {'X1': 'right'}).labels[0]
+    left = build(c, p, {'X1': 'left'}).labels[0]
+    assert right.d != left.d

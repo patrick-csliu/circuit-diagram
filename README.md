@@ -1,5 +1,7 @@
 # circuit-diagram
 
+![Circuit figures drawn with circuit-diagram](docs/images/banner.svg)
+
 Generate Irwin & Nelms style circuit schematics as SVG, from a netlist.
 
 The netlist is the **authoritative** statement of what the circuit is. Geometry
@@ -54,7 +56,7 @@ and `networkx`, which the layout engine uses. For development:
 
 ```bash
 pip install -e ".[dev]"          # tests and lint
-pip install -e ".[notebook]"     # the example notebook
+pip install -e ".[notebook]"     # the example notebooks
 ```
 
 ## Quickstart
@@ -74,9 +76,14 @@ netlist = [
 draw(netlist, path="rc.svg", title="An RC low-pass")
 ```
 
-A netlist row is always `(type, name, nodes, label)`: `nodes` is a tuple, and the
-first node is the component's `+` or reference terminal; `label` is LaTeX or
-`None`.
+A netlist row is always `(type, name, nodes, label)`:
+
+- **`type`** — what the component is: `'R'`, `'V'`, `'gnd'`, …
+- **`name`** — unique in the netlist; the placement and annotations refer to it
+- **`nodes`** — a tuple of net names; the first is the component's `+` or
+  reference terminal
+- **`label`** — LaTeX, a tuple of LaTeX lines, or `None` (`''` works too) for
+  no label
 
 To decide the geometry yourself, add a placement:
 
@@ -86,11 +93,11 @@ netlist = [
     ('R', 'R1', ('a', 'b'), r'2\,\mathrm{k\Omega}'),
 ]
 
-placement = {
+placement = {                # one grid cell = 3 units
     'V1': '(0,0)-(0,3)',      # the first endpoint is the first pin: V1's +
-    'R1': '(4,0)-(4,3)',
-    'W1': '(0,0)-(4,0)',      # names not in the netlist are wires
-    'W2': '(0,3)-(4,3)',
+    'R1': '(3,0)-(3,3)',
+    'W1': '(0,0)-(3,0)',      # names not in the netlist are wires
+    'W2': '(0,3)-(3,3)',
 }
 
 draw(netlist, placement, "loop.svg", title="A source and a resistor")
@@ -166,6 +173,10 @@ may be named instead.
 | [`examples/draw_example.py`](examples/draw_example.py) | a circuit with a dependent source and voltage marks, drawn with one call to `draw` |
 | [`examples/diagram_example.py`](examples/diagram_example.py) | the same circuit with the `Diagram` class: check it, then write each output |
 | [`examples/wheatstone.ipynb`](examples/wheatstone.ipynb) | a Wheatstone bridge from netlist only to your own placement, label sides, voltage annotations, schematic files, the placement diagram, and errors |
+| [`examples/netlist_and_components.ipynb`](examples/netlist_and_components.ipynb) | the netlist row, labels, pin order, every component type, terminals, and netlist errors |
+| [`examples/annotations.ipynb`](examples/annotations.ipynb) | `Voltage`, `Current`, `Mesh`, `Note` and each of their arguments side by side; label placement and text styles |
+| [`examples/placement.ipynb`](examples/placement.ipynb) | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale`, and a wrong placement |
+| [`examples/draw_and_diagram.ipynb`](examples/draw_and_diagram.ipynb) | every argument of `draw`, every attribute and method of `Diagram`, schematic files and errors |
 
 They import the installed package (`pip install -e .`) and write into an `out/`
 folder in the directory you run them from.
@@ -187,6 +198,6 @@ project and what each module does.
 | [docs/placement.md](docs/placement.md) | the layout engine, its conventions, pinning, wire filling |
 | [docs/schematic.md](docs/schematic.md) | the schematic file format |
 | [docs/validation.md](docs/validation.md) | how a drawing is checked, and what each issue means |
-| [docs/annotations.md](docs/annotations.md) | labels and voltage marks |
+| [docs/annotations.md](docs/annotations.md) | labels, the four annotations (voltage, current, mesh, note), text styles |
 | [docs/art.md](docs/art.md) | the fixed art and where each value came from |
 | [docs/development.md](docs/development.md) | tests, the figure gallery, examples, re-syncing the layout engine |

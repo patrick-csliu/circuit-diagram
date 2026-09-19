@@ -40,8 +40,12 @@ coordinates.
 | `netlist` | yes | the rows of [input.md](input.md), as JSON arrays |
 | `placement` | yes | **exactly** the mapping you would pass in Python |
 | `title` | no | the figure's title |
+| `component_scale` | no | how dense the grid is against the art; see [api.md](api.md#diagram) |
 | `label_sides` | no | labels moved off their default side |
-| `annotations` | no | only `"voltage"` so far; an unknown kind is refused |
+| `text` | no | the figure's `TextStyle`, as an object of its set fields |
+| `label_styles` | no | a `TextStyle` per component name |
+| `label_offsets` | no | a label moved by hand, `[dx, dy]` per name |
+| `annotations` | no | one object per annotation: its `kind` — `"voltage"`, `"current"`, `"mesh"` or `"note"` — and the fields it was given; an unknown kind is refused |
 
 Two properties are deliberate and worth relying on:
 
@@ -54,7 +58,10 @@ Two properties are deliberate and worth relying on:
 
 Entries in `placement` whose names are not in the netlist are **wires** — see
 [input.md](input.md#corners-come-from-wires). Generated ones are named
-`W_<net>_<n>` and `W_<component>_<n>`.
+`W_<net>_<n>` and `W_<component>_<n>`. A tap is a single point, `"(4,1.5)"`,
+and a network box is an object, `{"box": {"left": "(4,0)-(4,3)", ...}}`, holding
+the same fields as `Box`. Fields left at their default are not written, so a
+file carries only what was said.
 
 Rows are written one per line, so a diff shows one changed line per changed
 component rather than a dozen.
@@ -100,7 +107,7 @@ figure = draw_schematic("fig.json")                    # no file written
 `sketch=True` draws what the placement *says* rather than the art: every segment
 named, endpoints marked, the grid visible, problems captioned underneath. It is
 what to look at when a figure comes out wrong — see
-[placement.md](placement.md#seeing-what-a-placement-says).
+[api.md](api.md#sketch) and [validation.md](validation.md).
 
 The SVG drawn from a file is byte-identical to the one drawn directly from the
 same netlist and placement; that is a test, not an aspiration.
@@ -115,9 +122,16 @@ parts["placement"]["R1"] = "(3,0)-(3,6)"     # move something
 draw_schematic(parts, "moved.svg")           # a dict works wherever a path does
 ```
 
-`load_schematic` always returns `netlist` and `placement`; the optional keys
-appear only if the file carried them. Annotations come back as `Voltage`
-objects, not dicts.
+`load_schematic` returns a dict:
+
+- **`version`**, **`netlist`** and **`placement`** — always; a network box
+  comes back as a `Box`. Because the version is kept, the dict — edited or
+  not — can be passed straight to `draw_schematic` or `load_schematic`;
+- **the optional keys** (`title`, `label_sides`, `component_scale`, `text`,
+  `label_styles`, `label_offsets`) — only if the file carried them, styles as
+  `TextStyle`;
+- **`annotations`** — as `Voltage`, `Current`, `Mesh` and `Note` objects, not
+  dicts.
 
 ## A placement may be a file
 

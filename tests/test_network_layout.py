@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "circuits"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # figures
 
 from circuit_diagram import (                                  # noqa: E402
@@ -24,6 +23,7 @@ from circuit_diagram.network_layout import solve               # noqa: E402
 from circuit_diagram.topology import (                         # noqa: E402
     PlanarityError, TopologyError, embed, net_graph,
 )
+import sample_circuits  # noqa: E402
 
 #: Fixed so the corpus is the same one every run -- the 49%-vs-100% measurement
 #: was taken on this seed and must stay comparable.
@@ -125,7 +125,7 @@ def test_every_planar_circuit_draws(corpus, quick):
 
 def test_the_examples_that_have_no_placement_draw():
     for name in ("auto_jpa", "auto_bridge", "auto_ladder"):
-        module = __import__(name)
+        module = sample_circuits.get(name)
         figure = Diagram(module.netlist)
         assert not figure.problems(), name
         assert figure.build().items, name
@@ -144,7 +144,7 @@ def test_a_ladder_draws_which_the_old_solver_refused():
 
 def test_the_same_netlist_always_draws_the_same_figure():
     """Their search budget is a count, never a clock."""
-    circuit = parse_netlist(__import__("auto_bridge").netlist)
+    circuit = parse_netlist(sample_circuits.get("auto_bridge").netlist)
     assert solve(circuit) == solve(circuit)
 
 
@@ -336,7 +336,7 @@ def test_a_hand_written_placement_never_runs_the_engine(monkeypatch):
         raise AssertionError("the engine ran for a complete placement")
 
     monkeypatch.setattr(mod, "solve", refuse)
-    module = __import__("jpa")
+    module = sample_circuits.get("jpa")
     figure = Diagram(module.netlist, module.placement)
     assert not figure.auto and not figure.problems()
 

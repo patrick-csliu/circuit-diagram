@@ -32,6 +32,25 @@ r'1\,\mathrm{k\Omega}'     # correct
 r'1\,k\Omega'              # k and Omega come out italic
 ```
 
+### More than one line
+
+A label may run to several lines — a value over the power it dissipates, as
+test2 sets it. Write it either way:
+
+```python
+('R', 'R1', ('a', 'b'), '10\\,\\mathrm{k\\Omega}\nP = 3.6\\,\\mathrm{mW}')
+('R', 'R1', ('a', 'b'), (r'10\,\mathrm{k\Omega}', r'P = 3.6\,\mathrm{mW}'))
+```
+
+mathtext has no line break of its own, so each line is typeset separately and
+the results stacked `LINE_HEIGHT` ems apart. A blank line takes up its space and
+draws nothing.
+
+The lines are flush on the edge facing the component — a label to its right
+reads left-aligned, one to its left right-aligned, and one above or below is
+centred — so the block always grows away from the symbol. Annotation labels take
+several lines too, and a `square`'s box text shrinks to fit as it always did.
+
 ### Where a label sits
 
 By default a label goes beside a vertical component and above a horizontal one.
@@ -46,10 +65,59 @@ rotate with their component — the book always sets them upright.
 
 The page grows to contain labels, so a long one will not be clipped.
 
+### When a label would land on something
+
+A component's label that would sit on another label, an annotation (a mesh
+loop, a voltage mark, a current arrow), a network box or a neighbouring symbol
+**slides along its own component** until it is clear — up or down an upright
+one, left or right a flat one. That is what the book does when a mesh is
+crowded. The smallest shift that clears wins; a label that already hits
+nothing is never moved, so a figure without collisions draws exactly as it did.
+
+To place a label by hand instead, give it an offset `(dx, dy)` in grid units.
+An offset turns the slide off for that label. The key is the label's name, as
+the SVG ids show:
+
+| key | the label of |
+|---|---|
+| `"R1"` | component `R1` |
+| `"R1-v"` | the `Voltage` on `R1` |
+| `"W1-i"` | the `Current` on `W1` |
+| `"mesh-2"`, `"note-5"` | an annotation with no component, numbered by its place in the list |
+
+```python
+label_offsets = {'R1': (0, -0.4), 'R1-v': (0.1, 0)}
+```
+
+### Font, size, colour
+
+Every piece of text takes a `TextStyle`:
+
+| field | meaning |
+|---|---|
+| `size` | the em height, in grid units |
+| `font` | `stix` (default), `stixsans`, `cm`, `dejavusans` or `dejavuserif` |
+| `color` | any SVG colour |
+| `italic` | `False` sets variables upright |
+
+A field left `None` inherits. The layers, each over the one before:
+
+1. the default;
+2. the figure's `text=`;
+3. `label_styles[name]` for a component's label, or the annotation's own
+   `style=`.
+
+```python
+draw(netlist, placement, "f.svg",
+     text=TextStyle(font='cm'),
+     label_styles={'R1': TextStyle(color='#c00000')},
+     annotations=[Voltage('R1', 'v', style=TextStyle(size=0.3))])
+```
+
 ## Voltage across a component
 
 ```python
-from circuit_diagram.annotate import Voltage
+from circuit_diagram import Voltage
 
 annotations = [
     Voltage('R1', 'V_x', side='left'),
@@ -57,31 +125,175 @@ annotations = [
 ]
 ```
 
-Draws `+` and `−` marks either side of the component with the label between them.
+Draws a `+` and a `−` either side of the component with the label between them.
 
-**The `+` goes at the component's first pin.** That is the reference direction
-the netlist already fixed, so the marks cannot contradict the topology — reverse
-the component in `place` and the `+` follows.
+| argument | default | meaning |
+|---|---|---|
+| `component` | — | the component's name |
+| `label` | — | LaTeX; a tuple for several lines |
+| `side` | `"left"` | which side the marks go on — see below |
+| `span` | `"body"` | how far apart the `+` and `−` sit — see below |
+| `offset` | `None` | the column's distance from the component, by hand — see below |
+| `plus` | `"p"` | the pin the `+` goes at, `"p"` or `"n"` — see below |
+| `style` | `None` | a `TextStyle` for the label |
 
-`left`/`right` require a vertical component and `above`/`below` a horizontal one;
-the mismatch is an error rather than a silently odd drawing.
+The `+` and `−` are drawn slimmer than a wire (`ANNOTATION_STROKE`), as the
+book draws them.
 
-## Not yet implemented
+### `side`
 
-Branch current arrows, mesh-current loop arrows, circled node numbers, open
-`a`/`b` terminals, boxes with captions, overlay highlight paths, grayed-out
-inactive wires, and brace grouping.
+| component | allowed sides |
+|---|---|
+| upright | `"left"`, `"right"` |
+| flat | `"above"`, `"below"` |
 
-**Mesh arrows are the awkward case:** they attach to a *face*, not a node, so
-they will be specified as an ordered list of the nodes bounding the loop rather
-than by naming a single component.
+The wrong kind is an error rather than a silently odd drawing. Put the voltage
+on the side opposite the component's own label.
 
-## Measured, and not
+### `plus` — the direction
 
-Label size is measured — digits run 15–17 px against a 42 px body in test13, so
-a cap height near 0.38 and an em of `0.545`.
+| `plus` | the `+` goes at |
+|---|---|
+| `"p"` (default) | the component's first pin — the first node in its netlist row |
+| `"n"` | its second pin |
 
-The polarity mark offsets (`0.83` along the axis, `0.52` across) are **read off
-test13 rather than measured carefully**, and the clearance between a symbol and
-its label (`0.28`) is a workable default, not a measurement — the book varies it
-a lot, putting labels wherever they fit. Override per figure when it matters.
+By default the reference direction is the one the netlist already fixed, so
+the marks cannot contradict the topology: reverse the component in `place` and
+the `+` follows. To mark the voltage the other way round without touching the
+netlist:
+
+```python
+Voltage('R1', 'V_x', side='left', plus='n')
+```
+
+### `span` — how far apart the marks sit
+
+| `span` | where the `+` and `−` sit | as in |
+|---|---|---|
+| `"body"` (default) | just past the symbol, however long the segment | test8, test13 |
+| `"ends"` | `POLARITY_ENDS_INSET` (0.43) in from each end of the whole segment, almost on its terminals | test12's `V_S` |
+
+On a segment too short for the two to differ, `"ends"` never pulls the marks
+closer than `"body"` would.
+
+```python
+Voltage('P1', 'V_S', side='right', span='ends')
+```
+
+### Where the column stands
+
+How far the column of marks and its label stands from the component's
+centreline:
+
+| case | distance |
+|---|---|
+| `offset` given | exactly `offset` grid units, toward `side` |
+| a port (`port`, `gport`) | 0: the `+`, the label and the `−` on the line through its rings, as the book sets test12's `V_S` and test15's `V_o` |
+| anything else | clear of the component's own ink by the gap a component's label gets, so a mark on a source stands off its circle |
+
+`offset` puts the column anywhere. test10 sets `V_b` in the middle of the square
+its two branches make:
+
+```python
+Voltage('Rb1', 'V_b', side='right', offset=1.5, span='ends')
+```
+
+An offset is a distance on the grid, so `component_scale` scales it with
+everything else.
+
+## `Mesh` — a mesh current
+
+```python
+Mesh((1.5, 1.5), 'I_1')                        # clockwise, the measured size
+Mesh((4.5, 3.0), 'I_3', direction='ccw')
+Mesh((4.5, 3.0), 'I_3', radius=0.4)
+```
+
+A circular arrow with its label inside.
+
+| argument | default | meaning |
+|---|---|---|
+| `centre` | — | the loop's centre, a grid point |
+| `label` | — | LaTeX, drawn inside the loop |
+| `direction` | `"cw"` | `"cw"` or `"ccw"` |
+| `radius` | `None` | in grid units; `None` is the measured size (`MESH_RADIUS`) |
+| `style` | `None` | a `TextStyle` for the label |
+
+**It takes a point**, as `Note` does. A mesh current belongs to a *face* of the
+drawing, which is not any one component, so there is no name to hang it on. The art is `elements_v2/mesh_current.svg` scaled to the
+radius asked for: one filled outline — out along the outer edge, back along the
+inner, then the head — rather than a stroked arc, so the head can never point
+against the loop it belongs to.
+
+## `Current` — a current's direction
+
+```python
+Current('W_top', 'I')                    # midpoint of a wire, pointing p -> n
+Current('W_top', 'I', at=1)              # near the wire's left end
+Current('R1', 'i_2(t)', at='n')          # on R1's n lead
+Current('R1', 'i_2(t)', toward='p', side='right')
+```
+
+A small solid triangle on a segment.
+
+| argument | default | meaning |
+|---|---|---|
+| `segment` | — | any placement name: a wire, or a component |
+| `label` | — | LaTeX |
+| `at` | `None` | the spot — see the table below |
+| `toward` | `"n"` | the pin the arrow points at, `"p"` or `"n"` |
+| `side` | `None` | where the label goes: `"left"`, `"right"`, `"above"` or `"below"`; `None` picks the side away from the component's own label |
+| `style` | `None` | a `TextStyle` for the label |
+
+**It points at the `toward` pin**, so current runs `p` → `n` unless told
+otherwise — the netlist's own pin order, the same one `Voltage` follows for its
+`+`. A wire has no netlist row, but its two ends are `p` and `n` as well: the
+first and second point of its placement.
+
+`at` names a spot, and never a raw number. `1`, `2` and `3` are places on the
+drawing; `'p'` and `'n'` are pins:
+
+| `at` | on a wire | on a component |
+|---|---|---|
+| `1` | a measured inset in from the **upper or left** end — on a diagonal the upper end, so top-right on a top-right → bottom-left wire | the same — lands on the upper or left lead |
+| `2` | the midpoint (the default) | **refused**: the body is there |
+| `3` | the same inset in from the **lower or right** end | the same — lands on the lower or right lead |
+| `'p'` | **refused**: a wire has no pins | centred on the `p` lead |
+| `'n'` | **refused** | centred on the `n` lead |
+
+Which end is "upper or left", whichever way round the segment was written:
+
+- **upright** — the upper end;
+- **flat** — the left end;
+- **diagonal** — the upper end: on a wire from top-right to bottom-left, `1` is
+  at the top-right.
+
+Left unset it is the midpoint of a wire, or, on a component, the lead the arrow
+points at — so an arrow never points back into the body it has just left. The
+lead's extent comes from `symbols.lead_stop`, the same value that decides where
+a lead ends and a body begins, so this stays right for every type.
+
+## `Note` — free text at a point
+
+```python
+Note('x', at=(4.5, 0), side='above')      # a node's name, as test10 writes x
+Note('z', at=(4.5, 6), side='below')      # under the middle of a wire
+```
+
+Only the text is drawn.
+
+| argument | default | meaning |
+|---|---|---|
+| `label` | — | LaTeX; a tuple for several lines |
+| `at` | — | a grid point; it moves with `component_scale` |
+| `side` | `"center"` | where the text sits against the point — see below |
+| `style` | `None` | a `TextStyle` |
+
+| `side` | the text sits |
+|---|---|
+| `"center"` | centred on the point |
+| `"above"`, `"below"`, `"left"`, `"right"` | on that side, a small gap (`NOTE_GAP`) off the point so it clears the wire or dot there |
+
+Like a mesh, a note takes a point rather than a name, because what it names
+need not be a component. Component labels slide clear of a note like any
+annotation's text.

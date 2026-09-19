@@ -42,7 +42,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
            scale: float = SCALE, title: str | None = None,
            validate: bool = True, background: str | None = "#ffffff",
            label_sides: dict[str, str] | None = None,
-           annotations=()) -> str:
+           annotations=(), **dress) -> str:
     """Render a placed circuit to an SVG document.
 
     The art is black-on-white, so a white ``background`` is the default. Pass
@@ -50,11 +50,15 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
 
     Corner rounding is not a parameter: it is art, always on, at
     ``style.CORNER_RADIUS``. See ``layout.build``.
+
+    ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
+    ``label_offsets`` and ``boxes``.
     """
     if validate:
-        check(circuit, placements)
+        check(circuit, placements, dress.get("boxes"))
 
-    drawing: Drawing = build(circuit, placements, label_sides, annotations)
+    drawing: Drawing = build(circuit, placements, label_sides, annotations,
+                             **dress)
     x0, y0, x1, y1 = bounds(circuit, placements, drawing)
     x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
     w, h = (x1 - x0) * scale, (y1 - y0) * scale
