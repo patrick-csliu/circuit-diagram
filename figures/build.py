@@ -136,7 +136,7 @@ once. The sheet that shows an orientation bug at a glance.
 A voltage mark on each side and the three spans it can take, a current arrow at
 every spot it can take, mesh loops turning both ways, labels on several lines,
 the open terminals with the grey run-out that reaches one, text styles, network
-boxes, and one circuit drawn at two component scales.</p>
+boxes, a two-way switch facing each way, and one circuit drawn at two component scales.</p>
 <div class="grid">{_tiles("annotations", made["annotations"])}</div>
 
 <h2>Book figures</h2>

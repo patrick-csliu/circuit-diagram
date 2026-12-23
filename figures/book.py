@@ -795,8 +795,8 @@ CIRCUITS["book-29"] = dict(
     annotations=[Voltage('P1', 'v_o(t)', side='right')],
     source="test29.jpg",
     note=(
-        "the switch's other throw (2ohm to a 36V source) has no art yet for a "
-        "second, unwired SPDT contact, so it is dropped -- drawn as its "
+        "the switch's other throw (2ohm to a 36V source) is not redrawn "
+        "-- the switch is drawn two-pin, as its "
         "closed throw (position 1, the 12V branch), matching the blade in "
         "the image"
     ),
@@ -828,8 +828,8 @@ CIRCUITS["book-40"] = dict(
     ],
     source="test40.jpg",
     note=(
-        "the switch's other throw (to a 24V source) has no art yet for a "
-        "second, unwired SPDT contact, so it is dropped -- drawn as its "
+        "the switch's other throw (to a 24V source) is not redrawn "
+        "-- the switch is drawn two-pin, as its "
         "closed throw (the 12V branch), matching the blade in the image; "
         "the image"
     ),

@@ -23,8 +23,9 @@ parameter; see docs/art.md. README.md is the introduction; docs/index.md is
 the map of the documentation, and docs/api.md the full API reference.
 """
 from .components import TYPES as COMPONENT_TYPES
-from .annotate import Current, Mesh, Note, Voltage
+from .annotate import Coupling, Current, Mesh, Note, Voltage
 from .box import Box
+from .opamp import OpAmp
 from .autoplace import LayoutError
 from .diagram import Diagram, draw
 from .layout import Drawing
@@ -33,6 +34,7 @@ from .place import Placement, PlacementError, Point, parse_placement
 from .schematic import (SchematicError, draw_schematic, load_schematic,
                         save_schematic)
 from .sketch import sketch, write_sketch
+from .switch import Switch
 from .text import TextStyle
 from .topology import PlanarityError, TopologyError
 from .validate import Issue, ValidationError, check, problems
@@ -44,7 +46,8 @@ __all__ = [
     # inputs
     "parse_netlist", "parse_placement",
     # annotations
-    "Voltage", "Mesh", "Current", "Note",
+    "Voltage", "Mesh", "Current", "Note", "Coupling",
+    "OpAmp", "Switch",
     # dressing and layout
     "TextStyle", "Box",
     # debugging a placement

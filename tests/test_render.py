@@ -95,13 +95,18 @@ def test_background_is_white_by_default():
     assert 'fill="#ffffff"' not in to_svg(c, p, background=None)
 
 
-def test_unsupported_type_is_reported_not_crashed():
+def test_unsupported_type_is_reported_not_crashed(monkeypatch):
+    """Every type has a symbol today, so one is taken away to prove that a
+    type without one is reported rather than crashing the drawing."""
+    from circuit_diagram import symbols
+
+    monkeypatch.delitem(symbols.BUILDERS, 'amp')
     c = parse([
-        ('opamp', 'U1', ('a', 'b', 'c'), None),
+        ('amp', 'A1', ('a', 'b'), None),
         ('R', 'R1', ('a', 'b'), None),
     ])
-    drawing = build(c, place({'U1': '(0,0)-(2,0)', 'R1': '(0,2)-(2,2)'}, c))
-    assert drawing.skipped == ['U1 (opamp)']
+    drawing = build(c, place({'A1': '(0,0)-(2,0)', 'R1': '(0,2)-(2,2)'}, c))
+    assert drawing.skipped == ['A1 (amp)']
     assert [i.name for i in drawing.items] == ['R1']
 
 
@@ -199,3 +204,20 @@ def test_no_junction_dot_covers_a_port_terminal():
     dots = {(round(d.cx, 6), round(d.cy, 6)) for d in figure.build().dots}
     assert (0, 0) not in dots and (0, 3) not in dots
     assert (3, 3) in dots, "an ordinary junction still gets its dot"
+
+
+def test_a_ground_under_a_port_ring_is_painted_beneath_it():
+    """A ground's stub is a lead: the ring it runs into covers it, whichever
+    of the two the netlist lists first."""
+    c = parse([
+        ('V', 'V1', ('a', '0'), None),
+        ('gport', 'P1', ('a', '0'), None),
+        ('gnd', 'G1', ('0',), None),
+    ])
+    p = place({
+        'V1': '(0,0)-(0,3)', 'P1': '(3,0)-(3,3)', 'G1': '(3,3)-(3,3.8)',
+        'W1': '(0,0)-(3,0)', 'W2': '(0,3)-(3,3)',
+    }, c)
+    ids = [g.get("id") for g in ET.fromstring(to_svg(c, p)).iter()
+           if g.tag.endswith("g")]
+    assert ids.index("G1-leads") < ids.index("P1")

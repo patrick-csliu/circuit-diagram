@@ -38,8 +38,8 @@ independent, lowercase `v`/`i` dependent.
 
 | type | pins | optional | notes |
 |---|---|---|---|
-| `opamp` | `inp`, `inn`, `out`, `cc`, `ee` | `cc`, `ee` | **not drawn yet** — see below |
-| `switch` | `p`, `a`, `b` | `b` | two pins is SPST, three is SPDT. Contacts are solid white and drawn over the blade and leads |
+| `opamp` | `inp`, `inn`, `out`, `cc`, `ee` | `cc`, `ee` | a triangle; placed by an `OpAmp`, not a segment — see below |
+| `switch` | `p`, `a`, `b` | `b` | two pins is SPST, placed along a segment; three is SPDT, placed by a `Switch` — see [below](#two-way-switch). Contacts are solid white and drawn over the blade and leads |
 | `gnd` | `p` | — | single pin; stub and all three bars round-capped |
 
 The open terminals `port`, `gport`, `tap` and `gtap` have a section of their
@@ -47,23 +47,77 @@ own: [Terminals](#terminals).
 
 ### `opamp`
 
-**Declared but not drawn.** The type parses and validates like any other, but
-there is no symbol builder for it, so `layout.build` reports it in
-`drawing.skipped` and renders nothing. Placement is also unsolved: an op-amp has
-more than two terminals, and a placement entry gives a component exactly two
-endpoints. Use `amp` for a two-terminal triangle in the meantime.
+A blue triangle pointing at its output, with the `+` and `−` glyphs inside the
+back edge, and a stub for each supply rail the netlist connects.
 
-The intended shape, when it lands: a blue triangle pointing right, with the `+`
-and `−` glyphs **inset inside the left edge** rather than at the vertices,
-`out` at the right apex, `cc` stubbing up from the top edge and `ee` down from
-the bottom.
+Five pins do not fit on a segment's two ends, so an op-amp is **placed by an
+`OpAmp`**, which says where the triangle goes and, for each pin, the point that
+pin's wire runs to:
+
+```python
+netlist = [('opamp', 'U1', ('p', 'm', 'o'), None)]          # the netlist row
+
+place = {'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',         # and the placement
+                     inn='(4.5,4.5)', out='(10.5,3)')}
+```
+
+| field | meaning |
+|---|---|
+| `at` | the triangle's centre |
+| `inp`, `inn` | where each input's wire runs to |
+| `out` | where the output's wire runs to |
+| `cc`, `ee` | the same for the supply rails; left out, the stub is still drawn and ends where the art puts it |
+| `flip` | `False` (default) puts `+` on top, `True` puts `−` on top |
+| `facing` | `'right'` (default) or `'left'`: which side the output is on |
+
+The pins' own coordinates are never written: the triangle is fixed art, so they
+follow from `at`. Each lead is an ordinary wire from its pin to the point given
+— straight where it can be, with one bend where it cannot — so validation,
+junction dots and corner rounding treat it like any other wire.
+
+Like a network box, an op-amp says nothing about where the rest of the circuit
+goes, so a figure with one must be placed in full; automatic placement refuses
+it. `amp` stays what it was: a two-terminal triangle for a gain block with no
+second input.
 
 Both rails are individually optional. Because optional pins trail, arity alone
 cannot express a negative rail with no positive one — pass `None` at the `cc`
 position for that, as the book does for an op-amp whose `ee` is a bare ground
 and whose `cc` is not drawn at all.
 
-It will be drawn in the resistor blue, like `amp`.
+It is drawn in the resistor blue, like `amp`.
+
+### Two-way `switch`
+
+A switch with its third pin, `b`, joins the common contact `p` to one of two
+throws. Three pins do not fit on a segment either, so it is **placed by a
+`Switch`**, which works the same way as an `OpAmp`:
+
+```python
+netlist = [('switch', 'S1', ('in', 'a', 'b'), 'S_1')]       # the netlist row
+
+place = {'S1': Switch(at='(3,0)', p='(0,0)',                # and the placement
+                      a='(9,3)', b='(6,3)', to='a')}
+```
+
+| field | meaning |
+|---|---|
+| `at` | the symbol's centre |
+| `p` | where the common contact's wire runs to |
+| `a`, `b` | where each throw's wire runs to |
+| `to` | `'a'` (default) or `'b'`: the throw the blade rests on |
+| `facing` | `'right'` (default), `'left'`, `'up'` or `'down'`: which way the throws point |
+
+`a` is the upper throw, or the left one when the switch faces up or down. To
+have them the other way about, swap the two nets in the netlist row.
+
+`to` only turns the blade. The netlist keeps all three nets apart whichever way
+the switch is thrown, so nothing about the check changes with it.
+
+Each wire leaves along the switch and turns once onto its point. A point on the
+far side of its contact is reached by leaving sideways instead; one straight
+back through the symbol is refused. Like an op-amp, a two-way switch needs the
+whole figure placed, and automatic placement refuses it.
 
 ## Terminals
 
@@ -140,12 +194,18 @@ Nothing about the run-out is written in the placement:
 |---|---|---|
 | `K` | two `L` components | mutual coupling |
 
-A relation names components rather than nets and has no geometry of its own.
-Like `opamp`, it is **not drawn yet** and is reported in `drawing.skipped`. When
-it lands it will render as a detached annotation — an `M` label with two arrows fanning out to
-each coil — and each coupled inductor carries its own dot marker, whose side is
-independent of the other's. Opposite dot sides flip the sign of `M`, as the
-book shows with two otherwise identical coupled pairs.
+A relation names components rather than nets and has no geometry of its own: it
+is drawn from the placements of the two coils it couples, and it draws itself.
+The label is tied to both coils by an arc — or by a pair of straight arrows,
+when they are far apart.
+
+The **polarity dots are not drawn unless you ask for them**: which end of each
+coil carries one is the sign of `M`, and a `K` row does not say it — so the
+figure does not claim it either. A `Coupling` annotation asks, and can change
+the mark as well — see
+[annotations.md](annotations.md#coupling--mutual-inductance). Dots at matching
+ends mean one sign, opposite ends the other, as the book shows with two
+otherwise identical coupled pairs.
 
 Both targets must exist and both must be inductors. A coil cannot couple to
 itself.

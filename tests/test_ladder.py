@@ -40,10 +40,12 @@ def test_every_type_draws_in_both_orientations(drawing):
         assert series.angle == pytest.approx(0)
 
 
-def test_relations_are_reported_not_silently_dropped(drawing):
-    """A K has no placement, so the layout loop never visits it."""
+def test_a_coupling_is_drawn_although_it_has_no_placement(drawing):
+    """A K has no placement, so the layout loop never visits it -- it is drawn
+    as a mark between the two coils it couples instead."""
     _, d = drawing
-    assert d.skipped == ['M1 (K)']
+    assert d.skipped == []
+    assert any(t.name == 'M1-k' for t in d.labels)
 
 
 def test_junction_dots_on_both_rails(drawing):

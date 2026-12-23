@@ -59,8 +59,14 @@ picks the *shape* — circle or diamond — not the colour.
 | `CAP_BOW` | `0.15 × CAP_PLATE_LENGTH` | how deep `Cpol`'s curved plate bows |
 | `GROUND_SHIFT` | `mm(1.24)` | the ground bars' distance from the circuit |
 | `GROUND_BAR_1` / `_2` / `_3` | `mm(5.46)` / `mm(3.82)` / `mm(1.68)` | the three bars, end to end |
-| `STROKE_OPAMP` | `0.794 × STROKE` | the amplifier's outline |
+| `STROKE_AMP` | `0.794 × STROKE` | the amplifier's outline. The **op-amp** does not share it: its outline is stroked like a wire, which is what lets it cover the wire's cap |
 | `CORNER_RADIUS` | `mm(0.5)` | the fillet on every wire bend |
+| `OPAMP_SIZE` | `1.72` of the body | the op-amp triangle, as deep as it is wide |
+| `OPAMP_INPUT_OFFSET` | `0.32 × OPAMP_SIZE` | where each input meets the back edge, from the centre line |
+| `OPAMP_SUPPLY_AT` | `0.39 × OPAMP_SIZE` | where a supply stub leaves, measured from the back edge |
+| `OPAMP_SUPPLY_STUB` | `0.5 × OPAMP_SIZE` | how far that stub runs past the outline |
+| `OPAMP_GLYPH_INSET` | `0.23 × OPAMP_SIZE` | how far inside the back edge the `+`/`−` glyphs sit |
+| `OPAMP_GLYPH_OFFSET` | `0.19 × OPAMP_SIZE` | how high those glyphs sit either side of the centre line. **Not** the inputs' height: the book sets them between the two input wires, not on them |
 
 Rules the numbers alone do not say:
 
@@ -78,7 +84,8 @@ Rules the numbers alone do not say:
   out and its middle sits `CAP_BOW/2` in, so the vertex — where the lead meets
   it — is exactly at `CAP_GAP/2`.
 - **The inductor's coil is jogged off the leads** by `INDUCTOR_JOG`, and its
-  label clearance includes the jog.
+  label clearance includes the jog. Two coupled coils are mirrored as needed so their
+  bumps face each other; see [annotations.md](annotations.md#coupling--mutual-inductance).
 - **The ground stub stops at bar 1**, not at the segment's end, so it never
   runs past the shifted bars.
 
@@ -135,10 +142,25 @@ Before adding a type to the flat-edge hold-out, measure the body's actual ink at
 the joint: a hold-out on a joint that is already covered pulls the wire visibly
 short.
 
+**The op-amp is the exception to all of it**, and the two-way switch follows it.
+An op-amp draws no leads: every wire
+reaching it is a real wire generated from its `OpAmp` placement, and that wire's
+endpoint *is* the pin, because validation keys off the same point. So the
+hold-out lives in `opamp.geometry()` instead, where moving a pin moves both at
+once:
+
+| pin | where it ends | why |
+|---|---|---|
+| `inp`, `inn` | `STROKE/2` outside the back edge | the flat-edge rule above, and the outline is stroked like the wire so the cover is exact |
+| `out` | on the apex | `linejoin="round"` puts a disc of the wire's own width at the tip, which covers the cap; and the wire's body runs away from the triangle, not into it |
+| `cc`, `ee` | at the end of the stub the symbol draws | the stub starts on the arm's centreline and the arm paints over it |
+
 Three more:
 
 - **The ground stub** lands on bar 1 with no margin; both are black, so nothing
-  can show through, and it is not built by `leads()`.
+  can show through, and it is not built by `leads()`. It is wiring all the same:
+  it paints in the wiring layer (`NAME-leads`), so a port's ring sitting on a
+  ground's top end covers the stub instead of the stub crossing it.
 - **Rounded corners on stroked shapes** — the zigzag's peaks and the
   amplifier's three corners — use `linejoin="round"` (the default is
   `bevel`). The rounding is half the stroke and the geometry is untouched, so
@@ -223,6 +245,13 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 | `CURRENT_MARK_LENGTH` / `CURRENT_MARK_WIDTH` | `0.329` / `0.246` of the body | a `Current`'s triangle |
 | `CURRENT_INSET` | `2 × CURRENT_MARK_LENGTH` | how far spots `1` and `3` sit in from a segment's ends |
 | `MESH_RADIUS` | `0.732` | a `Mesh` loop's radius |
+| `COUPLING_DOT_RADIUS` | `0.098` | the polarity dot of a mutual inductance |
+| `COUPLING_DOT_ALONG` / `_ACROSS` | `0.19` / `0.24` | where that dot sits: past the coil's end along its axis, and off the lead line on the side away from the bumps |
+| `COUPLING_ARC_GAP` / `_RISE` | `0.18` / `0.34` of the span | how far the `M` arc stands off the coils, and how high its **crest** rides above them. A quadratic crests at half its control point's offset, so the control goes out twice the rise |
+| `COUPLING_HEAD_LENGTH` / `_WIDTH` | `0.35` / `0.173` of the body | the arrowhead ending an arc or an arrow. Longer and slimmer than a current's mark. The stroke stops at its base, never under its point |
+| `COUPLING_FAN_GAP` | `0.35` | how far the two straight arrows start from the label they fan out of |
+| `COUPLING_LABEL_GAP` | `LABEL_GAP` | clear space between the arc's crest (its outer ink) and the `M` label |
+| `COUPLING_ARC_REACH` | `2.0` | past this distance the arc gives way to two straight arrows |
 | `NOTE_GAP` | `NODE_RADIUS + 0.5 × LABEL_GAP` | how far a `Note`'s text stands off its point: clear of a junction dot there, then half a label gap |
 | `BOX_MARGIN` / `BOX_DEPTH` | `0.5` / `1.5` | a network box's overhang past its terminals, and its depth off a lone port |
 
@@ -242,8 +271,18 @@ against the loop.
 drawing, so the grid and the wires shrink while every symbol, stroke, label,
 loop radius and box margin stays the same size.
 
-## Not drawn yet
+## Provisional
 
-- `opamp` has no builder: it is reported in `drawing.skipped`.
-- `K`, the mutual coupling, is not drawn and is reported the same way.
 - The sizes of `amp`, `switch`, `square` and `xbox` are provisional.
+- A two-way `switch` shares the two-pin one's sizes; its throws stand one blade
+  lift either side of the axis.
+
+## Where the numbers came from
+
+Every size here was measured off the book's own figures, against a symbol of
+known size in the same figure, so the symbols keep their relative scale.
+
+| script | what it measures |
+|---|---|
+| `temp/tools/measure_art.py` | the resistor, coil, capacitor, source circle and diamond, from the colour figures |
+| `temp/tools/measure_book_art.py` | the op-amp and the mutual-inductance dot, from the photographs in `temp/`; it checks each constant above against its readings |

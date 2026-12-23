@@ -43,6 +43,7 @@ from dataclasses import dataclass
 
 from .model import Component
 from .style import (
+    OPAMP_SIZE,
     ARROW_HEAD_LENGTH,
     ARROW_HEAD_WIDTH,
     ARROW_LENGTH,
@@ -72,7 +73,10 @@ from .style import (
     R_AMPLITUDE,
     SOURCE_RADIUS,
     STROKE,
-    STROKE_OPAMP,
+    STROKE_AMP,
+    SWITCH_CONTACT,
+    SWITCH_HALF,
+    SWITCH_LIFT,
     TERMINAL_RADIUS,
     GREY_TERMINAL_STROKE,
 )
@@ -270,9 +274,15 @@ def current_source(comp: Component, length: float) -> list[Primitive]:
 
 # --- passive, remaining ----------------------------------------------------
 
-def inductor(comp: Component, length: float) -> list[Primitive]:
+def inductor(comp: Component, length: float,
+             facing: float = -1.0) -> list[Primitive]:
     """Four bumps on one side of the axis, offset from the leads by a
     straight perpendicular jog at each end.
+
+    ``facing`` is the local ``y`` the bumps stand toward: ``-1`` by default,
+    ``+1`` for the coil mirrored across its own axis. A coupled pair uses it
+    to turn both coils' bumps toward each other (``annotate.coil_facing``).
+    The path is symmetric end for end, so mirroring moves no pin.
 
     The jog is a hand-set design value (see docs/art.md), confirmed by
     precedent in elements_v1/Inductor2.svg, which already separates a black
@@ -287,7 +297,8 @@ def inductor(comp: Component, length: float) -> list[Primitive]:
     n = 4
     rx = span / (2.0 * n)
     ry = (INDUCTOR_HEIGHT * BODY_LENGTH - STROKE)
-    y0 = -INDUCTOR_JOG
+    y0 = facing * INDUCTOR_JOG
+    sweep = 1 if facing < 0 else 0
     half_span = span / 2.0
     # One continuous path -- jog up, the four bumps, jog back down -- rather
     # than three separate primitives, so there is no internal seam between the
@@ -295,7 +306,7 @@ def inductor(comp: Component, length: float) -> list[Primitive]:
     x = -half_span
     parts = [f"M {-half_span:g},0", f"L {x:g},{y0:g}"]
     for _ in range(n):
-        parts.append(f"A {rx:g},{ry:g} 0 0 1 {x + 2 * rx:g},{y0:g}")
+        parts.append(f"A {rx:g},{ry:g} 0 0 {sweep} {x + 2 * rx:g},{y0:g}")
         x += 2 * rx
     parts.append(f"L {half_span:g},0")
     coil = Path(" ".join(parts), comp.type.color, linecap="round")
@@ -380,6 +391,10 @@ def ground(comp: Component, length: float) -> list[Primitive]:
     The stub is a deliberate exception to ``lead_stop()``'s edge-joint hold-out:
     it is not built by ``leads()``, and stub and bar are both black, so there is
     nothing for the cap to poke through.
+
+    The stub is marked ``under`` like any lead, so render.py paints it with
+    all the other wiring: a port ring or terminal sitting on the ground's top
+    end covers the stub, rather than the stub running across it.
     """
     half = length / 2.0
     bar1_x = half - 0.30 * BODY_LENGTH + GROUND_SHIFT
@@ -391,18 +406,13 @@ def ground(comp: Component, length: float) -> list[Primitive]:
     # The stub stops AT bar1, not at the segment's nominal end -- otherwise it
     # visibly continues past bar1 (and bar2) once GROUND_SHIFT has moved the
     # bars away from where the un-shifted stub used to reach.
-    out: list[Primitive] = [line(-half, 0, bar1_x, 0, BLACK, linecap="round")]
+    out: list[Primitive] = [line(-half, 0, bar1_x, 0, BLACK, linecap="round",
+                                 under=True)]
     for bar_length, offset in bars:
         x = bar1_x + offset * BODY_LENGTH
         out.append(line(x, -bar_length / 2.0, x, bar_length / 2.0, BLACK,
                         linecap="round"))
     return out
-
-
-# Provisional: taken from the look of circuit_img_test/test40.jpg, not measured.
-_SW_HALF = 0.35
-_SW_CONTACT = 0.075
-_SW_LIFT = 0.30
 
 
 def switch(comp: Component, length: float) -> list[Primitive]:
@@ -415,20 +425,30 @@ def switch(comp: Component, length: float) -> list[Primitive]:
     its free tip is an exposed end, and its pivot end is well inside the
     contact's ink.
 
-    Only the two-pin SPST form is wired; a third pin draws its second throw but
-    is not yet connected, because placement gives a component two endpoints.
+    This is the two-pin SPST form, placed along a segment. A switch with a
+    second throw is :func:`two_way_switch`.
     """
-    h, r = _SW_HALF, _SW_CONTACT
-    contacts: list[Primitive] = [Circle(-h, 0, r, BLACK, fill="#ffffff")]
-    if len(comp.connected_pins) >= 3:
-        contacts.append(Circle(h, -_SW_LIFT, r, BLACK, fill="#ffffff"))
-        contacts.append(Circle(h, _SW_LIFT, r, BLACK, fill="#ffffff"))
-        tip = (h - r, -_SW_LIFT + r)
-    else:
-        contacts.append(Circle(h, 0, r, BLACK, fill="#ffffff"))
-        tip = (h - r, -_SW_LIFT)
-    blade = line(-h, 0, tip[0], tip[1], BLACK, linecap="round")
+    h, r = SWITCH_HALF, SWITCH_CONTACT
+    contacts = [Circle(x, 0, r, BLACK, fill="#ffffff") for x in (-h, h)]
+    blade = line(-h, 0, h - r, -SWITCH_LIFT, BLACK, linecap="round")
     return [blade, *contacts, *leads(length, lead_stop(comp), BLACK)]
+
+
+def two_way_switch(comp: Component, placement) -> list[Primitive]:
+    """The three-pin SPDT form: the blade resting on one of two throws.
+
+    The blade runs centre to centre and the contacts are painted over both its
+    ends, as they are over the wires reaching them. Those are ordinary wires
+    generated from the :class:`~circuit_diagram.switch.Switch`, so this draws
+    no leads.
+    """
+    from .switch import geometry
+
+    spec = placement.spec
+    local = geometry(spec)
+    blade = line(*local["p"], *local[spec.to], BLACK, linecap="round")
+    return [blade, *(Circle(x, y, SWITCH_CONTACT, BLACK, fill="#ffffff")
+                     for x, y in local.values())]
 
 
 def _dot(x: float, color: str) -> Circle:
@@ -484,8 +504,43 @@ def amplifier(comp: Component, length: float) -> list[Primitive]:
     """
     h = BODY_LENGTH / 2.0
     return [Path(f"M {-h:g},{-h:g} L {h:g},0 L {-h:g},{h:g} Z",
-                 comp.type.color, STROKE_OPAMP, linejoin="round"),
+                 comp.type.color, STROKE_AMP, linejoin="round"),
             *leads(length, lead_stop(comp), BLACK)]
+
+
+def opamp(comp: Component, placement) -> list[Primitive]:
+    """The five-pin triangle, drawn along its axis from back edge to apex.
+
+    The outline, the ``+``/``-`` glyphs inside the back edge and the supply
+    stubs are all the symbol's own. Everything that reaches it -- the input,
+    output and supply wires -- is an ordinary wire generated from the
+    :class:`~circuit_diagram.opamp.OpAmp`, so this draws no leads.
+    """
+    from .opamp import geometry
+
+    spec = placement.spec
+    local = geometry(spec)
+    half = OPAMP_SIZE / 2.0
+    body = [Path(f"M {-half:g},{-half:g} L {half:g},0 L {-half:g},{half:g} Z",
+                 comp.type.color, STROKE, linejoin="round")]
+
+    arm = GLYPH_LENGTH / 2.0
+    gx, gy = local["glyph_plus"]
+    body += [line(gx - arm, gy, gx + arm, gy, comp.type.color, GLYPH_STROKE),
+             line(gx, gy - arm, gx, gy + arm, comp.type.color, GLYPH_STROKE)]
+    gx, gy = local["glyph_minus"]
+    body.append(line(gx - arm, gy, gx + arm, gy, comp.type.color, GLYPH_STROKE))
+
+    # A supply stub, but only where the netlist connects that rail.
+    stubs = []
+    for pin in ("cc", "ee"):
+        if pin not in comp.connected_pins:
+            continue
+        x0, y0 = local[f"{pin}_edge"]
+        x1, y1 = local[pin]
+        stubs.append(line(x0, y0, x1, y1, BLACK, STROKE, linecap="round",
+                          under=True))
+    return [*stubs, *body]
 
 
 def node_dot(x: float, y: float) -> Circle:
@@ -567,7 +622,8 @@ def across_half(comp: Component) -> float:
         "I": SOURCE_RADIUS,
         "v": DIAMOND_HALF,
         "i": DIAMOND_HALF,
-        "switch": _SW_LIFT + _SW_CONTACT,
+        "switch": SWITCH_LIFT + SWITCH_CONTACT,
+        "opamp": OPAMP_SIZE / 2.0,
         # The widest (first) bar sets the perpendicular extent.
         "gnd": GROUND_BAR_1 / 2.0,
         "port": NODE_RADIUS,
@@ -643,7 +699,10 @@ def lead_stop(comp: Component | None) -> tuple[float, float] | None:
     if comp is None:
         return 0.0, 0.0
     t = comp.type.name
-    if comp.type.open_terminal:
+    two_way = t == "switch" and len(comp.connected_pins) > 2
+    if comp.type.open_terminal or t == "opamp" or two_way:
+        # An op-amp and a two-way switch draw no leads of their own: every
+        # wire reaching one is a real wire, generated from its placement.
         return None
 
     half = BODY_LENGTH / 2.0
@@ -669,11 +728,19 @@ def lead_stop(comp: Component | None) -> tuple[float, float] | None:
         "v": (DIAMOND_HALF,) * 2,
         "i": (DIAMOND_HALF,) * 2,
         # The lead ends at the middle of a filled contact, not at an edge.
-        "switch": (_SW_HALF,) * 2,
+        "switch": (SWITCH_HALF,) * 2,
         "gnd": (0.0, 0.0),
     }
     return spans.get(t)
 
+
+#: Builders that need the whole placement, not just its length: a part whose
+#: pins are not simply its two ends reads them off the placement's ``spec``,
+#: the object it was placed by. Used for any component that has one.
+SPEC_BUILDERS = {
+    "opamp": opamp,
+    "switch": two_way_switch,
+}
 
 #: Builder per component type. Types absent here are not drawn yet, and
 #: ``layout.build`` reports them as skipped rather than failing.
@@ -689,6 +756,7 @@ BUILDERS = {
     "square": block,
     "xbox": block,
     "amp": amplifier,
+    "opamp": opamp,
     "switch": switch,
     "gnd": ground,
     "port": port,

@@ -114,10 +114,26 @@ def _style_from(data, where: str):
 
 
 def _placement_from(entries: dict) -> dict:
-    """The placement, with any network box turned back into a ``Box``."""
+    """The placement, with a network box, an op-amp or a two-way switch turned
+    back into its own object."""
     from .box import Box
+    from .place import spec_parts
+    parts = spec_parts()
     out = {}
     for name, value in entries.items():
+        kind = next((k for k in parts if isinstance(value, dict)
+                     and k in value), None)
+        if kind is not None:
+            spec = dict(value[kind])
+            for key, point in spec.items():
+                if isinstance(point, list):
+                    spec[key] = tuple(point)
+            try:
+                out[name] = parts[kind](**spec)
+            except TypeError as error:
+                raise SchematicError(
+                    f"cannot read {kind} {name!r}: {error}") from None
+            continue
         if isinstance(value, dict) and "box" in value:
             spec = dict(value["box"])
             if "style" in spec:
@@ -154,7 +170,7 @@ def _annotations_from(rows) -> tuple:
                 f"{', '.join(sorted(extra))}."
             )
         kwargs = {k: v for k, v in row.items() if k != "kind"}
-        for key in ("centre", "at"):           # JSON has no tuples
+        for key in ("centre", "at", "dots"):    # JSON has no tuples
             if isinstance(kwargs.get(key), list):
                 kwargs[key] = tuple(kwargs[key])
         if isinstance(kwargs.get("label"), list):
@@ -170,15 +186,39 @@ def _annotations_from(rows) -> tuple:
     return tuple(out)
 
 
+def _point(p) -> str:
+    """A point as the file stores it: exactly, not to ``Point``'s six figures.
+
+    A wire drawn to an op-amp's pin ends where the art put that pin, which is
+    rarely a round number. Rounded here, it would come back a few millionths
+    off the lead generated from the ``OpAmp`` -- and read as a net in two
+    pieces.
+    """
+    def n(v: float) -> str:
+        return f"{v:.0f}" if float(v).is_integer() else repr(float(v))
+    return f"({n(p.x)},{n(p.y)})"
+
+
 def to_schematic(figure) -> dict:
     """A :class:`~circuit_diagram.diagram.Diagram` as a JSON-ready dict."""
     out = {"version": SCHEMATIC_VERSION}
     if figure.title is not None:
         out["title"] = figure.title
     out["netlist"] = netlist_rows(figure.circuit)
-    out["placement"] = {name: str(p.start) if p.is_point
-                        else f"{p.start}-{p.end}"
-                        for name, p in figure.placements.items()}
+    # An op-amp or a two-way switch writes the object it was placed by, not the
+    # lead wires that were generated from it -- those come back when the file is read.
+    generated = {n.split("~")[0] for n in figure.placements if "~" in n}
+    out["placement"] = {}
+    for name, p in figure.placements.items():
+        if "~" in name and name.split("~")[0] in generated:
+            continue
+        if p.spec is not None:
+            out["placement"][name] = {
+                figure.circuit[name].type.name: p.spec.as_dict()}
+        elif p.is_point:
+            out["placement"][name] = _point(p.start)
+        else:
+            out["placement"][name] = f"{_point(p.start)}-{_point(p.end)}"
     for name, box in getattr(figure, "boxes", {}).items():
         out["placement"][name] = {"box": box.as_dict()}
     if getattr(figure, "component_scale", 1.0) != 1.0:

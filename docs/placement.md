@@ -6,6 +6,11 @@ This page is about how geometry is **worked out** when you do not give all of
 it. To write a placement yourself — its format, wires, taps, network boxes —
 see [input.md](input.md#2-place).
 
+**Several circuits in one netlist** are solved one at a time, each with its own
+conventions, and set side by side a cell apart. Two circuits that share the
+ground net still count as separate: every ground symbol is the same node, so
+nothing need be drawn between them.
+
 How much geometry you supply picks which engine runs:
 
 | you gave | engine | what it guarantees |
@@ -124,8 +129,8 @@ convention holds or the rotations run out.
   not implemented;
 - **a self-loop** — a component with both pins on one net shorts itself out and
   has nowhere to go;
-- **more than two pins** — an `opamp` is not an edge between two nets. (It has
-  no symbol either.)
+- **more than two pins** — an `opamp` or a two-way `switch` is not an edge
+  between two nets. Place it by hand with an `OpAmp` or a `Switch`, in a placement that gives the whole figure.
 
 ---
 
@@ -246,8 +251,8 @@ this.
 
 # What none of it does
 
-- **Two-terminal components only**, plus a one-pin `gnd`. An `opamp` is not an
-  edge between two nets; it is refused by name. (It has no symbol either.)
+- **Two-terminal components only**, plus a one-pin `gnd`. An `opamp` or a two-way
+  `switch` is not an edge between two nets; it is refused by name, and placed by hand instead.
 - **No bends.** Every component and every wire run is a straight segment, so
   some circuits use more rails than a person would.
 - **No crossings.** A non-planar circuit is refused, not drawn with a hop.

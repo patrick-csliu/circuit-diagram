@@ -71,6 +71,20 @@ class Diagram:
                 f"the placement, so nothing could say where it goes: a figure "
                 f"with one needs the whole placement, wires included"
                 + (f" -- {', '.join(missing)} unplaced" if missing else ""))
+        # An op-amp or a two-way switch is placed by its own object, and the
+        # wires that names are drawn from it. Nothing works those out, so the
+        # figure must be whole.
+        from .place import spec_parts
+        parts = {n: type(v).__name__ for n, v in (placement or {}).items()
+                 if isinstance(v, tuple(spec_parts().values()))}
+        if parts and missing:
+            from .place import PlacementError
+            raise PlacementError(
+                f"{', '.join(sorted(parts))} is placed by "
+                f"{' and '.join(sorted(set(parts.values())))}(...), which says "
+                f"nothing about the rest of the circuit: a figure with one "
+                f"needs the whole placement, wires included -- "
+                f"{', '.join(missing)} unplaced")
         if placement and not missing:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still

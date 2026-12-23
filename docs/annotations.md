@@ -273,6 +273,38 @@ points at — so an arrow never points back into the body it has just left. The
 lead's extent comes from `symbols.lead_stop`, the same value that decides where
 a lead ends and a body begins, so this stays right for every type.
 
+## `Coupling` — mutual inductance
+
+A `K` row draws itself: the label, tied to both coils by an arc — or by a pair
+of straight arrows, when they are far apart. The annotation is only needed to
+override what it works out, and to ask for the **polarity dots**, which are not
+drawn until you say which end of each coil carries one.
+
+```python
+('K', 'M1', ('L1', 'L2'), 'M')                 # the netlist row: enough alone
+
+Coupling('M1', dots=('p', 'n'), mark='arc', side='above')      # to say more
+```
+
+| argument | default | meaning |
+|---|---|---|
+| `relation` | — | the `K` row's name |
+| `dots` | `None` | the pin each coil's dot sits at, `'p'` or `'n'`. `None` draws no dots: which ends they sit at is the sign of `M`, and a `K` row does not say it |
+| `mark` | `None` | `'arc'`, or `'arrows'` for a label with a straight arrow to each coil. `None` picks the arc for coils within about two cells, arrows beyond that |
+| `side` | `None` | `'above'`, `'below'`, `'left'` or `'right'`. `None` takes the coils' upper ends, or their left ends where the coils lie flat |
+| `label` | `None` | overrides the `K` row's own label |
+| `style` | `None` | a `TextStyle` for the label |
+
+The two coils are always drawn with their bumps turned toward each other,
+whichever way round each segment is written: a coil whose bumps would face away
+from its partner is mirrored across its own axis. That moves no pin, so `dots`
+still names the end each dot sits at — `'p'` is the first end of the coil's
+segment. Two coils lying on one line have no side facing each other, and keep
+their bumps where they are.
+
+The label stands `COUPLING_LABEL_GAP` clear of the arc's crest, so it never
+sits on the stroke.
+
 ## `Note` — free text at a point
 
 ```python

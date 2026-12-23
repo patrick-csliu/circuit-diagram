@@ -115,8 +115,14 @@ def _connectivity(circuit: Circuit, placements: dict[str, Placement]):
         union.add(placement.end)
         if placement.virtual or is_wire(name, circuit):
             union.union(placement.start, placement.end)
+        elif placement.spec is not None:
+            # A part with more pins than ends -- an op-amp -- puts them where
+            # its own art does, which is not either end of its segment.
+            for point in pin_points(circuit[name], placement).values():
+                union.add(point)
 
     _join_tees(circuit, placements, union)
+    _join_grounds(circuit, placements, union)
 
     for name, placement in placements.items():
         if placement.virtual or is_wire(name, circuit):
@@ -179,10 +185,34 @@ def _join_tees(circuit, placements, union) -> None:
     if not wires:
         return
     points = [p for pl in placements.values() for p in pl.endpoints()]
+    points += [point for name, pl in placements.items() if pl.spec is not None
+               for point in pin_points(circuit[name], pl).values()]
     for wire in wires:
         for point in points:
             if _interior(point, wire.start, wire.end):
                 union.union(point, wire.start)
+
+
+def _join_grounds(circuit, placements, union) -> None:
+    """Every ground symbol on a net is the same node, wire or no wire.
+
+    That is the schematic convention: a figure holding two circuits gives each
+    its own ground rather than running a wire between them, and the two are
+    still one net. Without this, such a figure reads as a net drawn in two
+    pieces -- and wire completion would helpfully join them.
+    """
+    grounds: dict[str, list[Point]] = defaultdict(list)
+    for name, placement in placements.items():
+        if placement.virtual or is_wire(name, circuit):
+            continue
+        comp = circuit[name]
+        if comp.type.name != "gnd":
+            continue
+        for pin, point in pin_points(comp, placement).items():
+            grounds[comp.net_of(pin)].append(point)
+    for points in grounds.values():
+        for point in points[1:]:
+            union.union(points[0], point)
 
 
 def _shorts(nets_at) -> list[Issue]:

@@ -57,6 +57,10 @@ class Placement:
     end: Point
     #: Set for wires, which exist only here and have no netlist row.
     virtual: bool = False
+    #: How a part with more pins than a segment has ends was placed: the
+    #: ``OpAmp`` or ``Switch`` the caller wrote. Its pins come from this, not from the
+    #: segment, which only says where the symbol goes and which way it faces.
+    spec: object = None
 
     @property
     def length(self) -> float:
@@ -140,14 +144,34 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     """Build placements from ``{name: segment}``.
 
     Names not in the netlist are taken to be wires, which is the only kind of
-    component that may appear here and nowhere else.
+    component that may appear here and nowhere else. An op-amp is written as an
+    :class:`~circuit_diagram.opamp.OpAmp` and a two-way switch as a
+    :class:`~circuit_diagram.switch.Switch` instead of a segment, and each
+    brings its own lead wires with it.
     """
+    parts = spec_parts()
+
     placements: dict[str, Placement] = {}
 
     for name, text in entries.items():
         if not isinstance(name, str):
             raise PlacementError(f"placement key must be a string, got {name!r}")
         comp = circuit.components.get(name)
+        if isinstance(text, tuple(parts.values())):
+            placements.update(_place_part(name, text, comp))
+            continue
+        if comp is not None and comp.type.name == "opamp":
+            raise PlacementError(
+                f"{name}: an op-amp has five pins, so it is not placed along a "
+                f"segment -- write OpAmp(at=..., inp=..., ...), which says "
+                f"where the triangle goes and where each wire runs to")
+        if (comp is not None and comp.type.name == "switch"
+                and len(comp.connected_pins) > 2):
+            raise PlacementError(
+                f"{name}: a two-way switch has three pins, so it is not placed "
+                f"along a segment -- write Switch(at=..., p=..., a=..., "
+                f"b=...), which says where the symbol goes and where each wire "
+                f"runs to")
         if comp is not None and is_point_type(comp):
             point = parse_point(text, name)
             placements[name] = Placement(name, point, point)
@@ -176,6 +200,45 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     return placements
 
 
+def spec_parts() -> dict[str, type]:
+    """The objects that place a part with more pins than a segment has ends,
+    by the component type each one places."""
+    from .opamp import OpAmp
+    from .switch import Switch
+    return {"opamp": OpAmp, "switch": Switch}
+
+
+def _place_part(name: str, spec, comp: Component | None
+                ) -> dict[str, Placement]:
+    """An ``OpAmp`` or a ``Switch`` as its symbol's segment plus the leads it
+    asks for."""
+    cls = type(spec).__name__
+    kind = next(t for t, c in spec_parts().items() if isinstance(spec, c))
+    a_part = {"opamp": "an op-amp", "switch": "a two-way switch"}[kind]
+    if comp is None:
+        raise PlacementError(
+            f"{name}: {cls}(...) places {a_part}, but {name!r} is not in the "
+            f"netlist. Add ({kind!r}, {name!r}, (...), None) to it.")
+    if comp.type.name != kind:
+        raise PlacementError(
+            f"{name}: {cls}(...) places {a_part}, and {name!r} is a "
+            f"{comp.type.name}")
+    if kind == "switch" and len(comp.connected_pins) < 3:
+        raise PlacementError(
+            f"{name}: Switch(...) places a two-way switch, and {name!r} has "
+            f"only two pins -- place it along a segment, \"(x1,y1)-(x2,y2)\"")
+    spec.check(name)
+    return _part_placements(name, spec, comp)
+
+
+def _part_placements(name: str, spec, comp: Component) -> dict[str, Placement]:
+    start, end = spec.axis(name)
+    out = {name: Placement(name, start, end, spec=spec)}
+    for lead, (a, b) in spec.leads(name, comp.connected_pins).items():
+        out[lead] = Placement(lead, a, b, virtual=True)
+    return out
+
+
 def _check_length(comp: Component, start: Point, end: Point) -> None:
     """A segment must be long enough to hold the symbol's fixed-length body."""
     from .style import BODY_LENGTH
@@ -200,9 +263,32 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
 
     How ``component_scale`` is drawn: the grid shrinks while the art does not,
     so each segment is checked again against the body it has to hold.
+
+    A part placed by an object keeps its size too, so its pins do not move with
+    the grid: its leads are worked out again rather than scaled, and a wire
+    drawn straight to a pin's own coordinates cannot follow it and is refused.
     """
     out: dict[str, Placement] = {}
+    parts = {n: p.spec for n, p in placements.items() if p.spec is not None}
+    pins = {point.key(): f"{n}.{pin}" for n, spec in parts.items()
+            for pin, point in pin_points(circuit[n], placements[n]).items()}
     for name, p in placements.items():
+        if p.spec is not None:
+            out.update(_part_placements(name, p.spec.scaled(factor),
+                                        circuit[name]))
+            continue
+        if p.virtual and "~" in name and name.split("~")[0] in parts:
+            continue                        # a lead: worked out again above
+        if factor != 1.0:
+            for point in p.endpoints():
+                if point.key() in pins:
+                    pin = pins[point.key()]
+                    raise PlacementError(
+                        f"{name} ends on {pin}'s own coordinates, which do "
+                        f"not move with the grid, so component_scale="
+                        f"{1 / factor:g} would pull them apart. Give "
+                        f"{pin.replace('.', ': ', 1)}=... the point its wire "
+                        f"runs to instead.")
         start = Point(p.start.x * factor, p.start.y * factor)
         end = Point(p.end.x * factor, p.end.y * factor)
         comp = circuit.components.get(name)
@@ -221,10 +307,13 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
 def pin_points(comp: Component, placement: Placement) -> dict[str, Point]:
     """Map each connected pin of ``comp`` to a drawn point.
 
-    Two-terminal parts run first-pin to second-pin along the segment. Multi-pin
-    parts are handled by their symbol builder, which owns the geometry; until
-    those land, only their first two pins are placed.
+    Two-terminal parts run first-pin to second-pin along the segment. A part
+    with more pins was placed by an object, which knows where its art puts them.
     """
+    if placement.spec is not None:
+        placed = placement.spec.pins(comp.name)
+        return {pin: placed[pin] for pin in comp.connected_pins
+                if pin in placed}
     pins = comp.connected_pins
     if not pins:
         return {}

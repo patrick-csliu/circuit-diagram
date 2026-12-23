@@ -17,9 +17,12 @@ it should not, a polarity mark on the wrong end, a lead that does not reach the
 corner. And because a square is a closed loop, each one is a real circuit and is
 validated like any other figure.
 
-Only two-terminal types can close a square. ``gnd`` has one pin and is left out;
-``opamp`` and ``K`` are still not drawn, and ``wire`` exists only in placements.
-The switch is drawn in its two-pin (SPST) form.
+Only two-terminal types can close a square, which is what decides this sheet's
+contents rather than what is drawable: ``gnd`` has one pin, an ``opamp`` has
+five and is placed by an ``OpAmp`` rather than a segment, ``K`` is a relation
+with no placement of its own, and ``wire`` exists only in placements.
+The switch is drawn in its two-pin (SPST) form; the two-way one, placed by a
+``Switch``, is on the dressing sheet.
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ from circuit_diagram import Diagram
 from circuit_diagram.autoplace import PITCH
 from circuit_diagram.components import TYPES
 
-#: Not drawn yet (no symbol builder), or not a symbol at all.
+#: Cannot close a square: too few pins, too many, or not a symbol at all.
 SKIP = {"opamp", "K", "wire"}
 
 #: The four sides, going round: (name, from, to, start, end, label side).

@@ -19,6 +19,9 @@ The figures:
                 a figure-wide style and styled annotation text
 ``boxes``       a two-port network box between a source and a load
 ``one-port``    a grey one-port box, as test35 draws an "ac circuit"
+``switch``      a two-way switch choosing between two loads
+``switch-facings``  the same switch facing each of the four ways, its blade on
+                either throw
 ``scale-1``     a ladder at the default scale ...
 ``scale-1.5``   ... and the same ladder at ``component_scale=1.5``
 """
@@ -26,8 +29,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from circuit_diagram import (Box, Current, Diagram, Mesh, Note, TextStyle,
-                             Voltage)
+from circuit_diagram import (Box, Current, Diagram, Mesh, Note, Switch,
+                             TextStyle, Voltage)
 from circuit_diagram.style import BOX_GREY
 
 
@@ -246,6 +249,48 @@ def one_port() -> Diagram:
                    label_sides={'V1': 'left'})
 
 
+def switch() -> Diagram:
+    """A source switched onto one of two loads."""
+    netlist = [('V', 'V1', ('in', '0'), r'V_s'),
+               ('switch', 'S1', ('in', 'a', 'b'), r'S_1'),
+               ('R', 'R1', ('a', '0'), r'R_1'),
+               ('R', 'R2', ('b', '0'), r'R_2')]
+    placement = {
+        'V1': '(0,0)-(0,6)',
+        'S1': Switch(at='(3,0)', p='(0,0)', a='(9,3)', b='(6,3)', to='a'),
+        'R1': '(9,3)-(9,6)', 'R2': '(6,3)-(6,6)', 'W1': '(0,6)-(9,6)',
+    }
+    return Diagram(netlist, placement, title="a two-way switch",
+                   label_sides={'V1': 'left'})
+
+
+def switch_facings() -> Diagram:
+    """One switch per facing, each contact run out to a labelled tap. ``a`` is
+    the upper throw, or the left one when the switch faces up or down."""
+    netlist, placement, sides = [], {}, {}
+    ends = {'right': ('left', 'right'), 'left': ('right', 'left'),
+            'down': ('above', 'below'), 'up': ('below', 'above')}
+    for i, (facing, (back, front)) in enumerate(ends.items()):
+        x, n = 4.0 * i, f"{i + 1}"
+        out = -1 if facing in ('left', 'up') else 1
+        if facing in ('right', 'left'):
+            at = {'p': (x - 1.2 * out, 0), 'a': (x + 1.2 * out, -0.3),
+                  'b': (x + 1.2 * out, 0.3)}
+        else:
+            at = {'p': (x, -1.2 * out), 'a': (x - 0.3, 1.2 * out),
+                  'b': (x + 0.3, 1.2 * out)}
+        netlist.append(('switch', f'S{n}', (f'p{n}', f'a{n}', f'b{n}'), None))
+        placement[f'S{n}'] = Switch(at=(x, 0), facing=facing,
+                                    to='ab'[i % 2], **at)
+        for pin, point in at.items():
+            tap = f'{pin.upper()}{n}'
+            netlist.append(('tap', tap, (f'{pin}{n}',), pin))
+            placement[tap] = point
+            sides[tap] = back if pin == 'p' else front
+    return Diagram(netlist, placement, title="switch facings",
+                   label_sides=sides)
+
+
 def _ladder(scale: float) -> Diagram:
     """A two-mesh ladder, written once in the same coordinates for both scales.
 
@@ -273,6 +318,7 @@ def _ladder(scale: float) -> Diagram:
 FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "meshes": meshes, "labels": labels, "terminals": terminals,
            "styles": styles, "boxes": boxes, "one-port": one_port,
+           "switch": switch, "switch-facings": switch_facings,
            "scale-1": lambda: _ladder(1.0),
            "scale-1.5": lambda: _ladder(1.5)}
 

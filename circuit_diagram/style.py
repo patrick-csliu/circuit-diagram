@@ -130,8 +130,9 @@ SOURCE_RADIUS = SOURCE_DIAMETER * BODY_LENGTH / 2.0
 DIAMOND_HALF = DIAMOND_DIAGONAL * BODY_LENGTH / 2.0
 R_AMPLITUDE = R_PEAK_TO_PEAK * BODY_LENGTH / 2.0
 
-#: op.svg strokes at 0.79375 against the resistor's 1.00013 in template_v2.svg.
-STROKE_OPAMP = STROKE * 0.794
+#: The amplifier's outline: op.svg strokes at 0.79375 against the resistor's
+#: 1.00013 in template_v2.svg. The op-amp does NOT share it -- see below.
+STROKE_AMP = STROKE * 0.794
 
 #: The + and - of a voltage annotation are drawn slimmer than a wire: test12's
 #: bars are ~1.2 px against a ~3 px wire, test8's + is 1 px against ~2.2 px.
@@ -206,6 +207,74 @@ LABEL_GAP = 0.28 * BODY_LENGTH
 #: inside that clearance is shrunk until it does. A design value, like the
 #: label gap above.
 BOX_TEXT_PAD = mm(1.0)
+
+#: The op-amp triangle: as wide as it is tall. Measured against the source
+#: circle in the book's op-amp figures (1.37 and 1.44 of its diameter wide,
+#: 1.41 and 1.40 tall), which is 1.72 resistor bodies.
+OPAMP_SIZE = 1.72 * BODY_LENGTH
+
+#: Where the two inputs meet the back edge, from the centre line: 0.32 of the
+#: triangle's height each way, read as 0.18-0.19 in from the top and bottom.
+OPAMP_INPUT_OFFSET = 0.32 * OPAMP_SIZE
+
+#: Where the supply stubs leave, along the triangle from its back edge.
+OPAMP_SUPPLY_AT = 0.39 * OPAMP_SIZE
+
+#: How far a supply stub runs past the outline it leaves.
+OPAMP_SUPPLY_STUB = 0.5 * OPAMP_SIZE
+
+#: How far inside the back edge the +/- glyphs sit: 0.225 of the width in both
+#: photographs, with the bar of the '-' read a touch further in (0.246).
+OPAMP_GLYPH_INSET = 0.23 * OPAMP_SIZE
+
+#: The glyphs' own height either side of the centre line -- NOT the inputs'.
+#: The book sets them between the two input wires rather than on them: 0.185
+#: of the triangle's height in IMG_5465, 0.188 in IMG_5466, against inputs at
+#: 0.32.
+OPAMP_GLYPH_OFFSET = 0.19 * OPAMP_SIZE
+
+#: The switch: how far its contacts sit either side of the centre along the
+#: axis, a contact's radius, and how far the blade -- and with it each throw of
+#: a two-way switch -- stands off the axis. Provisional: taken from the look of
+#: circuit_img_test/test40.jpg, not measured.
+SWITCH_HALF = 0.35
+SWITCH_CONTACT = 0.075
+SWITCH_LIFT = 0.30
+
+#: The polarity dot of a mutual inductance. Measured on the book's coupled-coil
+#: figures against the coil's own length: 0.195 across, sitting 0.19 beyond the
+#: coil's end along its axis and 0.24 off the lead line, on the side the coil's
+#: bumps do not take.
+COUPLING_DOT_RADIUS = 0.098
+COUPLING_DOT_ALONG = 0.19
+COUPLING_DOT_ACROSS = 0.24
+
+#: The M arc: how far its ends stand off the coils, and how high its crest
+#: rides above them -- both as a share of the span between its ends. The crest,
+#: not the Bezier's control point, which sits at twice this: IMG_5469's arc
+#: spans 216 px between its arrow tips and crests 74 px above them.
+COUPLING_ARC_GAP = 0.18
+COUPLING_ARC_RISE = 0.34
+
+#: Beyond this distance between the two coils, the arc gives way to a pair of
+#: straight arrows from the label (the book draws both).
+COUPLING_ARC_REACH = 2.0
+
+#: The arrowhead at each end of a coupling's arc or arrow. Longer and slimmer
+#: than a current's mark, so it keeps constants of its own. Measured off
+#: IMG_5469 by walking the ink's own half-width out from the tip: it grows to
+#: 29.7 px at 60 px out, then drops to the 12.5 px of the stroke -- a head
+#: 0.273 long and 0.135 across, on a 0.057 stroke.
+COUPLING_HEAD_LENGTH = 0.35 * BODY_LENGTH
+COUPLING_HEAD_WIDTH = 0.173 * BODY_LENGTH
+
+#: How far the two straight arrows start from the label they fan out of.
+COUPLING_FAN_GAP = 0.35
+
+#: Clear space between the arc's crest (its outer ink, not its centreline) and
+#: the M label beyond it. Read by eye off IMG_5469, which leaves about one
+#: label gap there -- the same clearance a component's own label gets.
+COUPLING_LABEL_GAP = LABEL_GAP
 
 #: Radius of a filled junction dot, in grid units.
 NODE_RADIUS = 0.085

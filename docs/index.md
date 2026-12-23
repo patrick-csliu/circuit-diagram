@@ -10,7 +10,7 @@ project; the pages below hold the detail.
 | [tutorial.md](tutorial.md) | **start here if you just want to use it** — from the least code that draws a diagram to advanced use, step by step |
 | [api.md](api.md) | **API reference** — every public function, class, attribute and error |
 | [input.md](input.md) | the input format: netlist rows, placement strings, annotations |
-| [components.md](components.md) | every component type: pins, pin order, colours, what is not drawn yet |
+| [components.md](components.md) | every component type: pins, pin order, colours, and the relations |
 | [placement.md](placement.md) | how geometry is worked out — the layout engine, conventions, pinning, wire filling |
 | [schematic.md](schematic.md) | the schematic file: a figure saved as JSON, and drawing from it |
 | [validation.md](validation.md) | how a drawing is checked against its netlist, and every issue it reports |
@@ -67,7 +67,7 @@ You never choose between them: `Diagram` picks from what you pass.
 
 ## The modules
 
-Twenty modules plus the vendored layout engine, in the order a figure passes
+Twenty-two modules plus the vendored layout engine, in the order a figure passes
 through them.
 
 ### 1. Front door — what you import
@@ -86,6 +86,8 @@ through them.
 | `model.py` | Turns netlist rows into a `Circuit` of `Component`s and `Net`s, and rejects bad rows — unknown type, wrong pin count, duplicate name. |
 | `place.py` | Turns placement strings like `"(0,3)-(3,3)"` into `Placement` segments — or a single point `"(4,1.5)"` for a tap — checks each is long enough for its body, and treats names not in the netlist as wires. |
 | `box.py` | `Box`, a network drawn as a labelled rectangle: placement-only, like a wire, with a port on each side it is given. |
+| `opamp.py` | `OpAmp`, which places an op-amp: where the triangle goes and where each pin's wire runs to. Works out the pins and emits the wires. |
+| `switch.py` | `Switch`, which does the same for a two-way switch. |
 
 ### 3. Working out geometry
 
@@ -112,7 +114,7 @@ through them.
 | `symbols.py` | One builder per component type, drawing the symbol in its own local frame with its leads, plus `lead_stop` — where a lead meets the body, which is what makes joints line up. |
 | `text.py` | Typesets LaTeX labels into SVG outlines through matplotlib, so figures need no font — one line or several — and `TextStyle`, a label's size, font, colour and italic. |
 | `corners.py` | Rounds the bend where two wires or leads meet at a corner, trimming each end by the right amount. |
-| `annotate.py` | The annotations: `Voltage` (a `+`/`−` pair and a label, anchored to a component name), `Current` (an arrow on a wire or lead), `Mesh` (a loop at a point) and `Note` (text at a point). See [annotations.md](annotations.md). |
+| `annotate.py` | The annotations: `Voltage` (a `+`/`−` pair and a label, anchored to a component name), `Current` (an arrow on a wire or lead), `Mesh` (a loop at a point), `Note` (text at a point) and `Coupling` (the mark between two coupled coils). See [annotations.md](annotations.md). |
 
 ### 6. Output
 

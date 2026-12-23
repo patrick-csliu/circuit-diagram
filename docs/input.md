@@ -143,6 +143,8 @@ place = {
 | a pair of points | the same | `'R1': ((4, 0), (4, 3))` |
 | a point | a `tap` or `gtap` only | `'T1': '(4,1.5)'` or `(4, 1.5)` |
 | a `Box` | a network box | `'N': Box(left='(4,0)-(4,3)')` — see [Network boxes](#network-boxes) |
+| a `Switch` | a two-way switch | `'S1': Switch(at='(3,0)', p='(0,0)')` — see [Two-way switches](#two-way-switches) |
+| an `OpAmp` | an op-amp | `'U1': OpAmp(at='(6,3)', out='(9,3)')` — see [Op-amps](#op-amps) |
 
 A segment for a tap, or a point for anything else, is an error that says which
 form it needs.
@@ -312,6 +314,90 @@ block labelled on two lines:
 
 A box survives a schematic file as `{"box": {...}}` holding the fields that are
 set.
+
+### Op-amps
+
+An op-amp has five pins, which a segment's two ends cannot carry, so it is
+placed by an `OpAmp`: where the triangle goes, and the point each of its wires
+runs to.
+
+```python
+from circuit_diagram import OpAmp
+
+place = {
+    'V1': '(0,1.5)-(0,7.5)', 'W_in': '(0,1.5)-(1.5,1.5)',
+    'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',     # the + input's wire
+                inn='(4.5,4.5)',                   # the feedback corner
+                out='(10.5,3)'),
+    'W_fb': '(4.5,4.5)-(10.5,4.5)', 'W_o': '(10.5,4.5)-(10.5,3)',
+    'W_l': '(10.5,3)-(12,3)', 'RL': '(12,3)-(12,7.5)',
+    'W_g': '(0,7.5)-(12,7.5)', 'G1': '(6,7.5)-(6,8.3)',
+}
+```
+
+- **You never write a pin's coordinates.** The triangle is fixed art, so they
+  follow from `at`.
+- **Each lead is drawn for you**, from its pin to the point you gave: straight
+  when they line up, otherwise with a single bend.
+- **A supply pin left out** still draws its stub, as the book does where it
+  labels the stub `V_CC` or `V_EE`.
+- **`flip` and `facing`** turn the symbol over: which input is on top, and which
+  side the output is on.
+- **The whole figure must be placed**, as for a network box.
+
+- **With `component_scale`**, give each pin that has a wire its point. The
+  triangle keeps its size while the grid shrinks, so a wire written to a pin's
+  own coordinates would miss it, and is refused.
+
+The fields are listed in [components.md](components.md#opamp).
+
+### Two-way switches
+
+A switch with a second throw has three pins, and is placed the same way, by a
+`Switch`. Here a source feeds either `R1` or `R2`:
+
+```python
+from circuit_diagram import Switch
+
+netlist = [
+    ('V',      'V1', ('in', '0'),      r'V_s'),
+    ('switch', 'S1', ('in', 'a', 'b'), r'S_1'),    # common, throw a, throw b
+    ('R',      'R1', ('a', '0'),       r'R_1'),
+    ('R',      'R2', ('b', '0'),       r'R_2'),
+]
+place = {
+    'V1': '(0,0)-(0,6)',
+    'S1': Switch(at='(3,0)', p='(0,0)',            # the common contact's wire
+                 a='(9,3)', b='(6,3)',             # and each throw's
+                 to='a'),                          # where the blade rests
+    'R1': '(9,3)-(9,6)', 'R2': '(6,3)-(6,6)',
+    'W1': '(0,6)-(9,6)',
+}
+```
+
+- **A throw sits 0.3 off the switch's centre line.** To run its wire straight
+  along a rail, shift the switch by that much: at `(6,0.3)`, throw `a` is level
+  with a rail at `y = 0`.
+- **For a current, name the wire:** `Current('S1~p', 'i')` marks the common
+  contact's wire, `S1~a` and `S1~b` the throws'. A wire that turns has a second
+  part, `S1~a1`. An op-amp's wires are named the same way, `U1~out`.
+
+`to` is only how the switch is drawn. All three pins are checked, whichever
+throw it names. A two-pin switch is still placed along a segment. The fields
+are listed in [components.md](components.md#two-way-switch).
+
+### Several circuits in one figure
+
+A netlist may hold more than one circuit; they are drawn side by side.
+
+- **Nets are joined by name**, so each circuit needs its own — `'0a'` and `'0b'`
+  rather than `'0'` twice — or the two are one circuit after all.
+- **The reference is the exception.** Every `gnd` symbol on a net is the same
+  node, so two circuits may share the ground net and still be drawn apart: no
+  wire is run between them, and nothing is reported.
+- **Worked out**, each circuit is solved on its own — its ground at the bottom,
+  a lone source on the left — and the results are set one cell apart.
+- **Placed by hand**, give each circuit its own region; `Note` captions them.
 
 ### Validation
 

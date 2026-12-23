@@ -391,6 +391,25 @@ A current's direction: a small filled triangle on a wire or a component. See
 | `side` | `None` | where the label goes: `"left"`, `"right"`, `"above"`, `"below"`. `None` picks the side away from the component's own label |
 | `style` | `None` | a `TextStyle` for the label |
 
+### `Coupling`
+
+```python
+Coupling(relation: str, dots=None, mark=None, side=None, label=None, style=None)
+```
+
+How a `K` row's mutual inductance is drawn. A `K` draws its arc and label
+itself, so this is only needed to override what it works out — or to ask for
+the polarity dots, which are not drawn unless `dots` says where.
+
+| argument | default | meaning |
+|---|---|---|
+| `relation` | — | the `K` row's name |
+| `dots` | `None` | the pin each coil's dot sits at: `("p","p")`, `("p","n")`, …. `None` draws no dots |
+| `mark` | `None` | `"arc"` or `"arrows"`; `None` picks by how far apart the coils are |
+| `side` | `None` | `"above"`, `"below"`, `"left"` or `"right"` |
+| `label` | `None` | overrides the `K` row's label |
+| `style` | `None` | a `TextStyle` |
+
 ### `Note`
 
 ```python
@@ -428,6 +447,51 @@ Styles layer, each over the one before:
 1. the default;
 2. the figure's `text`;
 3. `label_styles[name]` for a component's label, or an annotation's own `style`.
+
+## Op-amps
+
+### `OpAmp`
+
+```python
+OpAmp(at, inp=None, inn=None, out=None, cc=None, ee=None,
+      flip=False, facing="right")
+```
+
+Goes in the placement in place of a segment: an op-amp's five pins do not fit on
+two endpoints. Every point is `"(x,y)"` or `(x, y)`.
+
+| argument | default | meaning |
+|---|---|---|
+| `at` | — | the triangle's centre |
+| `inp`, `inn`, `out` | `None` | the point that pin's wire runs to; `None` leaves the pin where the art puts it |
+| `cc`, `ee` | `None` | the same for the supply rails, whose stubs are drawn whenever the netlist connects them |
+| `flip` | `False` | `True` puts the `−` input on top |
+| `facing` | `"right"` | `"left"` turns the triangle round |
+
+The leads are generated as ordinary wires, so validation, junction dots and
+corner rounding treat them as such. A figure with an op-amp must be placed in
+full.
+
+## Two-way switches
+
+### `Switch`
+
+```python
+Switch(at, p=None, a=None, b=None, to="a", facing="right")
+```
+
+Goes in the placement in place of a segment, for a `switch` with all three pins.
+Every point is `"(x,y)"` or `(x, y)`.
+
+| argument | default | meaning |
+|---|---|---|
+| `at` | — | the symbol's centre |
+| `p`, `a`, `b` | `None` | the point that pin's wire runs to; `None` leaves the contact where the art puts it |
+| `to` | `"a"` | the throw the blade rests on, `"a"` or `"b"`; changes the drawing only |
+| `facing` | `"right"` | which way the throws point: `"right"`, `"left"`, `"up"` or `"down"` |
+
+`a` is the upper throw, or the left one facing up or down. The leads are
+ordinary wires, as an op-amp's are, and a figure with one must be placed in full.
 
 ## Network boxes
 
@@ -574,7 +638,7 @@ What `Diagram.build()` returns: everything positioned, ready to render.
 | `labels` | typeset labels as `PlacedText`: `name`, outline path `d`, position `x`/`y`, ink box `bx`/`by`/`bw`/`bh` |
 | `overlay` | annotation strokes |
 | `corners` | rounded-corner fillets |
-| `skipped` | components that could not be drawn, e.g. `"U1 (opamp)"` |
+| `skipped` | anything that could not be drawn. Every component type has a symbol, so this is normally empty |
 
 Useful for reporting — `len(drawing.items)`, `drawing.skipped` — rather than for
 building on.

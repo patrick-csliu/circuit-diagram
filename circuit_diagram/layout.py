@@ -511,7 +511,12 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     drawn, run_out = _run_out(circuit, placements,
                               junction_points(circuit, placements))
     junctions = junction_points(circuit, drawn)
-    trims, arcs = corners.compute(circuit, drawn, junctions, corner_radius)
+    # A switch contact marks its own point: no corner is rounded away from it,
+    # and no dot drawn over it (below).
+    from .switch import contacts
+    switch_contacts = contacts(placements)
+    trims, arcs = corners.compute(circuit, drawn, junctions + switch_contacts,
+                                  corner_radius)
     drawing.corners.extend(arcs)
 
     # Bare wires are collected separately and emitted first, so that every
@@ -521,6 +526,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     wires: list[Placed] = []
     bodies: list[Placed] = []
     component_labels: list[tuple[PlacedText, str, Placement, bool]] = []
+    from .annotate import coil_facing
+    facing = coil_facing(circuit, placements)
 
     for name, placement, wire in _segments(circuit, drawn):
         comp = circuit.components.get(name)
@@ -533,7 +540,15 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             if builder is None:
                 drawing.skipped.append(f"{name} ({comp.type.name})")
                 continue
-            prims = builder(comp, placement.length)
+            # A part whose pins are not its two ends reads them off the
+            # placement itself -- see symbols.SPEC_BUILDERS. A coupled coil is
+            # mirrored when that turns its bumps toward its partner.
+            if placement.spec is not None:
+                prims = symbols.SPEC_BUILDERS[comp.type.name](comp, placement)
+            elif name in facing:
+                prims = builder(comp, placement.length, facing=facing[name])
+            else:
+                prims = builder(comp, placement.length)
 
         if trims:
             prims = _trim_for_corners(name, comp, placement, prims,
@@ -566,10 +581,19 @@ def build(circuit: Circuit, placements: dict[str, Placement],
 
     drawing.items = wires + bodies
 
-    # Relations have no placement, so the loop above never sees them. Report
-    # them rather than letting them vanish from the drawing unremarked.
+    # Relations have no placement, so the loop above never sees them. A K
+    # draws itself as a mark between the coils it couples -- unless the caller
+    # passed a Coupling for it, which says how. Anything else is reported
+    # rather than vanishing from the drawing unremarked.
+    from .annotate import Coupling
+    spoken_for = {a.relation for a in annotations if isinstance(a, Coupling)}
+    implicit = []
     for rel in circuit.relations:
-        drawing.skipped.append(f"{rel.name} ({rel.type.name})")
+        if rel.type.name == "K" and rel.name not in spoken_for:
+            implicit.append(Coupling(rel.name))
+        elif rel.type.name != "K":
+            drawing.skipped.append(f"{rel.name} ({rel.type.name})")
+    annotations = tuple(annotations) + tuple(implicit)
 
     # An open terminal's own art already marks the node, and a filled dot
     # painted on top would hide it entirely -- so no dot is drawn there. The
@@ -578,6 +602,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                  if name in circuit.components
                  and circuit.components[name].type.open_terminal
                  for pt in pl.endpoints()}
+    terminals |= {pt.key() for pt in switch_contacts}
     for p in junctions:
         if p.key() not in terminals:
             drawing.dots.append(symbols.node_dot(p.x, p.y))

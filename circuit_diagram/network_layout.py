@@ -404,6 +404,107 @@ def verified(circuit: Circuit) -> tuple[dict[str, str], list[str]]:
         drawn.nodes, drawn.edges, drawn.grid, drawn.blobs, drawn.routed)
 
 
+#: Gap between two separately drawn circuits, in grid units: one cell.
+FIGURE_GAP = PITCH
+
+
+def _pieces(circuit: Circuit) -> list[list[str]]:
+    """The circuit's separate circuits, each as a list of component names.
+
+    Two components belong together when they share a net. A *ground* net is the
+    exception: several ``gnd`` symbols on one net is how a figure says "two
+    circuits, one reference", so a net that only holds them together is cut --
+    one ``gnd`` to each piece, in netlist order.
+    """
+    parts = [c for c in circuit.placeable if c.type.name != "gnd"]
+    grounds = [c for c in circuit.placeable if c.type.name == "gnd"]
+    ground_nets = {n for c in grounds for n in c.nodes if n is not None}
+
+    def group(skip: set[str]) -> list[list[str]]:
+        """``parts`` grouped by shared nets, ignoring the nets in ``skip``."""
+        root = {c.name: c.name for c in parts}
+
+        def find(a):
+            while root[a] != a:
+                root[a] = root[root[a]]
+                a = root[a]
+            return a
+
+        by_net: dict[str, list[str]] = {}
+        for comp in parts:
+            for net in comp.nodes:
+                if net is not None and net not in skip:
+                    by_net.setdefault(net, []).append(comp.name)
+        for names in by_net.values():
+            for other in names[1:]:
+                root[find(other)] = find(names[0])
+        out: dict[str, list[str]] = {}
+        for comp in parts:
+            out.setdefault(find(comp.name), []).append(comp.name)
+        order = {c.name: i for i, c in enumerate(parts)}
+        return sorted(out.values(), key=lambda names: min(order[n] for n in names))
+
+    def nets_of(names: list[str]) -> set[str]:
+        chosen = set(names)
+        return {n for c in parts if c.name in chosen
+                for n in c.nodes if n is not None}
+
+    def attach(pieces: list[list[str]]) -> list[list[str]] | None:
+        """Give every ground to the one piece that shares its net."""
+        out = [list(names) for names in pieces]
+        nets = [nets_of(names) for names in pieces]
+        for ground in grounds:
+            home = [i for i, ns in enumerate(nets)
+                    if any(n in ns for n in ground.nodes if n is not None)]
+            if len(home) != 1:
+                return None             # shared by several pieces, or nowhere
+            out[home[0]].append(ground.name)
+        return out
+
+    whole = group(set())
+    if len(grounds) > 1:
+        # Several grounds: if the netlist falls into exactly that many pieces
+        # once the ground net is cut, they are separate circuits sharing one
+        # reference. A single circuit that merely draws two ground symbols
+        # stays connected by its other nets, so it is not cut.
+        cut = group(ground_nets)
+        if len(cut) == len(grounds) > len(whole):
+            return [names + [g.name] for names, g in zip(cut, grounds)]
+    settled = attach(whole)
+    return settled if settled is not None else whole
+
+
+def _sub_circuit(circuit: Circuit, names: list[str]) -> Circuit:
+    from .model import parse_netlist
+    chosen = set(names)
+    return parse_netlist([[c.type.name, c.name, list(c.nodes), c.label]
+                          for c in circuit.components.values()
+                          if c.name in chosen])
+
+
+def _shift(placement: dict[str, str], dx: float, tag: str,
+           components: set[str]) -> tuple[dict[str, str], float]:
+    """A solved placement moved right by ``dx``; also its right-hand edge.
+
+    Generated wire names carry their net's name, and two circuits may well use
+    the same net names, so anything that is not a component is tagged.
+    """
+    import re
+
+    out: dict[str, str] = {}
+    right = dx
+    for name, text in placement.items():
+        def move(m):
+            nonlocal right
+            x = float(m.group(1)) + dx
+            right = max(right, x)
+            return f"({x:g},{m.group(2)})"
+
+        out[name if name in components else f"{name}{tag}"] = re.sub(
+            r"\(([-\d.]+),([-\d.]+)\)", move, text)
+    return out, right
+
+
 def solve(circuit: Circuit) -> dict[str, str]:
     """Place every component in ``circuit`` from its topology alone.
 
@@ -411,5 +512,21 @@ def solve(circuit: Circuit) -> dict[str, str]:
     generated wires alongside the components. Every planar circuit succeeds;
     a non-planar one raises :class:`~circuit_diagram.topology.PlanarityError`
     naming the components involved.
+
+    A netlist holding **several separate circuits** is laid out one circuit at
+    a time, each with its own conventions, and the results are set side by side
+    one cell apart -- so two circuits in one figure come out the way each would
+    alone.
     """
-    return _draw(circuit).placement
+    pieces = _pieces(circuit)
+    if len(pieces) < 2:
+        return _draw(circuit).placement
+
+    out: dict[str, str] = {}
+    left = 0.0
+    for i, names in enumerate(pieces):
+        drawn = _draw(_sub_circuit(circuit, names))
+        moved, right = _shift(drawn.placement, left, f"_c{i + 1}", set(names))
+        out.update(moved)
+        left = right + FIGURE_GAP
+    return out

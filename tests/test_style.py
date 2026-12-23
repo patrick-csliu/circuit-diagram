@@ -21,6 +21,14 @@ def _comp(comp_type, nodes=('a', 'b')):
     return parse([(comp_type, 'X1', nodes, None)])['X1']
 
 
+def _prims_of_opamp():
+    """An op-amp's primitives. It is placed by an OpAmp, not by a segment."""
+    from circuit_diagram.opamp import OpAmp
+
+    c = parse([('opamp', 'U1', ('a', 'b', 'c'), None)])
+    return build(c, place({'U1': OpAmp(at='(0,0)')}, c)).items[0].primitives
+
+
 def test_mm_round_trips_through_scale():
     """0.57mm must render as the same SVG px no matter how SCALE is chosen."""
     assert mm(0.57) * SCALE == pytest.approx(0.57 * 96.0 / 25.4)
@@ -190,7 +198,7 @@ EDGE_JOINTS = [
     ('I', 'SOURCE_RADIUS', 'STROKE'),
     ('square', None, 'STROKE'),
     ('xbox', None, 'STROKE'),
-    ('amp', None, 'STROKE_OPAMP'),          # the back edge; the apex differs
+    ('amp', None, 'STROKE_AMP'),          # the back edge; the apex differs
     ('C', 'CAP_GAP_STRAIGHT_HALF', 'CAP_STROKE'),
     ('Cpol', 'CAP_GAP_HALF', 'CAP_STROKE'),
 ]
@@ -246,11 +254,11 @@ def test_deep_joints_need_no_hold_out():
     switch's margin drops from 0.0150 to 0.0026."""
     import math
     from circuit_diagram.style import DIAMOND_HALF
-    from circuit_diagram.symbols import _SW_CONTACT, _SW_HALF
+    from circuit_diagram.symbols import SWITCH_CONTACT, SWITCH_HALF
 
     r = STROKE / 2.0
     assert lead_stop(_comp('v'))[0] == pytest.approx(DIAMOND_HALF)
-    assert lead_stop(_comp('switch'))[0] == pytest.approx(_SW_HALF)
+    assert lead_stop(_comp('switch'))[0] == pytest.approx(SWITCH_HALF)
 
     # Diamond: at the vertex the cap is r tall and the arms cover r/cos 45.
     arms = r / math.cos(math.pi / 4)
@@ -258,7 +266,7 @@ def test_deep_joints_need_no_hold_out():
 
     # Switch: the cap's furthest corner from the contact centre, against the
     # radius of the white fill.
-    assert math.hypot(0.0, r) < _SW_CONTACT - r
+    assert math.hypot(0.0, r) < SWITCH_CONTACT - r
 
 
 @pytest.mark.parametrize("comp_type", ['R', 'L'])
@@ -291,11 +299,11 @@ def test_amplifier_apex_inset_stays_inside_its_safe_window():
     edges converge and black leaks into the open notch. Bounds recomputed here
     from the constants, not hard-coded."""
     import math
-    from circuit_diagram.style import BODY_LENGTH, STROKE_OPAMP
+    from circuit_diagram.style import BODY_LENGTH, STROKE_AMP
     from circuit_diagram.symbols import _AMP_APEX_INSET
 
     a = math.atan2(BODY_LENGTH / 2.0, BODY_LENGTH)   # apex half-angle
-    hw, t = STROKE / 2.0, STROKE_OPAMP / 2.0
+    hw, t = STROKE / 2.0, STROKE_AMP / 2.0
     lower = (hw - t / math.cos(a)) / math.tan(a)
     upper = t / math.sin(a) - hw
     assert lower < _AMP_APEX_INSET < upper
@@ -303,6 +311,24 @@ def test_amplifier_apex_inset_stays_inside_its_safe_window():
 
 
 # --- amplifier ---------------------------------------------------------------
+
+def test_op_amp_outline_is_stroked_like_the_wire_it_covers():
+    """The op-amp parts company with the amplifier here. Its inputs are held
+    out by half a stroke, so each wire's round cap stops on the outline's
+    centreline -- which only covers the cap if the outline is at least as thick
+    as the wire. The amplifier keeps op.svg's thinner outline, so the two
+    cannot share a constant."""
+    from circuit_diagram.opamp import OpAmp, geometry
+    from circuit_diagram.style import OPAMP_SIZE, STROKE_AMP
+
+    triangle = next(p for p in _prims_of_opamp() if p.d.endswith("Z"))
+    assert triangle.width == pytest.approx(STROKE)
+    assert triangle.linejoin == "round"              # the apex covers its cap
+    assert STROKE_AMP < STROKE                       # the amplifier's, untouched
+
+    inp = geometry(OpAmp(at='(0,0)'))['inp'][0]
+    assert inp == pytest.approx(-(OPAMP_SIZE / 2.0 + STROKE / 2.0))
+
 
 def test_amplifier_triangle_corners_are_round():
     """linejoin rounds all three corners by half a stroke width without moving
@@ -326,10 +352,10 @@ def test_switch_contacts_are_solid_white_and_painted_last():
 
 
 def test_switch_blade_is_anchored_at_the_contact_centre():
-    from circuit_diagram.symbols import _SW_HALF
+    from circuit_diagram.symbols import SWITCH_HALF
     blade = next(p for p in _prims('switch')
                  if isinstance(p, Path) and not p.under)
-    assert float(blade.d.split()[1].split(',')[0]) == pytest.approx(-_SW_HALF)
+    assert float(blade.d.split()[1].split(',')[0]) == pytest.approx(-SWITCH_HALF)
     # Free tip, so it gets a round end like any other exposed line.
     assert blade.linecap == "round"
 

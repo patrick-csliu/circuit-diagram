@@ -50,6 +50,14 @@ def _bounds(placements: dict[str, Placement]) -> tuple[float, float, float, floa
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _marked(name: str, placement: Placement):
+    """The points a placement entry connects at: its two ends, or the pins of
+    a part placed by an object, whose segment only says where its art goes."""
+    if placement.spec is None:
+        return placement.endpoints()
+    return tuple(placement.spec.pins(name).values())
+
+
 def _ends(placements: dict[str, Placement]) -> dict[tuple[int, int], int]:
     """How many drawn segment-ends meet at each point.
 
@@ -61,8 +69,8 @@ def _ends(placements: dict[str, Placement]) -> dict[tuple[int, int], int]:
 
     counts: dict[tuple[int, int], int] = {}
     points = []
-    for p in placements.values():
-        for pt in p.endpoints():
+    for name, p in placements.items():
+        for pt in _marked(name, p):
             counts[pt.key()] = counts.get(pt.key(), 0) + 1
             points.append(pt)
     for p in placements.values():
@@ -223,6 +231,8 @@ def _endpoints(circuit: Circuit, placements: dict[str, Placement],
     is usually the missing wire, so it is worth seeing rather than reading
     about.
     """
+    from .place import pin_points
+
     counts = _ends(placements)
     nets: dict[tuple[int, int], str] = {}
     points: dict[tuple[int, int], tuple[float, float]] = {}
@@ -233,6 +243,14 @@ def _endpoints(circuit: Circuit, placements: dict[str, Placement],
     for name, p in placements.items():
         nets.update(_net_at(circuit, name, p))
         comp = circuit.components.get(name)
+        if p.spec is not None and comp is not None:
+            # Only the pins the netlist connects are there to be wired, and a
+            # net with a single pin has nothing to reach it.
+            for pin, pt in pin_points(comp, p).items():
+                points[pt.key()] = (pt.x, pt.y)
+                if circuit.nets[comp.net_of(pin)].degree == 1:
+                    by_design.add(pt.key())
+            continue
         for pt in p.endpoints():
             points[pt.key()] = (pt.x, pt.y)
             if comp is not None and (comp.type.open_terminal

@@ -21,9 +21,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .place import Placement
+from .place import EPS, Placement
 from .style import (ANNOTATION_STROKE, BLACK, BODY_LENGTH,
-                    CURRENT_MARK_LENGTH,
+                    COUPLING_ARC_GAP, COUPLING_ARC_REACH, COUPLING_ARC_RISE,
+                    COUPLING_DOT_ACROSS, COUPLING_DOT_ALONG,
+                    COUPLING_DOT_RADIUS, COUPLING_FAN_GAP,
+                    COUPLING_HEAD_LENGTH, COUPLING_HEAD_WIDTH,
+                    COUPLING_LABEL_GAP, CURRENT_MARK_LENGTH,
+                    INDUCTOR_LENGTH, STROKE,
                     CURRENT_MARK_WIDTH, GLYPH_WIDTH, LABEL_GAP, MESH,
                     MESH_RADIUS, NODE_RADIUS)
 
@@ -297,6 +302,15 @@ class Current:
                 f"{', '.join(repr(s) for s in CURRENT_SPOTS)}")
 
         placement = _placement_of(self.segment, placements, "current")
+        if placement.spec is not None:
+            # Its segment only says where the art goes, so an arrow there
+            # would land on the symbol -- and could mean any of its pins.
+            wires = [n for n in placements if n.startswith(f"{self.segment}~")]
+            raise ValueError(
+                f"{self.segment!r} has more than two pins, so a current "
+                f"through it does not say which. Name one of its wires "
+                f"instead"
+                + (f": {', '.join(repr(w) for w in wires)}" if wires else ""))
         comp = circuit.components.get(self.segment)
         length = placement.length
         dx, dy = placement.end - placement.start
@@ -390,6 +404,339 @@ def _clear_side(placement: Placement) -> str:
     return "left" if abs(dy) >= abs(dx) else "below"
 
 
+#: The sides a coupling's mark can take, by the coils' own direction.
+COUPLING_SIDES = ("above", "below", "left", "right")
+
+
+def _coil_frame(placement: Placement, facing: float = -1.0
+                ) -> tuple[tuple[float, float], tuple[float, float]]:
+    """A coil's unit vectors: along its axis, and across it away from the
+    bumps.
+
+    ``symbols.inductor`` puts its bumps on the local ``facing`` side -- ``-y``
+    unless :func:`coil_facing` mirrored the coil -- which is this much of the
+    figure's own axes once the coil is turned onto its segment. The dot goes
+    on the other side, which is where the book puts it.
+    """
+    dx, dy = placement.end - placement.start
+    length = math.hypot(dx, dy) or 1.0
+    u = (dx / length, dy / length)
+    free = -facing                     # the side the bumps leave free
+    return u, (-u[1] * free, u[0] * free)
+
+
+def coil_facing(circuit, placements: dict[str, Placement]) -> dict[str, float]:
+    """Which local side each coupled coil's bumps stand on.
+
+    The book draws a coupled pair with its bumps turned toward each other.
+    ``symbols.inductor`` puts them on local ``-y`` whichever way the segment
+    was written, so a coil whose bumps would point away from its partner is
+    mirrored across its own axis (``+1.0``) instead. Mirroring moves no pin, so
+    the dots, and with them the sign of M, are untouched. A pair lying on one
+    line has no side facing the other, and keeps the default.
+
+    Returns only the coils that are mirrored; one named by several ``K`` rows
+    takes the first.
+    """
+    out: dict[str, float] = {}
+    seen: set[str] = set()
+    for rel in circuit.relations:
+        if rel.type.name != "K" or len(rel.nodes) != 2:
+            continue
+        coils = [placements.get(n) for n in rel.nodes]
+        if any(c is None for c in coils):
+            continue
+        centres = [_centre(c) for c in coils]
+        for i, name in enumerate(rel.nodes):
+            if name in seen:
+                continue
+            seen.add(name)
+            _, free = _coil_frame(coils[i])
+            to = (centres[1 - i][0] - centres[i][0],
+                  centres[1 - i][1] - centres[i][1])
+            # The bumps stand opposite ``free``: away from the partner when
+            # ``free`` points toward it.
+            if free[0] * to[0] + free[1] * to[1] > EPS:
+                out[name] = 1.0
+    return out
+
+
+def _coil_end(placement: Placement, pin_is_first: bool, out: float
+              ) -> tuple[float, float]:
+    """A point ``out`` beyond one end of the coil body, along its axis."""
+    u, _ = _coil_frame(placement)
+    cx = (placement.start.x + placement.end.x) / 2.0
+    cy = (placement.start.y + placement.end.y) / 2.0
+    body = INDUCTOR_LENGTH * BODY_LENGTH / 2.0
+    step = -(body + out) if pin_is_first else (body + out)
+    return cx + u[0] * step, cy + u[1] * step
+
+
+@dataclass(frozen=True)
+class Coupling:
+    """How a mutual inductance is drawn: the dots, the arc and its label.
+
+    A ``K`` row draws itself, so this is only needed to override what it works
+    out: which end of each coil carries its dot (which is what sets the sign of
+    M), whether the mark is an arc or a pair of arrows, and which side of the
+    coils it takes.
+    """
+
+    relation: str
+    #: The pin each coil's dot sits at: ``"p"`` (the first) or ``"n"``. The
+    #: default, ``None``, draws no dots at all: which ends they sit at is the
+    #: sign of M, which a ``K`` row does not say, so the drawing does not
+    #: either until you do.
+    dots: tuple[str, str] | None = None
+    #: ``"arc"`` or ``"arrows"``; ``None`` picks by how far apart the coils are.
+    mark: str | None = None
+    #: ``"above"``, ``"below"``, ``"left"`` or ``"right"``; ``None`` picks the
+    #: coils' own upper (or left) ends.
+    side: str | None = None
+    #: Overrides the ``K`` row's own label.
+    label: str | None = None
+    style: object = None
+
+    def draw(self, placements, circuit, text=None) -> Mark:
+        from .symbols import Circle, Path, across_half
+
+        rel = circuit.components.get(self.relation)
+        if rel is None or not rel.is_relation:
+            raise ValueError(
+                f"coupling {self.relation!r} must name a K row, which couples "
+                f"two inductors")
+        if self.dots is not None and any(d not in ("p", "n") for d in self.dots):
+            raise ValueError(
+                f"coupling dots {self.dots!r} must each be 'p' or 'n'")
+        if self.mark is not None and self.mark not in ("arc", "arrows"):
+            raise ValueError(
+                f"coupling mark {self.mark!r} must be 'arc' or 'arrows'")
+        if self.side is not None and self.side not in COUPLING_SIDES:
+            raise ValueError(
+                f"coupling side {self.side!r} must be one of "
+                f"{', '.join(COUPLING_SIDES)}")
+
+        coils = [_placement_of(n, placements, "coupling") for n in rel.nodes]
+        style = _style_of(self, text)
+        label = self.label if self.label is not None else rel.label
+
+        strokes = []
+        boxes = []
+        facing = coil_facing(circuit, placements)
+        for name, coil, pin in zip(rel.nodes, coils, self.dots or ()):
+            u, across = _coil_frame(coil, facing.get(name, -1.0))
+            at = _coil_end(coil, pin == "p", COUPLING_DOT_ALONG)
+            cx = at[0] + across[0] * COUPLING_DOT_ACROSS
+            cy = at[1] + across[1] * COUPLING_DOT_ACROSS
+            strokes.append(Circle(cx, cy, COUPLING_DOT_RADIUS, BLACK, 0.0,
+                                  fill=BLACK))
+            boxes.append(_box(cx, cy, COUPLING_DOT_RADIUS))
+
+        side = self.side or _default_side(coils)
+        across = [across_half(circuit.components[n]) for n in rel.nodes]
+        ends = [_mark_end(coil, side, half)
+                for coil, half in zip(coils, across)]
+        span = math.dist(ends[0], ends[1])
+        mark = self.mark or ("arc" if span <= COUPLING_ARC_REACH else "arrows")
+        out = _side_vector(side)
+
+        # Both marks end in an arrowhead whose tip is the path's own last
+        # point, pointing the way the path arrives there, so the triangle
+        # continues the line instead of sitting beside it. The stroke stops at
+        # the head's base: a head tapers to nothing at its tip while the stroke
+        # keeps its width, so a stroke carried under the tip shows either side
+        # of it and blunts the point. Butt caps, for the same reason.
+        if mark == "arc":
+            rise = max(COUPLING_ARC_RISE * span, 0.18)
+            a = (ends[0][0] + out[0] * COUPLING_ARC_GAP,
+                 ends[0][1] + out[1] * COUPLING_ARC_GAP)
+            b = (ends[1][0] + out[0] * COUPLING_ARC_GAP,
+                 ends[1][1] + out[1] * COUPLING_ARC_GAP)
+            # A quadratic crests at half its control point's offset, so the
+            # control goes twice the rise out to put the crest at `rise`.
+            mid = ((a[0] + b[0]) / 2.0 + out[0] * 2.0 * rise,
+                   (a[1] + b[1]) / 2.0 + out[1] * 2.0 * rise)
+            p0, p1, p2 = _quad_between(
+                a, mid, b, _quad_reach(a, mid, b, _HEAD_CUT),
+                _quad_reach(a, mid, b, _HEAD_CUT, far=True))
+            strokes.append(Path(
+                f"M {p0[0]:g},{p0[1]:g} Q {p1[0]:g},{p1[1]:g} {p2[0]:g},{p2[1]:g}",
+                MESH, STROKE, fill="none", linecap="butt"))
+            # Each head lies along the curve, from the point a whole head
+            # back to the end the arc used to have. Measuring that direction
+            # at the head's OWN length -- not at the nearer point where the
+            # stroke stops -- puts the base's centre on the curve itself, so
+            # the stroke runs into the middle of the base rather than off to
+            # one side of it. The heads are appended after the path, so they
+            # paint over the stretch of stroke that runs on inside them.
+            for tip, far in ((a, False), (b, True)):
+                t = _quad_reach(a, mid, b, COUPLING_HEAD_LENGTH, far=far)
+                strokes.append(_head(tip, _unit(tip, _quad_at(a, mid, b, t))))
+            crest = ((a[0] + b[0]) / 2.0 + out[0] * rise,
+                     (a[1] + b[1]) / 2.0 + out[1] * rise)
+            # The label stands a gap clear of the crest's outer ink, not on its
+            # centreline, where the text's own edge would sit on the stroke.
+            clear = STROKE / 2.0 + COUPLING_LABEL_GAP
+            at = (crest[0] + out[0] * clear, crest[1] + out[1] * clear)
+            # The ink to keep other labels off is the arc itself -- between the
+            # coils and the crest -- and not the room above it, which is where
+            # this mark's own label goes.
+            boxes.append(_box(crest[0] - out[0] * rise / 2.0,
+                              crest[1] - out[1] * rise / 2.0, rise / 2.0))
+        else:
+            reach = min(max(span * 0.25, 0.9), 2.0)
+            # Measured from whichever end stands further out, not from the
+            # midpoint: where the two ends are not level along ``out`` -- side
+            # by side with the mark to one side -- the midpoint would put the
+            # label nearer the outer tip than the arrows' own fan gap, and
+            # that arrow would run back through the label.
+            mid = ((ends[0][0] + ends[1][0]) / 2.0,
+                   (ends[0][1] + ends[1][1]) / 2.0)
+            lead = max(e[0] * out[0] + e[1] * out[1] for e in ends) \
+                - (mid[0] * out[0] + mid[1] * out[1])
+            at = (mid[0] + out[0] * (lead + reach),
+                  mid[1] + out[1] * (lead + reach))
+            for end in ends:
+                tip = (end[0] + out[0] * COUPLING_ARC_GAP,
+                       end[1] + out[1] * COUPLING_ARC_GAP)
+                # One direction for the line and its head: the label to the tip.
+                ux, uy = _unit(tip, at)
+                start = (at[0] + ux * COUPLING_FAN_GAP,
+                         at[1] + uy * COUPLING_FAN_GAP)
+                stop = (tip[0] - ux * _HEAD_CUT, tip[1] - uy * _HEAD_CUT)
+                strokes.append(Path(
+                    f"M {start[0]:g},{start[1]:g} L {stop[0]:g},{stop[1]:g}",
+                    MESH, STROKE, linecap="butt"))
+                strokes.append(_head(tip, (ux, uy)))
+                boxes.append(_box((start[0] + tip[0]) / 2.0,
+                                  (start[1] + tip[1]) / 2.0, 0.1))
+
+        return Mark(strokes, label, at, _label_side(out),
+                    name=f"{self.relation}-k", boxes=boxes, style=style)
+
+
+def _side_vector(side: str) -> tuple[float, float]:
+    return {"above": (0.0, -1.0), "below": (0.0, 1.0),
+            "left": (-1.0, 0.0), "right": (1.0, 0.0)}[side]
+
+
+def _label_side(out: tuple[float, float]) -> str:
+    return {(0.0, -1.0): "above", (0.0, 1.0): "below",
+            (-1.0, 0.0): "left", (1.0, 0.0): "right"}[out]
+
+
+def _centre(placement: Placement) -> tuple[float, float]:
+    return ((placement.start.x + placement.end.x) / 2.0,
+            (placement.start.y + placement.end.y) / 2.0)
+
+
+def _default_side(coils) -> str:
+    """Where the mark goes when nobody said.
+
+    Clear of the line between the two coils, not of either coil's own
+    direction: above them where they stand side by side, and to their left
+    where one is above the other. That is what keeps the mark in the gap the
+    pair leaves rather than off the end of the figure -- which is where the
+    coils' own direction would send it for a flat pair.
+    """
+    (ax, ay), (bx, by) = _centre(coils[0]), _centre(coils[1])
+    return "above" if abs(bx - ax) >= abs(by - ay) else "left"
+
+
+def _mark_end(placement: Placement, side: str, across: float = 0.0
+              ) -> tuple[float, float]:
+    """Where the mark meets one coil: its segment's end facing ``side``.
+
+    The segment, not the coil body: the book runs the arc over the wires above
+    the two coils, clear of the circuits themselves.
+
+    A coil lying square to that side has no end facing it -- both do equally,
+    as a flat coil does when the mark goes above. There the mark meets the
+    middle of the coil instead, held ``across`` clear of it, which is the
+    coil's own half-width: the bumps stand off the segment and the arrow would
+    otherwise land on them.
+    """
+    out = _side_vector(side)
+    ends = [(placement.start.x, placement.start.y),
+            (placement.end.x, placement.end.y)]
+    reach = [p[0] * out[0] + p[1] * out[1] for p in ends]
+    if abs(reach[0] - reach[1]) < EPS:
+        mid = _centre(placement)
+        return mid[0] + out[0] * across, mid[1] + out[1] * across
+    return ends[0] if reach[0] > reach[1] else ends[1]
+
+
+def _unit(to: tuple[float, float], frm: tuple[float, float]
+          ) -> tuple[float, float]:
+    """The unit vector pointing from ``frm`` to ``to``."""
+    dx, dy = to[0] - frm[0], to[1] - frm[1]
+    length = math.hypot(dx, dy) or 1.0
+    return dx / length, dy / length
+
+
+#: How far short of its head's tip a coupling's stroke stops.
+#:
+#: Not at the head's base: a base is square to the head's own axis while a
+#: stroke's butt end is square to the path's direction, and on a curve those
+#: are never quite parallel -- so two abutting edges leave a hairline slit
+#: down one side, at every zoom, because this is vector art. The stroke runs
+#: on INTO the head instead, and the head covers it. A head is exactly as wide
+#: as the stroke at ``STROKE / COUPLING_HEAD_WIDTH`` of its length; stopping
+#: halfway between there and the base keeps cover either side of the stroke
+#: without ever reaching the tip, where a head has no width to hide anything.
+_HEAD_CUT = COUPLING_HEAD_LENGTH * (1.0 + STROKE / COUPLING_HEAD_WIDTH) / 2.0
+
+
+def _quad_at(a, c, b, t: float) -> tuple[float, float]:
+    """The point at ``t`` on the quadratic from ``a`` to ``b`` through ``c``."""
+    s = 1.0 - t
+    return (s * s * a[0] + 2.0 * s * t * c[0] + t * t * b[0],
+            s * s * a[1] + 2.0 * s * t * c[1] + t * t * b[1])
+
+
+def _quad_reach(a, c, b, span: float, far: bool = False) -> float:
+    """The parameter whose point is ``span`` from one end, in a straight line.
+
+    Straight-line, not arc length: what has to fit is the head, which is a
+    straight triangle laid along the curve.
+    """
+    end = b if far else a
+    lo, hi = 0.0, 0.5
+    for _ in range(40):
+        half = (lo + hi) / 2.0
+        t = 1.0 - half if far else half
+        if math.dist(_quad_at(a, c, b, t), end) < span:
+            lo = half
+        else:
+            hi = half
+    half = (lo + hi) / 2.0
+    return 1.0 - half if far else half
+
+
+def _quad_between(a, c, b, t0: float, t1: float):
+    """The piece of the curve between two parameters, as control points.
+
+    An exact de Casteljau split, so the shortened arc still lies on the
+    original one rather than near it.
+    """
+    if t1 <= t0:                       # too short to trim: leave it be
+        return a, c, b
+    both = (1.0 - t0) * t1 + (1.0 - t1) * t0
+    return (_quad_at(a, c, b, t0),
+            ((1.0 - t0) * (1.0 - t1) * a[0] + both * c[0] + t0 * t1 * b[0],
+             (1.0 - t0) * (1.0 - t1) * a[1] + both * c[1] + t0 * t1 * b[1]),
+            _quad_at(a, c, b, t1))
+
+
+def _head(tip: tuple[float, float], u: tuple[float, float]):
+    """A coupling's arrowhead: its tip on the path's own end, pointing along
+    ``u``, so the triangle carries on where the stroke stops."""
+    from .symbols import arrow_head
+
+    return arrow_head(tip[0], tip[1], u[0], u[1],
+                      COUPLING_HEAD_LENGTH, COUPLING_HEAD_WIDTH, MESH)
+
+
 #: How far a note's text stands off its point: clear of a junction dot drawn
 #: there, then half a label gap more. The book sets a node's name about 0.2
 #: grid units off its dot, which is where this lands.
@@ -429,4 +776,5 @@ class Note:
 
 #: Every annotation kind, by the name a schematic file stores it under. A new
 #: kind is added here and nowhere else.
-KINDS = {"voltage": Voltage, "mesh": Mesh, "current": Current, "note": Note}
+KINDS = {"voltage": Voltage, "mesh": Mesh, "current": Current, "note": Note,
+         "coupling": Coupling}
