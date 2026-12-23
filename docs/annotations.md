@@ -302,6 +302,14 @@ still names the end each dot sits at — `'p'` is the first end of the coil's
 segment. Two coils lying on one line have no side facing each other, and keep
 their bumps where they are.
 
+**Each coil's own label goes on the side away from its partner**, since there is
+rarely room between them. If the coupling's mark is there already, it takes the
+other side. `label_sides` overrides both.
+
+[`figures/coupling.py`](../figures/coupling.py) has 21 circuits to copy from:
+transformers, series and parallel coils, tapped windings, three coils, a
+resonant link.
+
 The label stands `COUPLING_LABEL_GAP` clear of the arc's crest, so it never
 sits on the stroke.
 

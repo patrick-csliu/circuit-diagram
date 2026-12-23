@@ -407,3 +407,108 @@ def test_an_uncoupled_coil_is_never_mirrored():
     from circuit_diagram import parse_netlist, parse_placement
     c = parse_netlist([('L', 'L1', ('a', 'b'), None)])
     assert coil_facing(c, parse_placement({'L1': '(0,3)-(0,0)'}, c)) == {}
+
+
+# --- labels, and whole circuits -----------------------------------------------
+
+def _gallery():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from figures import coupling
+    return coupling.FIGURES
+
+
+@pytest.mark.parametrize('name', _gallery())
+def test_no_label_touches_a_mark_a_symbol_or_a_label(name):
+    from circuit_diagram.layout import _body_box, _hits
+    figure = _gallery()[name][0]()
+    assert figure.problems() == []
+    drawing, (placed, _, _) = figure.build(), figure._drawn()
+    assert drawing.skipped == []
+    labels = drawing.labels
+    clashes = [(a.name, b.name) for i, a in enumerate(labels)
+               for b in labels[i + 1:] if _hits(a.bounds(), b.bounds())]
+    bodies = {n: _body_box(figure.circuit[n], p) for n, p in placed.items()
+              if n in figure.circuit.components}
+    clashes += [(a.name, n) for a in labels for n, box in bodies.items()
+                if n != a.name and not a.name.startswith(n)
+                and _hits(a.bounds(), box)]
+    clashes += [(a.name, 'mark') for a in labels if a.name in bodies
+                for box in drawing.marks if _hits(a.bounds(), box)]
+    assert clashes == []
+
+
+def _label_x(figure, name):
+    text = next(t for t in figure.build().labels if t.name == name)
+    return text.bx + text.bw / 2
+
+
+PAIR = [('I', 'I1', ('a', 'a0'), None), ('L', 'L1', ('a', 'a0'), 'L_1'),
+        ('L', 'L2', ('b', 'b0'), 'L_2'), ('R', 'R2', ('b', 'b0'), None),
+        ('K', 'M1', ('L1', 'L2'), 'M')]
+PAIR_AT = {'I1': '(0,0)-(0,3)', 'L1': '(3,0)-(3,3)', 'W1': 'I1.p-L1.p',
+           'W2': 'I1.n-L1.n', 'L2': '(4,0)-(4,3)', 'R2': '(7,0)-(7,3)',
+           'W3': 'L2.p-R2.p', 'W4': 'L2.n-R2.n'}
+
+
+def test_a_coupled_coils_label_goes_away_from_its_partner():
+    figure = Diagram(PAIR, PAIR_AT)
+    assert _label_x(figure, 'L1') < 3 and _label_x(figure, 'L2') > 4
+    said = Diagram(PAIR, PAIR_AT, label_sides={'L1': 'right'})
+    assert _label_x(said, 'L1') > 3
+    # And only a coupled one: on its own a coil keeps its label to the right.
+    alone = Diagram(PAIR[:-1], PAIR_AT)
+    assert _label_x(alone, 'L1') > 3
+
+
+def test_a_label_gives_way_to_the_mark_by_changing_sides():
+    """The mark lands on top of the flat coil, where its label would be."""
+    figure = _gallery()['right-angle'][0]()
+    label = next(t for t in figure.build().labels if t.name == 'L1')
+    assert label.by > figure.placements['L1'].start.y
+
+
+# --- worked out ---------------------------------------------------------------
+
+def _coils(netlist):
+    placed = Diagram(netlist).placements
+    return placed['L1'], placed['L2']
+
+
+def test_two_worked_out_circuits_bring_their_coupled_coils_together():
+    figure = Diagram(PAIR)
+    assert figure.auto and figure.problems() == []
+    one, two = figure.placements['L1'], figure.placements['L2']
+    assert one.start.x == one.end.x and two.start.x == two.end.x
+    assert two.start.x - one.start.x == 1.0
+    assert two.start.y < two.end.y                   # first pin up
+    x = figure.placements['R2'].start.x
+    assert x > two.start.x                           # nothing in between
+
+
+def test_a_ground_is_never_turned_over():
+    netlist = PAIR + [('gnd', 'G2', ('b0',), None)]
+    figure = Diagram(netlist)
+    assert figure.problems() == []
+    ground = figure.placements['G2'].start.y
+    assert ground == max(p.end.y for n, p in figure.placements.items()
+                         if n in ('L2', 'R2')) or ground == max(
+        p.start.y for n, p in figure.placements.items() if n in ('L2', 'R2'))
+
+
+def test_a_source_in_the_second_circuit_keeps_its_side():
+    """Its place on the left is a convention, so that circuit is not turned."""
+    netlist = [r if r[1] != 'R2' else ('V', 'V2', ('b', 'b0'), None)
+               for r in PAIR]
+    alone = Diagram([r for r in netlist if r[1] in ('L2', 'V2')]).placements
+    both = Diagram(netlist)
+    assert both.problems() == []
+    place = both.placements
+    assert (place['V2'].start.x < place['L2'].start.x) == (
+        alone['V2'].start.x < alone['L2'].start.x)
+
+
+def test_uncoupled_circuits_are_laid_out_as_before():
+    plain = Diagram(PAIR[:-1]).placements
+    assert plain['L2'].start.x - plain['L1'].start.x >= 3.0

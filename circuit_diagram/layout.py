@@ -31,6 +31,10 @@ _ALIGN_FOR_SIDE = {"right": "left", "left": "right",
                    "above": "center", "below": "center"}
 
 
+_OPPOSITE = {"left": "right", "right": "left",
+             "above": "below", "below": "above"}
+
+
 @dataclass
 class Placed:
     """One component's primitives, with the transform that positions them."""
@@ -532,8 +536,12 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     wires: list[Placed] = []
     bodies: list[Placed] = []
     component_labels: list[tuple[PlacedText, str, Placement, bool]] = []
-    from .annotate import coil_facing
+    from .annotate import coil_facing, coil_label_sides
     facing = coil_facing(circuit, placements)
+    coil_sides = coil_label_sides(circuit, placements, facing)
+    # The same label on a coupled coil's other side, for when the coupling's
+    # own mark takes the side it would have had.
+    turned: dict[str, PlacedText] = {}
 
     for name, placement, wire in _segments(circuit, drawn):
         comp = circuit.components.get(name)
@@ -572,7 +580,11 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 placed = place_inside(comp, placement, style)
                 fixed = True
             else:
-                side = label_sides.get(name, default_side(placement))
+                side = label_sides.get(
+                    name, coil_sides.get(name, default_side(placement)))
+                if name in coil_sides and name not in label_sides:
+                    turned[name] = place_label(comp, placement,
+                                               _OPPOSITE[side], style)
                 placed = place_label(comp, placement, side, style)
                 fixed = False
             if placed is not None:
@@ -629,6 +641,11 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             placed = _moved(placed, *label_offsets[name])
         elif not fixed:
             others = [b for n, b in bodies_at.items() if n != name]
+            if name in turned:
+                taken = fixed_boxes + others + [t.bounds() for t in settled]
+                if (any(_hits(placed.bounds(), o) for o in taken) and
+                        not any(_hits(turned[name].bounds(), o) for o in taken)):
+                    placed = turned[name]
             placed = _slide_clear(
                 placed, placement,
                 fixed_boxes + others + [t.bounds() for t in settled])

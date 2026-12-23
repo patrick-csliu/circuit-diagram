@@ -461,6 +461,27 @@ def coil_facing(circuit, placements: dict[str, Placement]) -> dict[str, float]:
     return out
 
 
+def coil_label_sides(circuit, placements: dict[str, Placement],
+                     facing: dict[str, float]) -> dict[str, str]:
+    """Where each coupled coil's own label goes when nobody said: on the side
+    its bumps leave free, which is away from its partner -- between the two
+    there is the coupling, and rarely room. A coil on a diagonal is left out."""
+    out: dict[str, str] = {}
+    for rel in circuit.relations:
+        if rel.type.name != "K":
+            continue
+        for name in rel.nodes:
+            coil = placements.get(name)
+            if coil is None or name in out:
+                continue
+            _, (x, y) = _coil_frame(coil, facing.get(name, -1.0))
+            if abs(x) < 1e-6:
+                out[name] = "below" if y > 0 else "above"
+            elif abs(y) < 1e-6:
+                out[name] = "right" if x > 0 else "left"
+    return out
+
+
 def _coil_end(placement: Placement, pin_is_first: bool, out: float
               ) -> tuple[float, float]:
     """A point ``out`` beyond one end of the coil body, along its axis."""
@@ -578,11 +599,10 @@ class Coupling:
             # centreline, where the text's own edge would sit on the stroke.
             clear = STROKE / 2.0 + COUPLING_LABEL_GAP
             at = (crest[0] + out[0] * clear, crest[1] + out[1] * clear)
-            # The ink to keep other labels off is the arc itself -- between the
-            # coils and the crest -- and not the room above it, which is where
-            # this mark's own label goes.
-            boxes.append(_box(crest[0] - out[0] * rise / 2.0,
-                              crest[1] - out[1] * rise / 2.0, rise / 2.0))
+            # The ink to keep other labels off is the arc itself, from tip to
+            # tip, and not the room inside it.
+            boxes += [_box(*_quad_at(a, mid, b, i / 12.0),
+                           _MARK_CLEAR) for i in range(13)]
         else:
             reach = min(max(span * 0.25, 0.9), 2.0)
             # Measured from whichever end stands further out, not from the
@@ -608,8 +628,9 @@ class Coupling:
                     f"M {start[0]:g},{start[1]:g} L {stop[0]:g},{stop[1]:g}",
                     MESH, STROKE, linecap="butt"))
                 strokes.append(_head(tip, (ux, uy)))
-                boxes.append(_box((start[0] + tip[0]) / 2.0,
-                                  (start[1] + tip[1]) / 2.0, 0.1))
+                boxes += [_box(start[0] + (tip[0] - start[0]) * i / 10.0,
+                               start[1] + (tip[1] - start[1]) * i / 10.0,
+                               _MARK_CLEAR) for i in range(11)]
 
         return Mark(strokes, label, at, _label_side(out),
                     name=f"{self.relation}-k", boxes=boxes, style=style)
@@ -673,6 +694,10 @@ def _unit(to: tuple[float, float], frm: tuple[float, float]
     length = math.hypot(dx, dy) or 1.0
     return dx / length, dy / length
 
+
+#: How far from the middle of an arc or an arrow another label keeps: half the
+#: arrowhead's width, and a little air so that the two do not read as touching.
+_MARK_CLEAR = COUPLING_HEAD_WIDTH / 2.0 + 0.06
 
 #: How far short of its head's tip a coupling's stroke stops.
 #:

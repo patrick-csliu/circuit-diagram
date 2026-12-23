@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from figures import (annotations, book, components,   # noqa: E402
-                     layouts, octilinear, opamps, topologies)
+                     coupling, layouts, octilinear, opamps, topologies)
 
 
 def build(out: Path) -> dict:
@@ -30,6 +30,7 @@ def build(out: Path) -> dict:
         "components": components.build(out / "components"),
         "annotations": annotations.build(out / "annotations"),
         "opamps": opamps.build(out / "opamps"),
+        "coupling": coupling.build(out / "coupling"),
         "layouts": layouts.build(out / "layouts"),
         "book": book.build(out / "book"),
         "topologies": topologies.build(out / "topologies"),
@@ -148,6 +149,14 @@ Every wire should run straight into its pin, with no small step on the way; the
 last two are one placement at two component scales. The sources are in
 <code>figures/opamps.py</code>.</p>
 <div class="grid">{_tiles("opamps", made["opamps"], opamps.captions())}</div>
+
+<h2>Mutual inductance</h2>
+<p class="note">A <code>K</code> row couples two coils and draws the mark
+between them; <code>Coupling</code> adds the polarity dots. Both coils' bumps
+should face each other, and every label should stand clear of the marks. The last
+two are worked out from their netlists alone. The sources are in
+<code>figures/coupling.py</code>.</p>
+<div class="grid">{_tiles("coupling", made["coupling"], coupling.captions())}</div>
 
 <h2>Coordinates</h2>
 <p class="note">Two ways to read a figure's coordinates.

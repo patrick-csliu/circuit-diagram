@@ -407,6 +407,10 @@ def verified(circuit: Circuit) -> tuple[dict[str, str], list[str]]:
 #: Gap between two separately drawn circuits, in grid units: one cell.
 FIGURE_GAP = PITCH
 
+#: The gap instead, where two coupled coils face each other across it: close
+#: enough that they read as a pair, as the book sets them.
+COUPLED_GAP = 1.0
+
 
 def _pieces(circuit: Circuit) -> list[list[str]]:
     """The circuit's separate circuits, each as a list of component names.
@@ -505,6 +509,75 @@ def _shift(placement: dict[str, str], dx: float, tag: str,
     return out, right
 
 
+def _turned(placement: dict[str, str], across: bool, over: bool
+            ) -> dict[str, str]:
+    """A solved placement mirrored left for right, top for bottom, or both,
+    within the space it already takes."""
+    import re
+
+    pattern = r"\(([-\d.]+),([-\d.]+)\)"
+    points = [(float(x), float(y)) for text in placement.values()
+              for x, y in re.findall(pattern, text)]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    wide, tall = min(xs) + max(xs), min(ys) + max(ys)
+
+    def move(m):
+        x, y = float(m.group(1)), float(m.group(2))
+        return (f"({wide - x if across else x:g},"
+                f"{tall - y if over else y:g})")
+
+    return {name: re.sub(pattern, move, text)
+            for name, text in placement.items()}
+
+
+def _facing_partner(circuit: Circuit, names: list[str], placement,
+                    earlier: set[str]):
+    """``placement`` turned so that a coil coupled to an earlier circuit stands
+    at its left edge, first pin up; and whether one now does.
+
+    Only what no convention holds in place is turned: a circuit with a source
+    or a port keeps its left and right, and one with a ground its top and
+    bottom.
+    """
+    from .place import parse_segment
+
+    coils = [n for rel in circuit.relations if rel.type.name == "K"
+             for n, other in (rel.nodes, rel.nodes[::-1])
+             if n in names and other in earlier]
+    if not coils:
+        return placement, False
+    kinds = {circuit[n].type.name for n in names}
+    nets = {net for n in names for net in circuit[n].nodes}
+    sideways = not kinds & {"V", "I", "port", "gport"}
+    upside = "gnd" not in kinds and not nets & {"0", "gnd", "GND"}
+
+    def score(turn) -> tuple:
+        a, b = parse_segment(_turned(placement, *turn)[coils[0]], coils[0])
+        return (a.x + b.x, a.y > b.y, turn)
+
+    turn = min(((across, over) for across in {False, sideways}
+                for over in {False, upside}), key=score)
+    if any(turn):
+        placement = _turned(placement, *turn)
+    a, b = parse_segment(placement[coils[0]], coils[0])
+    return placement, a.x == b.x == 0.0
+
+
+def _at_right_edge(circuit: Circuit, placement, right: float,
+                   later: list[str]) -> bool:
+    """Does a coil coupled to the ``later`` circuit stand at ``right``?"""
+    from .place import parse_segment
+
+    for rel in circuit.relations:
+        if rel.type.name == "K":
+            for n, other in (rel.nodes, rel.nodes[::-1]):
+                if n in placement and other in later:
+                    a, b = parse_segment(placement[n], n)
+                    if a.x == b.x == right:
+                        return True
+    return False
+
+
 def solve(circuit: Circuit) -> dict[str, str]:
     """Place every component in ``circuit`` from its topology alone.
 
@@ -516,17 +589,26 @@ def solve(circuit: Circuit) -> dict[str, str]:
     A netlist holding **several separate circuits** is laid out one circuit at
     a time, each with its own conventions, and the results are set side by side
     one cell apart -- so two circuits in one figure come out the way each would
-    alone.
+    alone. The exception is a pair of **coupled coils** in neighbouring
+    circuits: the second is turned to bring its coil to the near side where no
+    convention forbids it, and the two are set closer when both coils face the
+    gap.
     """
     pieces = _pieces(circuit)
     if len(pieces) < 2:
         return _draw(circuit).placement
 
     out: dict[str, str] = {}
-    left = 0.0
+    right = None
     for i, names in enumerate(pieces):
-        drawn = _draw(_sub_circuit(circuit, names))
-        moved, right = _shift(drawn.placement, left, f"_c{i + 1}", set(names))
+        drawn = _draw(_sub_circuit(circuit, names)).placement
+        drawn, facing = _facing_partner(circuit, names, drawn, set(out))
+        if right is None:
+            left = 0.0
+        elif facing and _at_right_edge(circuit, out, right, names):
+            left = right + COUPLED_GAP
+        else:
+            left = right + FIGURE_GAP
+        moved, right = _shift(drawn, left, f"_c{i + 1}", set(names))
         out.update(moved)
-        left = right + FIGURE_GAP
     return out

@@ -7,7 +7,10 @@ it. To write a placement yourself — its format, wires, taps, network boxes —
 see [input.md](input.md#2-place).
 
 **Several circuits in one netlist** are solved one at a time, each with its own
-conventions, and set side by side a cell apart. Two circuits that share the
+conventions, and set side by side a cell apart. Where a `K` row couples coils in
+two neighbouring circuits, the second is turned to bring its coil next to the
+first, unless a source, a port or a ground holds it the way it is, and the two are
+set one unit apart when both coils face the gap. Two circuits that share the
 ground net still count as separate: every ground symbol is the same node, so
 nothing need be drawn between them.
 
