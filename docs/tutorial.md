@@ -53,6 +53,31 @@ Each row is `(type, name, nodes, label)`:
 
 *More:* [input.md](input.md#1-netlist).
 
+### Seeing it without saving it
+
+`path` is optional. Without it no file is written, and `draw` gives you the
+figure.
+
+**In a notebook**, a figure on the last line of a cell is drawn under it:
+
+```python
+draw(netlist)
+```
+
+**In a `.py` script**, call `show()`. It opens the picture in your web browser:
+
+```python
+draw(netlist).show()
+```
+
+`show()` works in a notebook too, anywhere in a cell, so it can show several
+figures from a loop. The settings you gave `draw` are kept, and `show` can take
+its own, as `figure.show(grid=True)`.
+
+- To keep a notebook from drawing the last line, end it with `;`.
+- The browser needs a file to open, so `show()` puts one in your system's
+  temporary folder. Nothing is added to your own.
+
 ## 3. Components and pin order
 
 The **first node is the `+` terminal** — or, for a component without polarity,

@@ -76,6 +76,10 @@ netlist = [
 draw(netlist, path="rc.svg", title="An RC low-pass")
 ```
 
+Leave out `path` to see it without saving it: a notebook draws
+`draw(netlist)` under the cell, and in a script `draw(netlist).show()` opens it
+in the web browser.
+
 A netlist row is always `(type, name, nodes, label)`:
 
 - **`type`** — what the component is: `'R'`, `'V'`, `'gnd'`, …

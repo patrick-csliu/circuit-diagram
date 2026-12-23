@@ -125,6 +125,8 @@ class Diagram:
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
         self._drawing: Drawing | None = None
+        #: How to show the figure: `svg` keywords, as `draw` was given them.
+        self._output: dict = {}
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
@@ -260,6 +262,26 @@ class Diagram:
             fh.write(self.svg(**kw))
         return self.build()
 
+    # --- on screen ---------------------------------------------------------
+
+    def _repr_svg_(self) -> str:
+        """The picture, for a notebook: Jupyter calls this when a figure is a
+        cell's last value."""
+        return self.svg(**self._output)
+
+    def show(self, *, sketch: bool = False, **kw) -> None:
+        """Show the figure, without saving it.
+
+        In a notebook it appears under the cell. Anywhere else it opens in the
+        web browser, from a file in the system's temporary folder. Takes
+        :meth:`svg`'s keywords; one left out is as :func:`draw` was given it.
+        ``sketch=True`` shows the layout view instead, and takes
+        :meth:`sketch`'s.
+        """
+        from .screen import show
+        show(self.sketch(**kw) if sketch else self.svg(**{**self._output, **kw}),
+             self.title)
+
     # --- as a file ---------------------------------------------------------
 
     def schematic(self) -> dict:
@@ -337,6 +359,10 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     placement can be kept, edited and drawn again rather than being recomputed
     every time -- see :mod:`circuit_diagram.schematic`.
 
+    With neither, nothing is written, and the figure can still be seen: it is
+    drawn under a notebook cell that ends with it, and :meth:`Diagram.show`
+    opens it from a script.
+
     Returns the :class:`Diagram` in every case, so the figure stays available::
 
         d = draw(netlist, placement, "figure.svg", title="Figure 1")
@@ -349,9 +375,10 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       text=text, label_styles=label_styles,
                       label_offsets=label_offsets,
                       component_scale=component_scale)
+    diagram._output = dict(scale=scale, background=background,
+                           validate=validate, grid=grid)
     if path is not None:
-        diagram.save(path, scale=scale, background=background,
-                     validate=validate, grid=grid)
+        diagram.save(path, **diagram._output)
     if schematic_path is not None:
         diagram.save_schematic(schematic_path)
     return diagram

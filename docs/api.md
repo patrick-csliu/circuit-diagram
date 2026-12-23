@@ -50,7 +50,8 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 | `title`, `label_sides`, `annotations`, `text`, `label_styles`, `label_offsets`, `component_scale` | content — as on `Diagram` |
 | `scale`, `background`, `validate`, `grid` | output — as on `Diagram.svg` |
 
-Returns the `Diagram` whether or not anything was written.
+Returns the `Diagram` whether or not anything was written. A notebook draws it
+when it is the last value of a cell; in a script, call its `show()`.
 
 ```python
 draw(netlist, path="fig.svg")                              # the figure
@@ -128,6 +129,7 @@ wire. A figure with one must be placed in full, wires included.
 | `build()` | `Drawing` | positioned primitives, dots, labels; cached |
 | `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
 | `save(path, **kw)` | `Drawing` | write the SVG; takes `svg`'s keywords |
+| `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
 | `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#debugging-a-placement) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
 | `save_schematic(path)` | `dict` | write it; returns what was written |

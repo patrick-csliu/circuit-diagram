@@ -21,6 +21,18 @@ to say where anything goes.
 [See the gallery](gallery/index.md){ .md-button .md-button--primary }
 [Start the tutorial](tutorial.md){ .md-button }
 
+## See it, or save it
+
+Leave out the file name and nothing is saved:
+
+| where you are | write | what happens |
+|---|---|---|
+| a notebook | `draw(netlist)` on the last line of a cell | the picture appears under the cell |
+| a `.py` script | `draw(netlist).show()` | the picture opens in your web browser |
+| either | `draw(netlist, path="rc.svg")` | the picture is saved |
+
+More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
+
 ## Install
 
 Python 3.10 or newer. From the project folder:

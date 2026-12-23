@@ -374,6 +374,9 @@ underneath. It never validates and never raises — the placement worth looking 
 is usually the one that does not validate. What each mark means is listed in
 [api.md](api.md#sketch).
 
+To see either without saving it, use `figure.show(sketch=True)` or
+`figure.show(grid=True)`.
+
 Both are numbered in the coordinates you wrote, whatever the `component_scale`.
 The layout is drawn at scale 1, so an op-amp's pins are where they are before the
 grid is shrunk.

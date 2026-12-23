@@ -10,7 +10,7 @@ draw(netlist, placement, "figure.svg", component_scale=1.5, background=None)
 ```
 
 With a `Diagram`, the first group is given to `Diagram(...)` and the second to
-`figure.save(...)` or `figure.svg(...)`.
+`figure.save(...)`, `figure.show(...)` or `figure.svg(...)`.
 
 **What is drawn**
 
