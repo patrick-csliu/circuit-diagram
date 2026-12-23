@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from figures import (annotations, book, components,   # noqa: E402
-                     octilinear, opamps, topologies)
+                     layouts, octilinear, opamps, topologies)
 
 
 def build(out: Path) -> dict:
@@ -30,6 +30,7 @@ def build(out: Path) -> dict:
         "components": components.build(out / "components"),
         "annotations": annotations.build(out / "annotations"),
         "opamps": opamps.build(out / "opamps"),
+        "layouts": layouts.build(out / "layouts"),
         "book": book.build(out / "book"),
         "topologies": topologies.build(out / "topologies"),
         "octilinear": octilinear.build(out / "octilinear"),
@@ -147,6 +148,13 @@ Every wire should run straight into its pin, with no small step on the way; the
 last two are one placement at two component scales. The sources are in
 <code>figures/opamps.py</code>.</p>
 <div class="grid">{_tiles("opamps", made["opamps"], opamps.captions())}</div>
+
+<h2>Coordinates</h2>
+<p class="note">Two ways to read a figure's coordinates.
+<code>figure.sketch()</code> is the layout view: components as boxes, with every
+pin, wire and net named. <code>figure.svg(grid=True)</code> is the finished
+figure with only a numbered grid behind it.</p>
+<div class="grid">{_tiles("layouts", made["layouts"])}</div>
 
 <h2>Book figures</h2>
 <p class="note">The reference book's circuits, redrawn from

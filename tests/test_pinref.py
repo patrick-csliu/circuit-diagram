@@ -141,6 +141,100 @@ def test_an_ordinary_note_still_moves_with_the_grid():
     assert figure._drawn()[1][0].at == (2, 4)
 
 
+# --- any component, and any wire ----------------------------------------------
+
+RC = [('V', 'V1', ('in', '0'), None), ('R', 'R1', ('in', 'out'), None),
+      ('C', 'C1', ('out', '0'), None), ('gnd', 'G1', ('0',), None)]
+RC_NAMED = {'V1': '(0,0)-(0,3)', 'R1': 'V1.p-(3,V1.p)',
+            'C1': 'R1.n-(R1.n,V1.n)', 'W1': 'V1.n-C1.n',
+            'G1': '(1.5,W1.p)-(1.5,3.8)'}
+RC_NUMBERS = {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'C1': '(3,0)-(3,3)',
+              'W1': '(0,3)-(3,3)', 'G1': '(1.5,3)-(1.5,3.8)'}
+
+
+@pytest.mark.parametrize('scale', [1.0, 1.5])
+def test_named_and_numbered_placements_draw_the_same(scale):
+    named = Diagram(RC, RC_NAMED, component_scale=scale)
+    assert named.problems() == []
+    assert named.svg() == Diagram(RC, RC_NUMBERS, component_scale=scale).svg()
+
+
+def test_moving_one_component_moves_what_names_it():
+    figure = Diagram(RC, RC_NAMED | {'V1': '(1,1)-(1,5)', 'G1': 'C1.n-(3,5.8)'})
+    assert figure.problems() == []
+    assert ends(figure.placements['R1']) == [(1, 1), (3, 1)]
+    assert ends(figure.placements['C1']) == [(3, 1), (3, 5)]
+
+
+def test_the_order_entries_are_written_in_does_not_matter():
+    backwards = dict(reversed(RC_NAMED.items()))
+    placed = Diagram(RC, backwards).placements
+    assert {n: ends(p) for n, p in placed.items()} == {
+        n: ends(p) for n, p in Diagram(RC, RC_NUMBERS).placements.items()}
+
+
+def test_a_component_may_be_level_with_its_own_other_end():
+    figure = Diagram(RC, RC_NAMED | {'R1': 'V1.p-(3,R1.p)'})
+    assert ends(figure.placements['R1']) == [(0, 0), (3, 0)]
+
+
+def test_pins_go_by_the_name_the_type_gives_them():
+    net = [('amp', 'A1', ('i', 'o'), None), ('R', 'R1', ('o', 'i'), None),
+           ('tap', 'T1', ('i',), None)]
+    place = {'A1': '(0,0)-(3,0)', 'R1': '(3,2)-(0,2)', 'T1': 'A1.in',
+             'W1': 'A1.out-R1.p', 'W2': 'R1.n-T1.p'}
+    figure = Diagram(net, place)
+    assert figure.problems() == []
+    assert ends(figure.placements['W2']) == [(0, 2), (0, 0)]
+    with pytest.raises(PlacementError, match='its pins are in, out'):
+        Diagram(net, place | {'W1': 'A1.n-R1.p'})
+
+
+def test_pairs_of_pairs_can_be_named():
+    figure = Diagram(RC, RC_NAMED | {'V1': ((0, 0), (0, 3)),
+                                     'C1': ('R1.n', ('R1.n', 'V1.n'))})
+    assert figure.problems() == []
+    assert ends(figure.placements['C1']) == [(3, 0), (3, 3)]
+
+
+def test_a_named_placement_survives_a_schematic_file():
+    figure = Diagram(RC, RC_NAMED, component_scale=1.5)
+    data = to_schematic(figure)
+    assert data['placement']['C1'] == 'R1.n-(R1.n,V1.n)'
+    parts = load_schematic(data)
+    assert Diagram(parts['netlist'], parts['placement'],
+                   component_scale=1.5).svg() == figure.svg()
+
+
+@pytest.mark.parametrize('scale', [1.0, 1.5])
+def test_a_note_may_name_a_pin_when_the_geometry_was_worked_out(scale):
+    figure = Diagram(RC, annotations=[Note('x', at='R1.n')],
+                     component_scale=scale)
+    drawn, (note,), _ = figure._drawn()
+    assert note.at == pytest.approx(ends(drawn['R1'])[1])
+
+
+def test_names_in_a_partial_placement_are_saved_as_what_was_drawn():
+    """Pinned components may move, so the names no longer say where they are."""
+    figure = Diagram(RC, {'V1': '(0,0)-(0,3)', 'C1': '(5,V1.p)-(5,V1.n)'})
+    assert figure.auto and figure.problems() == []
+    data = to_schematic(figure)
+    assert '.' not in data['placement']['C1'].replace('.5', '')
+    parts = load_schematic(data)
+    assert Diagram(parts['netlist'], parts['placement']).svg() == figure.svg()
+
+
+def test_a_box_has_no_pins_to_name():
+    with pytest.raises(PlacementError, match='network box'):
+        inverting(N=Box(left='(3,5)-(3,9)', right='(6,5)-(6,9)'),
+                  W9='N.left-(3,3)')
+
+
+def test_two_components_placed_by_each_other_are_refused():
+    with pytest.raises(PlacementError, match=r'C1.p -> R1.p -> C1.p'):
+        Diagram(RC, RC_NAMED | {'R1': 'C1.p-(3,0)', 'C1': 'R1.p-(3,3)'})
+
+
 # --- wires filled in ----------------------------------------------------------
 
 def test_a_wire_left_out_is_filled_in_to_the_pin_and_follows_it():
@@ -184,7 +278,8 @@ def test_the_file_holds_what_was_written():
 @pytest.mark.parametrize('entry, says', [
     ('(0,U1.inx)-(3,U1.inx)', "no pin 'inx'; its pins are inp, inn, out"),
     ('(0,U9.inn)-(3,3)', "'U9', which is not in the placement"),
-    ('(0,Rf.p)-(3,3)', "'Rf', which is not placed by one"),
+    ('(0,Rf.q)-(3,3)', "'Rf' has no pin 'q'; its pins are p, n"),
+    ('(0,G1.n)-(3,3)', "'G1' has no pin 'n'; its pins are p"),
     ('(0,five)-(3,U1.inn)', "cannot read the coordinate 'five'"),
     ('(0,five)-(3,3)', 'cannot read placement'),
 ])

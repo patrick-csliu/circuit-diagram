@@ -147,12 +147,12 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     component that may appear here and nowhere else. An op-amp is written as an
     :class:`~circuit_diagram.opamp.OpAmp` and a two-way switch as a
     :class:`~circuit_diagram.switch.Switch` instead of a segment, and each
-    brings its own lead wires with it. Any coordinate may name one of their
-    pins, as ``U1.inn`` (:mod:`circuit_diagram.pinref`).
+    brings its own lead wires with it. Any coordinate may name a pin of another
+    entry, as ``R1.n`` (:mod:`circuit_diagram.pinref`).
     """
     from .pinref import resolved
 
-    entries = resolved(entries)
+    entries = resolved(entries, circuit)
     parts = spec_parts()
 
     placements: dict[str, Placement] = {}

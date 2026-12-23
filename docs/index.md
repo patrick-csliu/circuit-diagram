@@ -87,7 +87,7 @@ through them.
 | `place.py` | Turns placement strings like `"(0,3)-(3,3)"` into `Placement` segments — or a single point `"(4,1.5)"` for a tap — checks each is long enough for its body, and treats names not in the netlist as wires. |
 | `box.py` | `Box`, a network drawn as a labelled rectangle: placement-only, like a wire, with a port on each side it is given. |
 | `opamp.py` | `OpAmp`, which places an op-amp: where the triangle goes and where each pin's wire runs to. Works out the pins and emits the wires. |
-| `pinref.py` | Lets a coordinate name a pin of one of those two, as `U1.inn`, and looks it up, at whatever scale the figure is drawn. |
+| `pinref.py` | Lets a coordinate name a pin of another entry, as `R1.n`, and looks it up, at whatever scale the figure is drawn. |
 | `switch.py` | `Switch`, which does the same for a two-way switch. |
 
 ### 3. Working out geometry
@@ -105,7 +105,7 @@ through them.
 | module | what it does |
 |---|---|
 | `validate.py` | Cross-checks drawing against netlist: `unplaced`, `short`, `split`, `dangling`. Understands T-junctions. See [validation.md](validation.md). |
-| `sketch.py` | A debug view of a *placement*: every segment named, endpoints marked, grid visible, problems captioned. Never raises. |
+| `sketch.py` | The layout view of a *placement*: components as boxes on a numbered grid, every pin, wire and net named, problems captioned. Never raises. |
 
 ### 5. The art
 

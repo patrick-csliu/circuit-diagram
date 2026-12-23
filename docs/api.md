@@ -36,7 +36,7 @@ solvers work on a grid of 3.
 draw(netlist, placement=None, path=None, *, title=None, label_sides=None,
      annotations=(), text=None, label_styles=None, label_offsets=None,
      component_scale=1.0, schematic_path=None, scale=None,
-     background="#ffffff", validate=True) -> Diagram
+     background="#ffffff", validate=True, grid=False) -> Diagram
 ```
 
 The one-liner. Builds a `Diagram` and writes whichever outputs you name:
@@ -48,7 +48,7 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 | `path` | write the SVG here |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
 | `title`, `label_sides`, `annotations`, `text`, `label_styles`, `label_offsets`, `component_scale` | content — as on `Diagram` |
-| `scale`, `background`, `validate` | output — as on `Diagram.svg` |
+| `scale`, `background`, `validate`, `grid` | output — as on `Diagram.svg` |
 
 Returns the `Diagram` whether or not anything was written.
 
@@ -126,9 +126,9 @@ wire. A figure with one must be placed in full, wires included.
 | `problems()` | `list[Issue]` | every disagreement between netlist and drawing; empty when they match; never raises — see [validation.md](validation.md) |
 | `check()` | `None` | the same, but raises `ValidationError` |
 | `build()` | `Drawing` | positioned primitives, dots, labels; cached |
-| `svg(*, scale=None, background="#ffffff", validate=True)` | `str` | the SVG document |
+| `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
 | `save(path, **kw)` | `Drawing` | write the SVG; takes `svg`'s keywords |
-| `sketch(path=None, **kw)` | `str` | the placement debug view; written to `path` if given — see [below](#debugging-a-placement) |
+| `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#debugging-a-placement) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
 | `save_schematic(path)` | `dict` | write it; returns what was written |
 
@@ -138,6 +138,7 @@ wire. A figure with one must be placed in full, wires included.
 |---|---|---|
 | `scale` | `54.0` | SVG user units per grid unit — sets the output's pixel size. `component_scale` does not change it: symbols stay the same size, the wires shorten |
 | `background` | `"#ffffff"` | page colour; `None` for transparent |
+| `grid` | `False` | `True` puts a numbered coordinate grid behind the figure, in the coordinates its placement was written in |
 | `validate` | `True` | raise `ValidationError` on a mismatch; `False` draws anyway |
 
 `svg()` raises `ValueError` if there is nothing to draw.
@@ -307,19 +308,31 @@ One disagreement between the drawing and its netlist.
 
 ```python
 sketch(circuit: Circuit, placements: dict[str, Placement], title=None,
-       scale=54.0, boxes=None) -> str
+       scale=64.0, boxes=None, generated=()) -> str
 ```
 
-An SVG of what the placement *says*: every segment named, endpoints marked, the
-grid visible, loose ends ringed, problems captioned. It never validates and
+An SVG of what the placement *says*, on a numbered grid. It never validates and
 never raises. `Diagram.sketch(path)` is the usual way in.
+
+| on it | means |
+|---|---|
+| a box | a component, with its pins named where there is room; dashed for a port, which joins nothing |
+| a strong blue line | a wire you wrote, by name |
+| a pale blue line | a wire made for you: an op-amp's or a switch's own lead (`U1~inn`), or one filled in |
+| a green tag | a net: one tag for each connected piece, so two tags are a net in two pieces |
+| a large dot | a junction |
+| a red ring | a loose end, where something is missing |
+
+Hover over a point for its coordinates and pin. For the finished figure on a
+grid, with none of the names, use `Diagram.svg(grid=True)`.
 
 | argument | default | meaning |
 |---|---|---|
 | `circuit`, `placements` | — | as for `problems` |
 | `title` | `None` | a caption for the sketch |
-| `scale` | `54.0` | SVG user units per grid unit |
+| `scale` | `64.0` | SVG user units per grid unit |
 | `boxes` | `None` | network boxes, drawn as outlines |
+| `generated` | `()` | names of wires to draw pale, besides the leads that always are; `Diagram.sketch` passes the ones it filled in |
 
 ### `write_sketch`
 
@@ -460,9 +473,8 @@ OpAmp(at, inp=None, inn=None, out=None, cc=None, ee=None,
 Goes in the placement in place of a segment: an op-amp's five pins do not fit on
 two endpoints. Every point is `"(x,y)"` or `(x, y)`.
 
-Its pins can be named wherever a placement takes a coordinate: `"(0,U1.inn)"`
-is level with a pin and `"U1.inn"` is the pin, for an `OpAmp` or a `Switch`
-alike. See [input.md](input.md#naming-a-pin-instead-of-a-number).
+Its pins can be named wherever a placement takes a coordinate, as any
+component's can: `"(0,U1.inn)"` is level with a pin and `"U1.inn"` is the pin. See [input.md](input.md#naming-a-pin-instead-of-a-number).
 
 | argument | default | meaning |
 |---|---|---|

@@ -71,7 +71,7 @@ problems(circuit, placements)
 ## When it fails
 
 Look at the placement rather than the art. `figure.sketch("debug.svg")` draws
-every segment named, endpoints marked, the grid visible, loose ends ringed in red
+every pin, wire and net by name on a numbered grid, loose ends ringed in red
 and every issue captioned underneath. It never validates and never raises,
 because the placement worth looking at is the one that fails.
 

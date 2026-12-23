@@ -62,7 +62,7 @@ Entries in `placement` whose names are not in the netlist are **wires** — see
 and a network box is an object, `{"box": {"left": "(4,0)-(4,3)", ...}}`, holding
 the same fields as `Box`. An `OpAmp` and a `Switch` are objects too,
 `{"opamp": {...}}` and `{"switch": {...}}`; the wires they draw for themselves
-are not written. A coordinate that names a pin, `"(0,U1.inn)-(3,U1.inn)"`, is
+are not written. A coordinate that names a pin, `"R1.n-(R1.n,3)"`, is
 kept as the name. Fields left at their default are not written, so a
 file carries only what was said.
 
@@ -107,8 +107,9 @@ draw_schematic("fig.json", "placement.svg", sketch=True)  # the placement view
 figure = draw_schematic("fig.json")                    # no file written
 ```
 
-`sketch=True` draws what the placement *says* rather than the art: every segment
-named, endpoints marked, the grid visible, problems captioned underneath. It is
+`sketch=True` draws what the placement *says* rather than the art: components
+as boxes on a numbered grid, every pin, wire and net named, problems captioned
+underneath. It is
 what to look at when a figure comes out wrong — see
 [api.md](api.md#sketch) and [validation.md](validation.md).
 

@@ -272,8 +272,19 @@ rails-and-branches solver rather than the engine:
 
 # Seeing what a placement says
 
-`Diagram.sketch(path)` draws the placement rather than the art: every segment
-named, endpoints marked, the grid visible so `(3,0)-(3,3)` reads straight off,
-loose ends ringed in red, and validation messages captioned underneath. It never
-validates and never raises — the placement worth looking at is usually the one
-that does not validate.
+There are two ways to see the coordinates:
+
+| | shows |
+|---|---|
+| `figure.sketch("layout.svg")` | the **layout**: components as boxes, and every pin, wire and net by name, on a numbered grid |
+| `figure.save("figure.svg", grid=True)` | the **finished figure**, with only a numbered grid behind it |
+
+`sketch` is the one for working on a placement: `(3,0)-(3,3)` reads straight off
+it, loose ends are ringed in red, and validation messages are captioned
+underneath. It never validates and never raises — the placement worth looking at
+is usually the one that does not validate. What each mark means is listed in
+[api.md](api.md#sketch).
+
+Both are numbered in the coordinates you wrote, whatever the `component_scale`.
+The layout is drawn at scale 1, so an op-amp's pins are where they are before the
+grid is shrunk.

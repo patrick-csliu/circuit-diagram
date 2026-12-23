@@ -90,3 +90,125 @@ def test_sketch_needs_no_placement_to_be_useful():
     way svg() does."""
     c = parse_netlist(NETLIST)
     assert sketch(c, {}).startswith("<svg")
+
+
+# --- the layout view ----------------------------------------------------------
+
+RED = 'stroke="#d12938"'
+
+
+def _opamp(**kw):
+    from circuit_diagram import OpAmp
+    net = [('V', 'V1', ('in', '0'), None),
+           ('opamp', 'U1', ('in', 'o', 'o', 'cc'), None),
+           ('R', 'RL', ('o', '0'), None)]
+    place = {'U1': OpAmp(at='(3,2)', inp='(0,U1.inp)', inn='(1.5,3.5)',
+                         out='(4.5,2)', cc='(U1.cc,0)'),
+             'V1': '(0,U1.inp)-(0,5)', 'W_fb': '(1.5,3.5)-(4.5,3.5)',
+             'W_o': '(4.5,3.5)-(4.5,2)', 'W_l': '(4.5,2)-(6,2)',
+             'RL': '(6,2)-(6,5)', 'W_g': '(0,5)-(6,5)'}
+    return Diagram(net, place, **kw)
+
+
+def test_components_are_boxes_and_not_their_art():
+    out = _svg(GOOD)
+    # The page, two components and two net tags.
+    assert out.count('<rect') == 1 + 2 + 2
+    assert '<path' not in out
+
+
+def test_every_connected_pin_of_a_part_is_named():
+    out = _opamp().sketch()
+    for pin in ('inp', 'inn', 'out', 'cc'):
+        assert f'>{pin}</text>' in out
+    assert '>ee</text>' not in out                   # not in the netlist
+
+
+def test_a_supply_run_out_to_nothing_is_not_a_loose_end():
+    """Its net has one pin, so there is nothing for the wire to meet."""
+    figure = _opamp()
+    assert figure.problems() == []
+    assert RED not in figure.sketch()
+
+
+def test_wires_made_for_you_are_paler_than_the_ones_you_wrote():
+    from circuit_diagram.sketch import GENERATED, WIRE
+    out = _opamp().sketch()
+    leads = [n for n in _opamp().placements if '~' in n]
+    assert out.count(f'stroke="{GENERATED}"') == len(leads)
+    assert out.count(f'stroke="{WIRE}"') == 4        # W_fb, W_o, W_l, W_g
+    filled = Diagram(NETLIST, {'V1': '(0,0)-(0,3)', 'R1': '(4,0)-(4,3)'})
+    assert filled.sketch().count(f'stroke="{GENERATED}"') == 2
+
+
+def test_a_net_in_two_pieces_has_two_tags():
+    assert _svg(GOOD).count('>b</text>') == 1
+    assert _svg(BROKEN).count('>b</text>') == 2
+
+
+def test_the_grid_is_numbered_past_everything_drawn():
+    out = _svg(GOOD)
+    for n in range(-1, 6):                           # x runs from 0 to 4
+        assert f'>{n}</text>' in out
+
+
+def test_every_kind_of_figure_sketches():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from figures import annotations, book, opamps
+    figures = [make() for make in annotations.FIGURES.values()]
+    figures += [make() for make, _ in opamps.FIGURES.values()]
+    figures += [book.figure(name) for name in book.names()]
+    for figure in figures:
+        out = figure.sketch()
+        assert ET.fromstring(out).tag.endswith('svg')
+        assert RED not in out, figure.title
+
+
+# --- the finished figure on a grid --------------------------------------------
+
+def _grid_group(svg):
+    space = '{http://www.w3.org/2000/svg}'
+    return next((g for g in ET.fromstring(svg).iter(f'{space}g')
+                 if g.get('id') == 'grid'), None)
+
+
+def test_a_grid_is_only_there_when_asked_for():
+    figure = Diagram(NETLIST, GOOD)
+    assert _grid_group(figure.svg()) is None
+    assert figure.svg() == figure.svg(grid=False)
+    assert _grid_group(figure.svg(grid=True)) is not None
+
+
+def test_a_grid_adds_only_the_background():
+    """The figure in front of it is drawn exactly as it is without one."""
+    figure = Diagram(NETLIST, GOOD)
+    plain, grid = figure.svg(), figure.svg(grid=True)
+    assert plain[plain.index('<g id="V1'):] == grid[grid.index('<g id="V1'):]
+    assert '<text' not in grid                       # outlines: no font needed
+
+
+def _grid_lines(figure):
+    """Where the vertical lines are, in the drawing's own units."""
+    path = _grid_group(figure.svg(grid=True))[0].get('d')
+    parts = path.replace('M ', '').split()
+    return [float(a.split(',')[0]) for a, b in zip(parts, parts[1:]) if b == 'V']
+
+
+def test_the_grid_is_in_the_coordinates_that_were_written():
+    """At component_scale 2 the drawing is half the size, and so is a cell."""
+    import pytest
+    one, two = (_grid_lines(Diagram(NETLIST, GOOD, component_scale=k))
+                for k in (1.0, 2.0))
+    assert [b - a for a, b in zip(one, one[1:])] == pytest.approx(
+        [1.0] * (len(one) - 1))
+    assert [b - a for a, b in zip(two, two[1:])] == pytest.approx(
+        [0.5] * (len(two) - 1))
+    assert 0.0 in one and 0.0 in two
+
+
+def test_draw_takes_a_grid(tmp_path):
+    from circuit_diagram import draw
+    figure = draw(NETLIST, GOOD, tmp_path / 'g.svg', grid=True)
+    assert (tmp_path / 'g.svg').read_text(encoding='utf-8') == figure.svg(grid=True)

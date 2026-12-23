@@ -5,17 +5,22 @@ is the only place output size is decided.
 """
 from __future__ import annotations
 
+import math
 from xml.sax.saxutils import escape
 
 from .layout import Drawing, bounds, build
 from .model import Circuit
 from .place import Placement
-from .style import SCALE
+from .style import GRID, GRID_NUMBER, GRID_NUMBER_SIZE, SCALE
 from .symbols import Circle, Path, Primitive
+from .text import typeset
 from .validate import check
 
 #: Blank space around the circuit, in grid units.
 MARGIN = 0.9
+
+#: What a coordinate grid adds to the left and the top, for its numbers.
+GRID_STRIP = 0.5
 
 
 def _fmt(v: float) -> str:
@@ -38,11 +43,52 @@ def _primitive(p: Primitive) -> str:
     raise TypeError(f"cannot render {type(p).__name__}")
 
 
+def _grid(x0: float, y0: float, x1: float, y1: float,
+          per_unit: float) -> list[str]:
+    """Every whole placement coordinate as a line, numbered along the top and
+    the left. The numbers are outlines, like every other label, so the figure
+    still needs no font."""
+    left, top = x0 + GRID_STRIP, y0 + GRID_STRIP
+    # Numbered every 1, 2, 5 ... lines, whichever leaves them room.
+    step = next(n for n in (1, 2, 5, 10, 20, 50, 100, 1000)
+                if n / per_unit >= 0.42 or n == 1000)
+
+    def ticks(lo: float, hi: float) -> range:
+        return range(math.ceil(lo * per_unit - 1e-9),
+                     math.floor(hi * per_unit + 1e-9) + 1)
+
+    lines, numbers = [], []
+
+    def number(value: int, x: float, y: float) -> None:
+        """``value`` set with its middle at ``(x, y)``."""
+        if value % step:
+            return
+        text = typeset(rf"\mathrm{{{value}}}", GRID_NUMBER_SIZE)
+        if x + text.width / 2 > x1 or y + text.height / 2 > y1:
+            return                              # it would run off the page
+        numbers.append(
+            f'<path transform="translate({_fmt(x - text.x0 - text.width / 2)},'
+            f'{_fmt(y - text.y0 - text.height / 2)})" d="{text.d}" '
+            f'fill="{GRID_NUMBER}"/>')
+
+    for i in ticks(left, x1):
+        x = i / per_unit
+        lines.append(f"M {_fmt(x)},{_fmt(top)} V {_fmt(y1)}")
+        number(i, x, y0 + GRID_STRIP / 2)
+    for i in ticks(top, y1):
+        y = i / per_unit
+        lines.append(f"M {_fmt(left)},{_fmt(y)} H {_fmt(x1)}")
+        number(i, x0 + GRID_STRIP / 2, y)
+    return ['<g id="grid">',
+            f'<path d="{" ".join(lines)}" fill="none" stroke="{GRID}" '
+            f'stroke-width="0.02"/>', *numbers, "</g>"]
+
+
 def to_svg(circuit: Circuit, placements: dict[str, Placement],
            scale: float = SCALE, title: str | None = None,
            validate: bool = True, background: str | None = "#ffffff",
            label_sides: dict[str, str] | None = None,
-           annotations=(), **dress) -> str:
+           annotations=(), grid: float | None = None, **dress) -> str:
     """Render a placed circuit to an SVG document.
 
     The art is black-on-white, so a white ``background`` is the default. Pass
@@ -50,6 +96,10 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
 
     Corner rounding is not a parameter: it is art, always on, at
     ``style.CORNER_RADIUS``. See ``layout.build``.
+
+    ``grid`` draws the coordinate grid behind the figure. It is how many
+    placement units make one unit of the drawing -- the ``component_scale`` the
+    placement was shrunk by -- so the numbers are the ones that were written.
 
     ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
     ``label_offsets`` and ``boxes``.
@@ -61,6 +111,8 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
                              **dress)
     x0, y0, x1, y1 = bounds(circuit, placements, drawing)
     x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
+    if grid:
+        x0, y0 = x0 - GRID_STRIP, y0 - GRID_STRIP
     w, h = (x1 - x0) * scale, (y1 - y0) * scale
 
     out = [
@@ -76,6 +128,9 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
         f'<g transform="scale({_fmt(scale)}) '
         f'translate({_fmt(-x0)},{_fmt(-y0)})">'
     )
+
+    if grid:
+        out += _grid(x0, y0, x1, y1, grid)
 
     # Corner fillets first. They sit at bends, where nothing else is drawn, so
     # the order is not load-bearing -- but under is the safe side, and the

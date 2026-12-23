@@ -233,6 +233,12 @@ OPAMP_GLYPH_INSET = 0.23 * OPAMP_SIZE
 #: 0.32.
 OPAMP_GLYPH_OFFSET = 0.19 * OPAMP_SIZE
 
+#: The coordinate grid, behind a figure or a sketch: its lines, its numbers,
+#: and the numbers' em height. Pale enough to stay behind the black art.
+GRID = "#d5e0ec"
+GRID_NUMBER = "#4f729a"
+GRID_NUMBER_SIZE = 0.26
+
 #: The switch: how far its contacts sit either side of the centre along the
 #: axis, a contact's radius, and how far the blade -- and with it each throw of
 #: a two-way switch -- stands off the axis. Provisional: taken from the look of

@@ -134,6 +134,10 @@ grid automatic placement uses, and the size the symbols are drawn for: a
 resistor on one cell has about 1.1 units of wire each side. Sizes against the
 grid: [input.md](input.md#coordinates-and-the-grid).
 
+A point can also be named instead of repeated: `'C1': 'R1.n-(R1.n,3)'` starts
+where `R1` ends. See
+[naming a pin](input.md#naming-a-pin-instead-of-a-number).
+
 *More:* [input.md](input.md#2-place).
 
 ## 6. Placing only some
@@ -183,8 +187,8 @@ for issue in figure.problems():
 `figure.svg()` raise `ValidationError` on a mismatch, and `figure.svg(validate=False)`
 draws anyway.
 
-To find the mistake, draw the **placement diagram** — every segment named, the
-grid visible, the problems written underneath:
+To find the mistake, draw the **layout** — components as boxes on a numbered grid,
+every pin, wire and net named, the problems written underneath:
 
 ```python
 figure.sketch("rc_wrong_placement.svg")
@@ -225,7 +229,8 @@ print("problems:", figure.problems() or "none")
 print("nets:", list(figure.circuit.nets))
 
 figure.save("rc_diagram.svg")
-figure.sketch("rc_diagram_placement.svg")
+figure.save("rc_grid.svg", grid=True)            # on a numbered grid
+figure.sketch("rc_diagram_placement.svg")        # the layout: pins, wires, nets
 figure.save_schematic("rc_diagram.schematic.json")
 ```
 

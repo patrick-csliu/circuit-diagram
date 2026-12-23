@@ -353,16 +353,52 @@ The fields are listed in [components.md](components.md#opamp).
 
 ### Naming a pin instead of a number
 
-An op-amp's pins sit where its art puts them, which is rarely a round number:
-with the triangle at `(9,6)`, its upper input is at `y = 5.570688`. So that you
-never need that number, **a pin's name stands in for it anywhere a placement
-takes a coordinate**:
+Placing a part usually means repeating where another one ended. **A pin's name
+stands in for its coordinates anywhere a placement takes one**, for every
+component and every wire:
 
 | you write | it means |
 |---|---|
-| `(0,U1.inn)` | `x = 0`, level with the pin |
-| `(U1.cc,0)` | above or below the pin, at `y = 0` |
-| `U1.inn` | the pin itself |
+| `R1.n` | the pin itself: where `R1` ends |
+| `(5,R1.n)` | `x = 5`, level with that pin |
+| `(R1.n,5)` | `y = 5`, directly above or below that pin |
+
+So a circuit can be laid out from one part to the next:
+
+```python
+netlist = [
+    ('V',   'V1', ('in', '0'),   r'V_s'),
+    ('R',   'R1', ('in', 'out'), r'R'),
+    ('C',   'C1', ('out', '0'),  r'C'),
+    ('gnd', 'G1', ('0',),        None),
+]
+place = {
+    'V1': '(0,0)-(0,3)',
+    'R1': 'V1.p-(3,V1.p)',         # from V1's + pin, level with it
+    'C1': 'R1.n-(R1.n,V1.n)',      # from R1's end, down level with V1's -
+    'W1': 'V1.n-C1.n',
+    'G1': 'C1.n-(C1.n,3.8)',
+}
+```
+
+Move `V1` and everything placed from it follows.
+
+The pins go by the names [components.md](components.md) gives them:
+
+| | pins |
+|---|---|
+| most components | `p` first, `n` second, in the order of the netlist row |
+| `amp` | `in`, `out` |
+| `switch` | `p`, `a`, and `b` on a two-way one |
+| `opamp` | `inp`, `inn`, `out`, `cc`, `ee` |
+| `gnd`, `tap`, `gtap` | `p` |
+| a wire | `p` and `n`, its first and second point |
+
+#### Op-amps and two-way switches
+
+Here names are more than a convenience. An op-amp's pins sit where its art puts
+them, which is rarely a round number: with the triangle at `(9,6)`, its upper
+input is at `y = 5.570688`. Naming the pin means never needing that number:
 
 ```python
 netlist = [
@@ -387,8 +423,13 @@ place = {
 
 - **An op-amp's own wires may use it too:** `inp='(0,U1.inp)'` runs the `+`
   input's wire dead level to `x = 0`.
-- **The pins** are `inp`, `inn`, `out`, `cc` and `ee` on an op-amp, and `p`, `a`
-  and `b` on a two-way switch. No other component has pins to name.
+- **A wire between two names is a straight line.** `'W1': 'R1.n-C1.p'` runs at
+  a slant if the two are not level; go by way of a corner, as
+  `R1.n-(C1.p,R1.n)` and then `(C1.p,R1.n)-C1.p`.
+- **The order of the entries does not matter**, but two parts cannot each be
+  placed by the other. A network box has no pins to name.
+- **In a partial placement** a name means the point you wrote. Pinned components
+  may then move, and a schematic saves where they ended up.
 - **It holds at any `component_scale`.** The name is looked up again after the
   grid has shrunk, so a wire level with a pin stays level with it.
 - **A `Note` or a `Mesh` may use it**, as `Note('V_{CC}', at='(U1.cc,0)')`, and

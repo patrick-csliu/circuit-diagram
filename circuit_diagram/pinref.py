@@ -1,17 +1,23 @@
-"""Pin names as coordinates: ``U1.inn`` wherever a placement takes a number.
+"""Pin names as coordinates: ``R1.n`` wherever a placement takes a number.
 
-An op-amp's pins, and a two-way switch's contacts, sit where the art puts them,
-which is rarely a round number. Rather than have a caller work one out, a
-placement may name it::
+Writing where one part goes usually means repeating where another one ended. A
+placement may name that point instead::
 
-    'U1': OpAmp(at='(9,6)', flip=True, inp='(7.5,9)', out='(12,6)'),
-    'R1': '(0,U1.inn)-(3,U1.inn)',      # level with the pin
-    'W1': '(3,U1.inn)-U1.inn',          # and into it
+    'V1': '(0,0)-(0,3)',
+    'R1': 'V1.p-(3,V1.p)',              # from V1's first pin, level with it
+    'C1': 'R1.n-(R1.n,V1.n)',           # from R1's end, down to V1's other pin
+    'W1': 'V1.n-C1.n',
+
+and then move ``V1`` and have the rest follow. For an op-amp or a two-way switch
+it is more than a convenience: their pins sit where the art puts them, which is
+rarely a round number.
 
 In a coordinate's place a name is that pin's ``x`` or ``y``, whichever the slot
-asks for; in a point's place it is the pin itself. Names are looked up again at
-each ``component_scale``, where the grid shrinks and the art does not, so what
-was level with a pin stays level with it.
+asks for; in a point's place it is the pin itself. A component's pins are the
+ones its type declares, and a wire's two ends are ``p`` and ``n``, as they are
+for a ``Current``. Names are looked up again at each ``component_scale``, where
+the grid shrinks and the art does not, so what was level with a pin stays level
+with it.
 
 Everything after this module sees plain numbers.
 """
@@ -20,7 +26,8 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from .place import PlacementError, Point, spec_parts
+from .place import (PlacementError, Point, parse_point, parse_segment,
+                    spec_parts)
 
 _NAME = r"[^\s(),.]+\.[A-Za-z]\w*"
 _COORD = r"[^\s(),]+"
@@ -64,13 +71,16 @@ class Resolver:
     """Turns pin names into numbers for one placement, at one scale.
 
     ``factor`` multiplies every number written, as ``component_scale`` does;
-    a pin is then found from its part's scaled position and its fixed art.
+    a pin is then found from where its component is at that scale. ``circuit``
+    says what each component's pins are called.
     """
 
-    def __init__(self, entries, factor: float = 1.0) -> None:
+    def __init__(self, entries, circuit, factor: float = 1.0) -> None:
         self._entries = dict(entries or {})
+        self._circuit = circuit
         self._factor = factor
-        self._pins: dict[str, dict[str, Point]] = {}
+        self._parts: dict[str, dict[str, Point]] = {}
+        self._ends: dict[tuple[str, int], Point] = {}
         self._working: list[str] = []
 
     def entry(self, value, where: str):
@@ -87,7 +97,9 @@ class Resolver:
                     isinstance(v, (tuple, list)) for v in value):
                 return (self._coord(value[0], 0, where),
                         self._coord(value[1], 1, where))
-            return tuple(self.entry(v, where) for v in value)
+            # A pair of points, either of which may be a pin by name alone.
+            return tuple(self._point(v.strip(), where) if _is_name(v)
+                         else self.entry(v, where) for v in value)
         points = getattr(value, "POINTS", ())
         return replace(value, **{
             f: self.entry(getattr(value, f), f"{where}.{f}")
@@ -119,45 +131,80 @@ class Resolver:
 
     def _pin(self, text: str, where: str) -> Point:
         name, pin = text.split(".")
-        pins = self._pins_of(name, text, where)
+        entry = self._entries.get(name)
+        if entry is None:
+            raise PlacementError(
+                f"{where}: {text!r} names a pin of {name!r}, which is not in "
+                f"the placement")
+        if isinstance(entry, tuple(spec_parts().values())):
+            pins = list(entry.POINTS[1:])
+        elif hasattr(entry, "POINTS"):
+            raise PlacementError(
+                f"{where}: {text!r} names a pin of {name!r}, which is a "
+                f"network box and has none")
+        else:
+            comp = self._circuit.components.get(name)
+            pins = list(comp.connected_pins if comp else ("p", "n"))
         if pin not in pins:
             raise PlacementError(
                 f"{where}: {name!r} has no pin {pin!r}; its pins are "
                 f"{', '.join(pins)}")
-        return pins[pin]
+        if hasattr(entry, "POINTS"):
+            return self._part(name, entry)[pin]
+        return self._end(name, entry, pins.index(pin), pin)
 
-    def _pins_of(self, name: str, text: str, where: str) -> dict[str, Point]:
-        if name in self._pins:
-            return self._pins[name]
-        part = self._entries.get(name)
-        kinds = spec_parts()
-        if not isinstance(part, tuple(kinds.values())):
-            what = ("is not in the placement" if part is None
-                    else "is not placed by one")
+    def _enter(self, what: str) -> None:
+        if what in self._working:
             raise PlacementError(
-                f"{where}: {text!r} names a pin of {name!r}, which {what}. "
-                f"Only a part placed by "
-                f"{' or '.join(c.__name__ for c in kinds.values())} has pins "
-                f"to name")
-        if name in self._working:
-            raise PlacementError(
-                f"{name}.at depends on its own pins: "
-                f"{' -> '.join([*self._working, name])}")
-        self._working.append(name)
-        # Its pins follow from where it is, never from where its wires go.
-        bare = replace(part, **{f: None for f in part.POINTS if f != "at"},
-                       at=self.entry(part.at, f"{name}.at"))
-        bare.check(name)
-        self._working.pop()
-        self._pins[name] = bare.pins(name)
-        return self._pins[name]
+                f"{what} is placed by itself: "
+                f"{' -> '.join([*self._working, what])}")
+        self._working.append(what)
+
+    def _part(self, name: str, part) -> dict[str, Point]:
+        """The pins of an op-amp or a two-way switch, which follow from where
+        it is and never from where its wires go."""
+        if name not in self._parts:
+            self._enter(name)
+            bare = replace(part, **{f: None for f in part.POINTS if f != "at"},
+                           at=self.entry(part.at, f"{name}.at"))
+            bare.check(name)
+            self._working.pop()
+            self._parts[name] = bare.pins(name)
+        return self._parts[name]
+
+    def _end(self, name: str, entry, index: int, pin: str) -> Point:
+        """One end of a component or a wire placed along a segment.
+
+        One end, not the segment: ``'R1': '(0,3)-(3,R1.p)'`` is level with its
+        own start, which is only a circle if the whole of it is asked for."""
+        if (name, index) not in self._ends:
+            self._enter(f"{name}.{pin}")
+            self._ends[name, index] = parse_point(
+                self.entry(self._written(name, entry, index), name), name)
+            self._working.pop()
+        return self._ends[name, index]
+
+    @staticmethod
+    def _written(name: str, entry, index: int):
+        """The point at one end of a placement entry, as it was written."""
+        if isinstance(entry, str):
+            match = _IS_SEGMENT.fullmatch(entry) or _IS_POINT.fullmatch(entry)
+            points = match.groups() if match else ()
+        elif any(isinstance(v, (tuple, list)) for v in entry):
+            points = entry
+        else:
+            points = (entry,)
+        if index < len(points):
+            return points[index]
+        parse_segment(entry, name)              # says what is wrong with it
+        raise PlacementError(f"{name}: cannot read placement {entry!r}")
 
 
-def resolved(entries) -> dict:
+def resolved(entries, circuit) -> dict:
     """A placement with its pin names replaced by numbers. Entries that name
     none are passed through untouched."""
     if not entries or not any(names_pins(v) for v in entries.values()):
         return entries
-    resolver = Resolver(entries)
+    resolver = Resolver(entries, circuit)
     return {name: resolver.entry(value, str(name)) if names_pins(value)
             else value for name, value in entries.items()}

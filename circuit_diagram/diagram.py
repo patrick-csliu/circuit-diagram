@@ -65,8 +65,8 @@ class Diagram:
         #: those are looked up again at each scale, and saved as written.
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
-        placement, self.boxes = split(resolved(placement))
         self.circuit: Circuit = parse_netlist(netlist)
+        placement, self.boxes = split(resolved(placement, self.circuit))
         self._filled: set[str] = set()
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
@@ -109,18 +109,14 @@ class Diagram:
             # orientation, which net is above, left-to-right order -- and the
             # rest is worked out around them.
             from .autoplace import solve
-            self.placements = parse_placement(
-                solve(self.circuit, placement), self.circuit)
-            self.auto = True
+            self._take_solved(solve(self.circuit, placement))
         else:
             # Nothing placed: the netlist is the whole input. This goes to
             # the vendored layout engine, which draws every planar topology
             # without exception -- see network_layout. A circuit that needs a
             # crossing raises, because crossings are not implemented.
             from .network_layout import solve
-            self.placements = parse_placement(solve(self.circuit),
-                                              self.circuit)
-            self.auto = True
+            self._take_solved(solve(self.circuit))
         self.title = title
         self.label_sides = label_sides
         self.annotations = tuple(annotations)
@@ -129,6 +125,13 @@ class Diagram:
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
         self._drawing: Drawing | None = None
+
+    def _take_solved(self, solved: dict) -> None:
+        """Use a geometry that was worked out. A pinned component may have
+        moved, so names now mean where things are, not where they were put."""
+        self.placements = parse_placement(solved, self.circuit)
+        self._entries, self._named = dict(solved), {}
+        self.auto = True
 
     # --- checking ----------------------------------------------------------
 
@@ -173,7 +176,7 @@ class Diagram:
         from .pinref import Resolver
         k = self.component_scale
         f = 1.0 / k
-        names = Resolver(self._entries, f)
+        names = Resolver(self._entries, self.circuit, f)
         annotations = tuple(_scaled_note(a, f, names)
                             for a in self.annotations)
         if k == 1.0:
@@ -198,7 +201,7 @@ class Diagram:
 
     def svg(self, *, scale: float | None = None,
             background: str | None = "#ffffff",
-            validate: bool = True) -> str:
+            validate: bool = True, grid: bool = False) -> str:
         """The SVG document, as a string.
 
         ``scale`` is SVG user units per grid unit and so sets the output's pixel
@@ -208,7 +211,9 @@ class Diagram:
         black-on-white -- pass ``None`` for a transparent document.
         ``validate=False`` renders anyway when the netlist and the placement
         disagree, which is occasionally what you want (a deliberately dangling
-        stub, say).
+        stub, say). ``grid=True`` puts a numbered coordinate grid behind the
+        figure, in the coordinates the placement was written in; for the names
+        of the wires and pins as well, see :meth:`sketch`.
         """
         self._require_placement()
         if validate:
@@ -219,19 +224,21 @@ class Diagram:
         return to_svg(self.circuit, placements, scale=scale,
                       title=self.title, validate=False,
                       background=background, label_sides=self.label_sides,
-                      annotations=annotations, **dress)
+                      annotations=annotations,
+                      grid=self.component_scale if grid else None, **dress)
 
     def sketch(self, path=None, **kw) -> str:
-        """A debug view of the *placement* -- what you wrote, not what it draws.
+        """The layout view: the *placement* you wrote, not what it draws.
 
-        Every segment labelled, every endpoint marked, the grid visible, and
-        whatever :meth:`problems` reports captioned underneath. Unlike
+        On a numbered grid, every wire by name, every component as a box with
+        its pins on it, every net tagged, and whatever :meth:`problems` reports
+        captioned underneath. Unlike
         :meth:`svg` it never validates and never raises, because the placement
         worth looking at is usually the one that does not validate.
         """
         from .sketch import sketch
         out = sketch(self.circuit, self.placements, title=self.title,
-                     boxes=self.boxes, **kw)
+                     boxes=self.boxes, **{"generated": self._filled, **kw})
         if path is not None:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(out)
@@ -308,7 +315,8 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
          text=None, label_styles: dict | None = None,
          label_offsets: dict | None = None, component_scale: float = 1.0,
          schematic_path=None, scale: float | None = None,
-         background: str | None = "#ffffff", validate: bool = True) -> Diagram:
+         background: str | None = "#ffffff", validate: bool = True,
+         grid: bool = False) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
 
     There are two, and they are independent -- ask for either or both::
@@ -335,7 +343,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       component_scale=component_scale)
     if path is not None:
         diagram.save(path, scale=scale, background=background,
-                     validate=validate)
+                     validate=validate, grid=grid)
     if schematic_path is not None:
         diagram.save_schematic(schematic_path)
     return diagram
