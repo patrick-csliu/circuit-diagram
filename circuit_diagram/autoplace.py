@@ -28,6 +28,7 @@ any hand-written one.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import product
 
 from .model import Circuit
 from .style import GROUND_STEM
@@ -126,8 +127,11 @@ class Pins:
     left: list[tuple[str, str]] = field(default_factory=list)
     #: ``(component, component)`` -- the two share a column.
     same_x: list[tuple[str, str]] = field(default_factory=list)
-    #: The net the pins put lowest, which should end up on the bottom rail.
+    #: The net the pins put lowest, which should end up on the bottom rail
+    #: unless the circuit has a ground they say nothing about.
     bottom: str | None = None
+    #: The height of every net the pins mention: its lowest point, y downward.
+    depth: dict[str, float] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return bool(self.horizontal or self.vertical or self.above
@@ -152,6 +156,8 @@ def read_pins(circuit: Circuit, placement: dict) -> Pins:
             continue              # a gnd stub or a tap point constrains nothing
         start, end = parse_segment(text, name)
         spans[name] = (start.x, start.y, end.x, end.y)
+        for net, point in zip(nets, (start, end)):
+            pins.depth[net] = max(point.y, pins.depth.get(net, point.y))
 
         if abs(end.y - start.y) >= abs(end.x - start.x):
             pins.vertical.add(name)
@@ -532,26 +538,39 @@ def _topological(arcs: set[tuple[object, object]]) -> list[object] | None:
     return out if len(out) == len(nodes) else None
 
 
-def _ground_rail(graph: NetGraph, rails: Rails, m: Multi,
-                 pins: "Pins | None" = None) -> str:
-    """Which rail sits at the bottom.
+def _bottom_nets(graph: NetGraph, pins: Pins) -> list[str]:
+    """The nets to try at the bottom, best first.
+
+    The reference net belongs there. Pins that mention it say for themselves
+    where it goes, so then the lowest net they name is the bottom. Pins that do
+    not mention it leave it where it belongs, and their own lowest net is only
+    the second choice, for when the two cannot both be had.
+    """
+    reference = _reference(graph)
+    if pins.bottom is None:
+        return [reference] if reference else []
+    if reference is None:
+        return [pins.bottom]
+    if reference in pins.depth:
+        lowest = max(pins.depth.values())
+        level = pins.depth[reference] >= lowest - 1e-9
+        return [reference if level else pins.bottom]
+    return [reference, pins.bottom]
+
+
+def _reference(graph: NetGraph) -> str | None:
+    """The circuit's ground net, if it has one.
 
     A ``gnd`` symbol says so outright. Failing that a net called ``0`` or
-    ``gnd`` is the usual convention for a reference node. Failing that, the
-    busiest rail: whatever everything else hangs from is the reference in
-    practice.
+    ``gnd`` is the usual convention for a reference node.
     """
-    if pins is not None and pins.bottom is not None:
-        return rails.of[pins.bottom]        # the pins say which net is lowest
     # Only a real ground, not any one-pin marker: a tap says which net carries a
     # terminal, not which net belongs at the bottom.
     marked = [n for _, n in graph.grounds]
     if marked:
-        return rails.of[sorted(marked)[0]]
+        return sorted(marked)[0]
     named = [n for n in sorted(graph.vertices) if n in ("0", "gnd", "GND")]
-    if named:
-        return rails.of[named[0]]
-    return max(sorted(m.rot), key=lambda r: len(m.rot[r]))
+    return named[0] if named else None
 
 
 # --- assembling the placement -----------------------------------------------
@@ -675,9 +694,12 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
             f"heights instead, or place the circuit by hand.")
 
     failures: list[LayoutError] = []
-    # First pass asks for the port convention as well; if nothing comes of it,
-    # the second drops it. The convention never costs a drawing.
-    for want_ports in (True, False):
+    # For each net that may sit at the bottom, the first pass asks for the port
+    # convention as well; if nothing comes of it, the second drops it. The
+    # convention never costs a drawing. ``None`` is the busiest rail: whatever
+    # everything else hangs from is the reference in practice.
+    for bottom, want_ports in product(_bottom_nets(graph, pins) or [None],
+                                      (True, False)):
         rail_m, rails = contracted()
         extra = _port_arcs(circuit, rail_m, pinned) if want_ports else []
         try:
@@ -686,7 +708,8 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
         except LayoutError as exc:
             failures.append(exc)
             continue
-        source = _ground_rail(graph, rails, rail_m, pins)
+        source = (rails.of[bottom] if bottom is not None else
+                  max(sorted(rail_m.rot), key=lambda r: len(rail_m.rot[r])))
 
         best: tuple[int, dict[str, str]] | None = None
         for outer in _outer_faces(rail_m, source):
@@ -775,7 +798,10 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
 
     # A ground hangs from a junction on its rail -- the one nearest the centre
     # of the whole figure, a tie going right -- and never from one where a
-    # branch already runs downward. Same rule as network_layout._stub.
+    # branch already runs downward. Same rule as network_layout._stub. Where
+    # every junction has one, which takes pins that hold the ground up, it hangs
+    # between two of them, or off a lead to the side if there is only one. With
+    # a component on either side as well, only the space above is left.
     everywhere = [cols[n] * PITCH for n in orig if n not in rails.inside]
     everywhere += [x for rail in span.values() for lo_hi in rail.values()
                    for x in lo_hi]
@@ -786,16 +812,28 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
         below = {cols[n] * PITCH for n, (u, v) in orig.items()
                  if n not in rails.inside and net in (u, v)
                  and y_of[rails.of[v if u == net else u]] > y}
-        junctions = [x for x in (at[rail][net] or [span[rail][net][0]])
-                     if x not in below] or [span[rail][net][1]]
-        x = min(junctions, key=lambda q: (abs(q - centre), -q))
+        xs = at[rail][net] or [span[rail][net][0]]
+        spots = [x for x in xs if x not in below] \
+            or [(p + q) / 2.0 for p, q in zip(xs, xs[1:]) if q - p > 1e-9]
+        drop = GND_STUB
+        if not spots:
+            order = order_of[rail]
+            if net == order[-1]:
+                spots = [xs[-1] + PITCH / 2.0]
+            elif net == order[0]:
+                spots = [xs[0] - PITCH / 2.0]
+            if spots:
+                out[f"W_{name}_side"] = _segment((xs[0], y), (spots[0], y))
+            else:
+                spots, drop = xs, -GND_STUB
+        x = min(spots, key=lambda q: (abs(q - centre), -q))
         comp = circuit.components[name]
         if comp.type.open_terminal:
             # A tap is a point: the ground's drop as a wire, the tap at its end.
-            out[f"W_{name}_lead"] = _segment((x, y), (x, y + GND_STUB))
-            out[name] = f"({x:g},{y + GND_STUB:g})"
+            out[f"W_{name}_lead"] = _segment((x, y), (x, y + drop))
+            out[name] = f"({x:g},{y + drop:g})"
         else:
-            out[name] = _segment((x, y), (x, y + GND_STUB))
+            out[name] = _segment((x, y), (x, y + drop))
 
     _check_pins(pins, out, rails, y_of)
     return out

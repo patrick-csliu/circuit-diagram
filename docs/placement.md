@@ -111,7 +111,9 @@ outranks every convention.
   bare stretch between two, which reads as a stray wire. Of the junctions on
   the lowest row it takes the one nearest the centre of the *whole figure*, a
   tie going right, and skips any where a wire already runs downward. Both
-  solvers follow this; a ground you place yourself is never moved;
+  solvers follow this. Where pins hold the ground up and every junction has a
+  part below it, it hangs clear of them instead: between two, or off a short lead
+  to the side. A ground you place yourself is never moved;
 - **ports at the edges** — one port on the left, two at the left and right, more
   spread first-to-last;
 - **a lone independent source on the left**, but only when no port is competing
@@ -186,7 +188,11 @@ not coordinates, and the rest is worked out around them:
 | which end has the smaller `y` | which of its two nets is the upper one |
 | two upright pins share an `x` | put them in the same column |
 | one upright pin is left of another | keep that left-to-right order |
-| the lowest pinned net | that net's rail goes at the bottom |
+| the lowest pinned net | that net's rail goes at the bottom, when a pinned component touches the ground or the circuit has none |
+
+**The ground stays at the bottom** unless the pins say otherwise. Pins that touch
+its net decide where it goes; pins that do not touch it leave it at the bottom,
+and move it only if they cannot hold otherwise.
 
 ```python
 Diagram(netlist, {

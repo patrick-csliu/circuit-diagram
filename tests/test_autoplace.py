@@ -111,6 +111,74 @@ def test_a_multi_pin_component_is_refused():
         solve(parse_netlist([('opamp', 'U1', ('a', 'b', 'c'), None)]))
 
 
+# --- where the ground goes when only some of the circuit is pinned ----------
+
+GROUNDED = [
+    ('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
+    ('R', 'R2', ('b', '0'), None), ('C', 'C1', ('b', '0'), None),
+    ('gnd', 'G1', ('0',), None),
+]
+RING = [
+    ('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
+    ('R', 'R2', ('b', 'c'), None), ('R', 'R3', ('c', '0'), None),
+    ('gnd', 'G1', ('0',), None),
+]
+
+
+def _under_the_ground(placed, name='G1'):
+    """What else is drawn along the ground symbol's stem."""
+    stem = placed[name]
+    x, top, foot = stem.start.x, *sorted((stem.start.y, stem.end.y))
+    return [n for n, p in placed.items() if n != name
+            and p.start.x == p.end.x == x
+            and min(p.start.y, p.end.y) < foot
+            and max(p.start.y, p.end.y) > top]
+
+
+def _completed(netlist, pins):
+    circuit = parse_netlist(netlist)
+    placed = parse_placement(solve(circuit, pins), circuit)
+    assert problems(circuit, placed) == []
+    assert _crosses(placed) == []
+    return placed
+
+
+@pytest.mark.parametrize('r1', ['(0,0)-(0,3)', '(0,3)-(0,0)', '(0,0)-(3,0)'])
+def test_pins_that_leave_the_ground_out_leave_it_at_the_bottom(r1):
+    """R1 does not touch the ground, so where it goes says nothing about it."""
+    placed = _completed(GROUNDED, {'R1': r1})
+    rail = placed['G1'].start.y
+    assert rail == max(max(p.start.y, p.end.y)
+                       for n, p in placed.items() if n != 'G1')
+    assert _under_the_ground(placed) == []
+
+
+def test_pins_may_still_hold_the_ground_up():
+    """The source upside down puts net 0 above net a, and that is kept. Every
+    junction on the ground then has a part below it, so it hangs between two."""
+    placed = _completed(GROUNDED, {'V1': '(0,3)-(0,0)'})
+    assert placed['V1'].end.y < placed['V1'].start.y
+    assert _under_the_ground(placed) == []
+
+
+@pytest.mark.parametrize('netlist', [GROUNDED, RING])
+def test_nothing_is_ever_drawn_under_the_ground(netlist):
+    """Every pair of parts, each pinned every way round."""
+    from itertools import combinations, product
+    parts = [row[1] for row in netlist if row[0] != 'gnd']
+    ways = ('(0,0)-(0,3)', '(0,3)-(0,0)', '(0,0)-(3,0)')
+    drawn = 0
+    for (a, b), (p, q) in product(combinations(parts, 2),
+                                  product(ways, ways)):
+        try:
+            placed = _completed(netlist, {a: p, b: q})
+        except LayoutError:
+            continue                # pins that cannot all hold are refused
+        drawn += 1
+        assert _under_the_ground(placed) == [], (a, p, b, q)
+    assert drawn > 10
+
+
 # --- through Diagram --------------------------------------------------------
 
 def test_diagram_places_a_bare_netlist():
