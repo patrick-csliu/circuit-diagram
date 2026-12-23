@@ -79,6 +79,7 @@ Figures to look at, not assertions. This writes `out/`:
 | `out/annotations/` | the dressing: voltage marks and their spans and offset, current arrows, mesh loops, notes, labels on several lines, terminals and the grey run-out, text styles, network boxes, the two-way switch, `component_scale` |
 | `out/opamps/` | op-amp circuits placed with pin names: every wire should run straight into its pin |
 | `out/coupling/` | circuits with mutual inductance |
+| `out/parts/` | circuits with parts from `examples/parts/`: every wire should meet them with no gap |
 | `out/layouts/` | figures seen both ways: `sketch()`, and `svg(grid=True)` |
 | `out/book/` | the reference book's figures redrawn, `book-N` for figure N, each captioned with what it leaves out |
 | `out/topologies/` | 24 circuits placed from their netlists alone: chains, bundles, ladders with bridges, grids, a high-degree hub, a tree, a non-2-connected circuit, and seeded random planar circuits |
@@ -103,6 +104,7 @@ The sources live in `figures/`:
 | `figures/annotations.py` | the dressing sheets |
 | `figures/opamps.py` | the op-amp circuits |
 | `figures/coupling.py` | the mutual-inductance circuits |
+| `figures/parts.py` | circuits with parts drawn in SVG files |
 | `figures/layouts.py` | the coordinate views |
 | `figures/book.py` | the book figures, as data, and `figure(name)` to draw one |
 | `figures/topologies.py` | the circuit catalogue |
@@ -200,6 +202,10 @@ block. **Each line** of it is drawn on the base circuit, side by side with the
 others. A line holds annotations, settings of `draw`, a netlist row or a mapping
 of places; a row or a place takes over the base's one of that name, or is added.
 Options longer than a line are parted by blank lines.
+
+A block that opens ` ```xml diode.svg ` is a file of that name, which the blocks on
+its page can load. `<!-- sizes -->` is a picture of the built-in symbols at one
+scale. Both are for `docs/parts.md`.
 
 The tutorial is made of ` ```python step ` blocks: **one session**, run from top to
 bottom, each showing the figures it writes and what it prints.

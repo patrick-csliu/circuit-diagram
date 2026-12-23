@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20">
+  <!-- A diode and the light it gives off. Conducts from p to n. -->
+  <circle id="pin1-p" cx="0" cy="10" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-n" cx="10" cy="10" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,6 L 10,10 L 0,14 Z  M 10,6 V 14  M 4,4 L 7,1  M 5,1 H 7 V 3  M 7,6 L 10,3  M 8,3 H 10 V 5"
+        fill="none" stroke="black" stroke-width="0.6"/>
+</svg>

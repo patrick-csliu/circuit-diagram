@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from figures import (annotations, book, components,   # noqa: E402
-                     coupling, layouts, octilinear, opamps, topologies)
+                     coupling, layouts, octilinear, opamps, parts, topologies)
 
 
 def build(out: Path) -> dict:
@@ -31,6 +31,7 @@ def build(out: Path) -> dict:
         "annotations": annotations.build(out / "annotations"),
         "opamps": opamps.build(out / "opamps"),
         "coupling": coupling.build(out / "coupling"),
+        "parts": parts.build(out / "parts"),
         "layouts": layouts.build(out / "layouts"),
         "book": book.build(out / "book"),
         "topologies": topologies.build(out / "topologies"),
@@ -157,6 +158,13 @@ should face each other, and every label should stand clear of the marks. The las
 two are worked out from their netlists alone. The sources are in
 <code>figures/coupling.py</code>.</p>
 <div class="grid">{_tiles("coupling", made["coupling"], coupling.captions())}</div>
+
+<h2>Components of your own</h2>
+<p class="note">Types drawn in SVG files, in <code>examples/parts/</code>, and
+used like the built-in ones. A wire should meet each with no gap and nothing
+showing inside it, and its lines should match the symbols beside it. The sources
+are in <code>figures/parts.py</code>.</p>
+<div class="grid">{_tiles("parts", made["parts"], parts.captions())}</div>
 
 <h2>Coordinates</h2>
 <p class="note">Two ways to read a figure's coordinates.

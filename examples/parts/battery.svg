@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 10" data-like="V">
+  <!-- The long plate, p, is the positive one. Laid out as a voltage source is. -->
+  <circle id="pin1-p" cx="0" cy="5" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-n" cx="4" cy="5" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,0 V 10  M 4,3 V 7"
+        fill="none" stroke="black" stroke-width="0.6"/>
+</svg>

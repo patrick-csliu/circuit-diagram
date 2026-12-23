@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <!-- Base, collector, emitter. -->
+  <circle id="pin1-b" cx="0" cy="5" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-c" cx="6" cy="0" r="0.5" fill="#d85a30"/>
+  <circle id="pin3-e" cx="6" cy="10" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,5 H 3  M 3,1 V 9  M 3,4 L 6,1 V 0  M 3,6 L 6,9 V 10"
+        fill="none" stroke="black" stroke-width="0.6"/>
+  <path d="M 6,9 L 5,7 L 4,8 Z"/>
+</svg>

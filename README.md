@@ -203,6 +203,7 @@ diagrams and the code for each: `pip install -e ".[docs]"`, then `mkdocs serve`.
 | [docs/placement.md](docs/placement.md) | the layout engine, its conventions, pinning, wire filling |
 | [docs/schematic.md](docs/schematic.md) | the schematic file format |
 | [docs/validation.md](docs/validation.md) | how a drawing is checked, and what each issue means |
+| [docs/parts.md](docs/parts.md) | component types of your own, from an SVG drawing |
 | [docs/settings.md](docs/settings.md) | every figure setting, side by side: scale, background, grid |
 | [docs/annotations.md](docs/annotations.md) | labels, the four annotations (voltage, current, mesh, note), text styles |
 | [docs/art.md](docs/art.md) | the fixed art and where each value came from |

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 4" data-replace="true">
+  <!-- The rectangular resistor. Takes over the built-in R in a figure that is given it. -->
+  <circle id="pin1-p" cx="0" cy="2" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-n" cx="10" cy="2" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,0 H 10 V 4 H 0 Z"
+        fill="none" stroke="black" stroke-width="0.6"/>
+</svg>

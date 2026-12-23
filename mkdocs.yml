@@ -50,6 +50,7 @@ markdown_extensions:
       slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
   - pymdownx.highlight
   - pymdownx.superfences
+  - pymdownx.tabbed: {alternate_style: true}
 
 validation:
   links:
@@ -71,6 +72,7 @@ nav:
   - Guide:
       - What you write: input.md
       - Components: components.md
+      - Make your own part: parts.md
       - Placement: placement.md
       - Annotations: annotations.md
       - Figure settings: settings.md

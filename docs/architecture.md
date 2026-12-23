@@ -66,13 +66,17 @@ through them.
 
 | module | what it does |
 |---|---|
-| `components.py` | The registry of component types: pins, optional pins, colour, whether it is a relation. See [components.md](components.md). |
+| `components.py` | The registry of component types: pins, optional pins, colour, whether it is a relation, how layout treats it (its behaviour) and its measurements. Other modules ask the type, not its name. See [components.md](components.md). |
 | `model.py` | Turns netlist rows into a `Circuit` of `Component`s and `Net`s, and rejects bad rows — unknown type, wrong pin count, duplicate name. |
 | `place.py` | Turns placement strings like `"(0,3)-(3,3)"` into `Placement` segments — or a single point `"(4,1.5)"` for a tap — checks each is long enough for its body, and treats names not in the netlist as wires. |
 | `box.py` | `Box`, a network drawn as a labelled rectangle: placement-only, like a wire, with a port on each side it is given. |
 | `opamp.py` | `OpAmp`, which places an op-amp: where the triangle goes and where each pin's wire runs to. Works out the pins and emits the wires. |
 | `pinref.py` | Lets a coordinate name a pin of another entry, as `R1.n`, and looks it up, at whatever scale the figure is drawn. |
 | `switch.py` | `Switch`, which does the same for a two-way switch. |
+| `part.py` | `Part`, a component type of the user's own: checks the rules, and turns the shape into a `ComponentType` that carries it as its `art`. The types belong to one `Circuit`; the registry is never changed. |
+| `part_svg.py` | Reads a part from an SVG drawing, writes the starter file, and draws the preview. |
+| `outline.py` | Reads SVG path data into plain segments, and measures them: bounds, distance to a point, whether an edge or a tip meets a wire. |
+| `at.py` | `At`, which places a three-pin part. It is given its part by `bind()`, once the netlist says which one it is. |
 
 ### 3. Working out geometry
 

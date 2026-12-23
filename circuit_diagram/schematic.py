@@ -149,6 +149,21 @@ def _placement_from(entries: dict) -> dict:
     return out
 
 
+def _parts_from(rows) -> list:
+    """The component types of the user's own that a file carries."""
+    from .part import Part, PartError
+    out = []
+    for row in rows:
+        if isinstance(row, Part):
+            out.append(row)          # already one: this function's own output,
+            continue                 # handed back in
+        try:
+            out.append(Part(**row))
+        except (TypeError, PartError) as error:
+            raise SchematicError(f"cannot read the parts: {error}") from None
+    return out
+
+
 def _annotations_from(rows) -> tuple:
     out = []
     for row in rows:
@@ -205,6 +220,13 @@ def to_schematic(figure) -> dict:
     out = {"version": SCHEMATIC_VERSION}
     if figure.title is not None:
         out["title"] = figure.title
+    # The shape of every type of the user's own, so that the file draws the same
+    # figure wherever it is opened.
+    used = {c.type.name for c in figure.circuit.components.values()}
+    own = [t.art.as_dict() for name, t in figure.circuit.types.items()
+           if name in used]
+    if own:
+        out["parts"] = own
     out["netlist"] = netlist_rows(figure.circuit)
     # An op-amp or a two-way switch writes the object it was placed by, not the
     # lead wires that were generated from it -- those come back when the file is read.
@@ -257,7 +279,7 @@ def load_schematic(source) -> dict:
 
     ``source`` is a path, or an already-loaded dict -- so a caller can edit one
     in memory without a round trip through the disk. The result always has
-    ``netlist`` and ``placement``; ``title``, ``label_sides`` and
+    ``netlist`` and ``placement``; ``title``, ``parts``, ``label_sides`` and
     ``annotations`` appear only if the file carried them.
     """
     if isinstance(source, dict):
@@ -297,6 +319,8 @@ def load_schematic(source) -> dict:
     for key in ("title", "label_sides", "component_scale"):
         if key in data:
             out[key] = data[key]
+    if "parts" in data:
+        out["parts"] = _parts_from(data["parts"])
     if "text" in data:
         out["text"] = _style_from(data["text"], "'text'")
     if "label_styles" in data:
@@ -316,12 +340,12 @@ _HOLE = chr(0) + "row" + chr(0)
 
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
-_ORDER = ("version", "title", "netlist", "placement", "component_scale",
+_ORDER = ("version", "title", "parts", "netlist", "placement", "component_scale",
           "label_sides", "text", "label_styles", "label_offsets",
           "annotations")
 
 #: Written one per line rather than one field per line.
-_BY_ROW = ("netlist", "annotations")
+_BY_ROW = ("parts", "netlist", "annotations")
 
 
 def write_schematic(path, data: dict) -> None:
@@ -389,7 +413,8 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
                      text=parts.get("text"),
                      label_styles=parts.get("label_styles"),
                      label_offsets=parts.get("label_offsets"),
-                     component_scale=parts.get("component_scale", 1.0))
+                     component_scale=parts.get("component_scale", 1.0),
+                     parts=parts.get("parts"))
     if path is not None:
         if sketch:
             figure.sketch(path, **kw)

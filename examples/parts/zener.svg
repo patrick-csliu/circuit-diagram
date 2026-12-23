@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 10">
+  <!-- Conducts from p to n, and holds its voltage the other way. -->
+  <circle id="pin1-p" cx="0" cy="5" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-n" cx="12" cy="5" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,0 L 10,5 L 0,10 Z  M 12,0 L 10,1 V 9 L 8,10  M 10,5 H 12"
+        fill="none" stroke="black" stroke-width="0.6"/>
+</svg>

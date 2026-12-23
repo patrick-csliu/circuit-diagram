@@ -49,6 +49,7 @@ pip install -e .
 | learn it step by step | [Tutorial](tutorial.md) |
 | know every way to write something | [What you write](input.md) |
 | look up a component | [Every component](gallery/components.md) |
+| use a component that is not built in | [Make your own part](parts.md) |
 | move things to where you want them | [Placement](placement.md) |
 | change the size, background or spacing | [Figure settings](settings.md) |
 | look up a function or an argument | [API](api.md) |

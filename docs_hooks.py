@@ -29,6 +29,10 @@ the same to the placement. Options longer than a line are parted by blank lines.
 ``step`` blocks are one session, run in order down the page as a reader would.
 Each shows the figures it writes, if any, and what it prints.
 
+A block that opens ` ```xml diode.svg ` is a file of that name, there for every
+block on the page to load. ``<!-- sizes -->`` becomes a picture of the built-in
+symbols beside a part, at one scale.
+
 ``<!-- gallery -->`` becomes a card for every figure on the
 gallery pages.
 """
@@ -48,6 +52,7 @@ GALLERY = ("basic", "placing", "labels", "opamps", "switches", "coupling",
            "sources")
 
 _FENCE = re.compile(r"^```python (draw|row|base|compare|step)\n(.*?)^```$", re.S | re.M)
+_FILE = re.compile(r"^```xml (\S+\.svg)\n(.*?)^```$", re.S | re.M)
 _HEADING = re.compile(r"^##+ (.+)$", re.M)
 
 
@@ -76,28 +81,36 @@ class Block:
     printed: str = ""
 
 
-def run(code: str) -> tuple[str, str, dict]:
+def _put(files: dict[str, str], folder: Path) -> None:
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+
+
+def run(code: str, files: dict[str, str] | None = None
+        ) -> tuple[str, str, dict]:
     """Run an example as a reader would.
 
     Returns the figure's name, its SVG and the names the example defined.
     """
     names = {"__name__": "__main__"}
     with tempfile.TemporaryDirectory() as folder:
-        written, _printed = run_step(code, names, Path(folder))
+        _put(files or {}, Path(folder))
+        written, _printed = run_step(code, names, Path(folder), files or {})
     if len(written) != 1:
         raise ValueError(f"an example must write one figure, not "
                          f"{len(written)}:\n{code}")
     return *written[0], names
 
 
-def run_step(code: str, names: dict, folder: Path):
+def run_step(code: str, names: dict, folder: Path, given=()):
     """Run one block in `folder`, with and into `names`.
 
     Returns the figures it wrote, as (file name, SVG) in the order the code
-    names them, and what it printed.
+    names them, and what it printed. ``given`` are files the page put there.
     """
     for old in folder.glob("*.svg"):
-        old.unlink()
+        if old.name not in given:
+            old.unlink()
     home, printed = os.getcwd(), io.StringIO()
     os.chdir(folder)                    # an example writes where it is run
     try:
@@ -105,7 +118,8 @@ def run_step(code: str, names: dict, folder: Path):
             exec(compile(code, "<example>", "exec"), names)
     finally:
         os.chdir(home)
-    written = sorted(folder.glob("*.svg"), key=lambda f: code.find(f.name))
+    written = sorted((f for f in folder.glob("*.svg") if f.name not in given),
+                     key=lambda f: code.find(f.name))
     return ([(f.name, f.read_text(encoding="utf-8")) for f in written],
             printed.getvalue())
 
@@ -140,6 +154,7 @@ def run_option(base: dict, option: str) -> str:
             if isinstance(places, dict):
                 placement = {**(placement or {}), **places}
         settings.setdefault("placement", placement)
+        settings.setdefault("parts", base.get("parts"))
         settings["label_sides"] = {**base.get("label_sides", {}),
                                    **settings.get("label_sides", {})}
         output = {name: settings.pop(name) for name in
@@ -157,7 +172,9 @@ def run_option(base: dict, option: str) -> str:
 def blocks(page: str, markdown: str) -> list[Block]:
     """Run every block on a page, in order."""
     out, base, session, count = [], None, {"__name__": "__main__"}, 0
+    files = dict(_FILE.findall(markdown))
     with tempfile.TemporaryDirectory() as folder:
+        _put(files, Path(folder))
         for match in _FENCE.finditer(markdown):
             kind, code = match.groups()
             above = _HEADING.findall(markdown[:match.start()])
@@ -168,13 +185,14 @@ def blocks(page: str, markdown: str) -> list[Block]:
                 drawn = [(f"option-{count + i}.svg", option, run_option(base, option))
                          for i, option in enumerate(options(code))]
             elif kind == "step":
-                written, printed = run_step(code, session, Path(folder))
+                written, printed = run_step(code, session, Path(folder),
+                                            files)
                 drawn = [(f"{len(out)}-{name}", name, svg) for name, svg in written]
             elif kind == "row":
                 name, svg = run_row(code)
                 drawn = [(name, title, svg)]
             else:
-                name, svg, names = run(code)
+                name, svg, names = run(code, files)
                 drawn = [(name, title, svg)]
                 if kind == "base":
                     base = names
@@ -191,6 +209,17 @@ def blocks(page: str, markdown: str) -> list[Block]:
 def examples(page: str, markdown: str) -> list[Example]:
     """Every figure drawn on a page, in order."""
     return [e for block in blocks(page, markdown) for e in block.figures]
+
+
+def sizes() -> str:
+    """Our own symbols and the page's diode at one scale, drawn from the symbols
+    themselves so that it cannot go out of date."""
+    from circuit_diagram.part import Part
+    from circuit_diagram.part_svg import preview
+
+    diode = Part.load(Path(__file__).parent / "examples/parts/diode.svg",
+                      name="your-part")
+    return preview(diode, ("R", "C", "L", "square", "V", "v"), sizes=True)
 
 
 # --- MkDocs -----------------------------------------------------------------
@@ -210,6 +239,7 @@ def on_files(files, config):
             _drawn[page] = found
         for example in (e for block in found for e in block.figures):
             files.append(File.generated(config, example.uri, content=example.svg))
+    files.append(File.generated(config, "figures/sizes.svg", content=sizes()))
     return files
 
 
@@ -253,6 +283,10 @@ def on_page_markdown(markdown, page, config, files):
         return shown
 
     markdown = _FENCE.sub(picture, markdown)
+    markdown = _FILE.sub(r'```xml title="\1"\n\2```', markdown)
+    markdown = markdown.replace(
+        "<!-- sizes -->", f"![Built-in symbols and a part at one scale]({up}"
+        f"figures/sizes.svg){{ .figure .wide }}")
     return markdown.replace("<!-- gallery -->", _cards(up))
 
 

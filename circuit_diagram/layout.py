@@ -686,10 +686,16 @@ def bounds(circuit: Circuit, placements: dict[str, Placement],
 
     Labels are included when a drawing is supplied: they sit outside the
     components they belong to, so sizing the page from endpoints alone clips
-    them.
+    them. The shape of a user's own part may reach out as far as it likes; ours
+    never pass the margin.
     """
     xs, ys = [], []
-    for placement in placements.values():
+    for name, placement in placements.items():
+        comp = circuit.components.get(name)
+        if comp is not None and comp.type.art is not None:
+            x0, y0, x1, y1 = comp.type.art.bounds_at(placement)
+            xs += [x0, x1]
+            ys += [y0, y1]
         for p in placement.endpoints():
             xs.append(p.x)
             ys.append(p.y)

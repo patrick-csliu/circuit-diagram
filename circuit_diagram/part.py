@@ -24,7 +24,7 @@ import keyword
 import math
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from functools import cached_property
 from os import PathLike
 
@@ -108,6 +108,16 @@ class Part:
         self._check_pins()
         self._check_like()
         self._check_shape()
+
+    def as_dict(self) -> dict:
+        """The fields that are set, for a schematic file."""
+        out = {"name": self.name,
+               "pins": {pin: list(at) for pin, at in self.pins.items()}}
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if f.init and f.name not in out and value != f.default:
+                out[f.name] = value
+        return out
 
     # --- from a drawing, and back to one -------------------------------------
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-like="supply">
+  <!-- A supply: every one on a net is connected, with no wire drawn. -->
+  <circle id="pin1-p" cx="5" cy="10" r="0.5" fill="#d85a30"/>
+
+  <path d="M 5,10 V 2  M 2,5 L 5,2 L 8,5"
+        fill="none" stroke="black" stroke-width="0.6"/>
+</svg>

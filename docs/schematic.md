@@ -37,6 +37,7 @@ coordinates.
 | key | required | what it is |
 |---|---|---|
 | `version` | yes | checked on load, so a later format change fails by name |
+| `parts` | no | the [types of your own](parts.md) the figure uses, each with its shape |
 | `netlist` | yes | the rows of [input.md](input.md), as JSON arrays |
 | `placement` | yes | **exactly** the mapping you would pass in Python |
 | `title` | no | the figure's title |
@@ -131,6 +132,8 @@ draw_schematic(parts, "moved.svg")           # a dict works wherever a path does
 - **`version`**, **`netlist`** and **`placement`** — always; a network box
   comes back as a `Box`. Because the version is kept, the dict — edited or
   not — can be passed straight to `draw_schematic` or `load_schematic`;
+- **`parts`** — the [types of your own](parts.md) the figure uses, as `Part`
+  objects, if it uses any;
 - **the optional keys** (`title`, `label_sides`, `component_scale`, `text`,
   `label_styles`, `label_offsets`) — only if the file carried them, styles as
   `TextStyle`;

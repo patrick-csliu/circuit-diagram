@@ -89,6 +89,9 @@ sources (drawn as circles) and `v` `i` for dependent ones (diamonds); `square`
 and `xbox` for blocks; `amp` and `switch`; `gnd` with a single node; and the
 open terminals `port`, `gport`, `tap` and `gtap` (step 12).
 
+A component that is not in that list can be drawn and added:
+[make your own part](parts.md).
+
 *More:* [components.md](components.md) — every type, its pins, and what each pin
 means.
 

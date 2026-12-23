@@ -17,11 +17,12 @@ Signatures below are taken from the code. Every name in
 | [Schematic files](#schematic-files) | `save_schematic`, `load_schematic`, `draw_schematic` |
 | [Parsing and checking](#parsing-and-checking) | `parse_netlist`, `parse_placement`, `problems`, `check`, `Issue` |
 | [Debugging a placement](#debugging-a-placement) | `sketch`, `write_sketch` |
-| [Annotations](#annotations) | `Voltage` |
+| [Annotations](#annotations) | `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` |
+| [Parts of your own](#parts-of-your-own) | `Part`, `At` |
 | [The circuit model](#the-circuit-model) | `Circuit`, `Component`, `Net`, `COMPONENT_TYPES` |
 | [Geometry](#geometry) | `Placement`, `Point` |
 | [The drawing](#the-drawing) | `Drawing` |
-| [Errors](#errors) | `NetlistError`, `PlacementError`, `ValidationError`, `SchematicError`, `TopologyError`, `PlanarityError`, `LayoutError`, `RoutingError` |
+| [Errors](#errors) | `NetlistError`, `PlacementError`, `ValidationError`, `SchematicError`, `TopologyError`, `PlanarityError`, `LayoutError`, `RoutingError`, `PartError` |
 
 Coordinates are grid units with `y` growing **downward**, as in SVG. The
 solvers work on a grid of 3.
@@ -35,7 +36,7 @@ solvers work on a grid of 3.
 ```python
 draw(netlist, placement=None, path=None, *, title=None, label_sides=None,
      annotations=(), text=None, label_styles=None, label_offsets=None,
-     component_scale=1.0, schematic_path=None, scale=None,
+     component_scale=1.0, parts=None, schematic_path=None, scale=None,
      background="#ffffff", validate=True, grid=False) -> Diagram
 ```
 
@@ -47,7 +48,7 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 | `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file whose placement is used |
 | `path` | write the SVG here |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
-| `title`, `label_sides`, `annotations`, `text`, `label_styles`, `label_offsets`, `component_scale` | content — as on `Diagram` |
+| `title`, `label_sides`, `annotations`, `text`, `label_styles`, `label_offsets`, `component_scale`, `parts` | content — as on `Diagram` |
 | `scale`, `background`, `validate`, `grid` | output — as on `Diagram.svg` |
 
 Returns the `Diagram` whether or not anything was written. A notebook draws it
@@ -63,7 +64,8 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 
 ```python
 Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=(),
-        text=None, label_styles=None, label_offsets=None, component_scale=1.0)
+        text=None, label_styles=None, label_offsets=None, component_scale=1.0,
+        parts=None)
 ```
 
 One figure: a netlist, its geometry, and what they render to. The geometry is
@@ -91,6 +93,7 @@ See [placement.md](placement.md) for what each engine does.
 | `label_styles` | `{name: TextStyle}` | override `text` for one component's label |
 | `label_offsets` | `{name: (dx, dy)}` | move one label by hand, in grid units. Keys are component names, or an annotation label's name (`"R1-v"`, `"W1-i"`, `"mesh-2"`). A label given an offset is not slid automatically |
 | `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [input.md](input.md#component_scale-the-same-placement-drawn-denser) |
+| `parts` | iterable of `Part`, of SVG file names, or a folder | component types of your own: see [`Part`](#part) |
 
 A `placement` may also hold network boxes — `Box` values, placement-only like a
 wire. A figure with one must be placed in full, wires included.
@@ -100,6 +103,7 @@ wire. A figure with one must be placed in full, wires included.
 | error | when |
 |---|---|
 | `NetlistError` | a malformed netlist row |
+| `PartError` | `parts` holds two of one name, or a file that cannot be read |
 | `PlacementError` | a malformed or too-short placement segment, a malformed `Box`, or a `Box` without the whole placement |
 | `SchematicError` | `placement` names a schematic file that cannot be read |
 | `PlanarityError` | no placement given, and the circuit cannot be drawn without a crossing |
@@ -511,6 +515,50 @@ Every point is `"(x,y)"` or `(x, y)`.
 `a` is the upper throw, or the left one facing up or down. The leads are
 ordinary wires, as an op-amp's are, and a figure with one must be placed in full.
 
+## Parts of your own
+
+A component type drawn by the user. [Make your own part](parts.md) is the guide.
+
+### `Part`
+
+```python
+Part(name, pins, path=None, solid=None, width=10, height=10,
+     like=None, color=None, replace=False)
+```
+
+| argument | meaning |
+|---|---|
+| `name` | the type's name in a netlist row |
+| `pins` | `{name: (x, y)}`: one to three, in the row's order, each where its wire touches the edge of the page |
+| `path`, `solid` | SVG path data, drawn as lines and filled in; at least one |
+| `width`, `height` | the page, in drawing units: ten are one grid unit |
+| `like` | `"gnd"` or `"supply"` for one pin, `"V"` for two |
+| `color` | any SVG colour; black if left out |
+| `replace` | `True` to take over a built-in type's shape |
+
+| | |
+|---|---|
+| `Part.load(file, *, name=None, like=None, color=None, width=None, replace=None)` | from an SVG file, named after it unless `name` is given |
+| `Part.from_svg(name, svg, *, like=None, color=None, width=None, replace=None)` | from SVG code |
+| `Part.template(file, pins=2, width=10, height=10)` | write a starter file; one that exists is left alone, with an error. Returns the path |
+| `show()` | show the part with its pins marked, beside built-in symbols |
+
+Raises `PartError`, naming the rule that is broken.
+
+### `At`
+
+```python
+At(at, *, facing='right', flip=False, **wires)
+```
+
+Places a three-pin part. `at` is the middle of its drawing; each pin's name is a
+keyword, for the point that pin's wire runs to. `facing` is `'right'`, `'left'`,
+`'up'` or `'down'`: where the drawing's right-hand side points. Its top stays at the
+top, or goes to the left when it faces up or down, unless `flip` swaps it with the
+foot.
+
+---
+
 ## Network boxes
 
 ### `Box`
@@ -674,6 +722,7 @@ ValueError
 ├── ValidationError
 ├── SchematicError
 ├── RoutingError
+├── PartError
 └── TopologyError
     ├── PlanarityError
     └── LayoutError
@@ -689,6 +738,7 @@ ValueError
 | `PlanarityError` | `Diagram` | the circuit cannot be drawn without a crossing; the message names the components |
 | `LayoutError` | `Diagram` | pins that cannot all hold, a self-loop, or a netlist with nothing to lay out |
 | `RoutingError` | `Diagram` | every component placed, but a missing wire has no clean route — add it by hand |
+| `PartError` | `Part`, `Diagram` | a part of your own breaks a rule, or its file cannot be read; the message says which and what to do |
 
 ---
 

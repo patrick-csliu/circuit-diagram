@@ -14,6 +14,7 @@
   border: 1px solid var(--md-default-fg-color--lightest);
   border-radius: .3rem;
 }
+.md-typeset img.figure.wide { max-height: none; width: 100%; }
 .part {
   display: grid;
   grid-template-columns: 9rem 1fr;

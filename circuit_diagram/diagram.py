@@ -56,7 +56,10 @@ class Diagram:
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
             from .schematic import load_schematic
-            placement = load_schematic(placement)["placement"]
+            loaded = load_schematic(placement)
+            placement = loaded["placement"]
+            if parts is None:
+                parts = loaded.get("parts")     # it says what they look like
         if not component_scale > 0:
             raise ValueError(
                 f"component_scale must be positive, got {component_scale!r}")

@@ -369,3 +369,85 @@ def test_a_three_pin_part_is_not_placed_automatically():
         Diagram([('npn', 'Q1', ('a', 'b', 'c'), None),
                  ('R', 'R1', ('a', 'b'), None), ('R', 'R2', ('b', 'c'), None)],
                 parts=[npn])
+
+
+# --- saved with the figure --------------------------------------------------
+
+def test_a_schematic_file_carries_the_shapes_it_uses(tmp_path):
+    from circuit_diagram import draw_schematic, load_schematic
+    net = [*RECTIFIER, ('vcc', 'P1', ('in',), 'V'), ('gnd', 'G1', ('0',), None)]
+    parts = [*OWN, IEC]
+    figure = draw(net, parts=parts, schematic_path=tmp_path / 'f.json')
+    data = load_schematic(tmp_path / 'f.json')
+    assert {p.name for p in data['parts']} == {'diode', 'vcc', 'R'}   # not all
+    assert draw_schematic(tmp_path / 'f.json').svg() == figure.svg()
+    assert draw_schematic(data).svg() == figure.svg()       # edited in memory
+    # Named as a placement, it says what its own types look like.
+    assert Diagram(net, tmp_path / 'f.json').svg() == figure.svg()
+
+
+def test_every_field_of_a_part_is_kept():
+    for part in (*OWN, IEC, Part('x', TWO, solid=BOX, color='red', like='V')):
+        assert Part(**part.as_dict()) == part
+    assert 'width' not in DIODE.as_dict() and 'like' not in DIODE.as_dict()
+
+
+def test_a_file_without_parts_still_loads():
+    from circuit_diagram.schematic import draw_schematic, to_schematic
+    data = to_schematic(Diagram(RECTIFIER, parts=OWN))
+    plain = to_schematic(Diagram([r for r in RECTIFIER if r[0] != 'diode']
+                                 + [('L', 'L1', ('in', 'o'), None)]))
+    assert 'parts' in data and 'parts' not in plain
+    assert draw_schematic(plain).problems() == []
+
+
+def test_a_broken_part_in_a_file_is_reported():
+    from circuit_diagram import SchematicError, load_schematic
+    from circuit_diagram.schematic import to_schematic
+    data = to_schematic(Diagram(RECTIFIER, parts=OWN))
+    for bad in ({'name': 'diode'}, {**DIODE.as_dict(), 'pins': {}},
+                {**DIODE.as_dict(), 'size': 3}):
+        with pytest.raises(SchematicError, match='cannot read the parts'):
+            load_schematic({**data, 'parts': [bad]})
+
+
+# --- the examples -----------------------------------------------------------
+
+def _examples():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from figures import parts
+    return parts
+
+
+@pytest.mark.parametrize('name', sorted(_examples().FIGURES))
+def test_the_gallery_circuits_are_right_and_readable(name):
+    """Each agrees with its netlist, and no label lands on a part or a label."""
+    from circuit_diagram.layout import _body_box, _hits
+    figure = _examples().FIGURES[name][0]()
+    assert figure.problems() == []
+    placed = figure._drawn()[0]
+    labels = [label.bounds() for label in figure.build().labels]
+    bodies = [_body_box(figure.circuit[n], p) for n, p in placed.items()
+              if n in figure.circuit.components]
+    for i, box in enumerate(labels):
+        assert not any(_hits(box, other) for other in labels[i + 1:] + bodies)
+
+
+def test_every_example_file_is_used():
+    parts = _examples()
+    files = {p.stem for p in parts.PARTS.rglob('*.svg')}
+    used = {name for make, _ in parts.FIGURES.values()
+            for name in make().circuit.types}
+    drawn = {c.type.name for make, _ in parts.FIGURES.values()
+             for c in make().circuit.components.values()}
+    assert files == used and files <= drawn
+
+
+def test_the_page_holds_a_part_that_sticks_out():
+    figure = _examples().indicator()
+    from circuit_diagram.layout import bounds
+    placed = figure._drawn()[0]
+    x1 = bounds(figure.circuit, placed)[2]
+    assert x1 >= figure.circuit['D1'].type.art.bounds_at(placed['D1'])[2]

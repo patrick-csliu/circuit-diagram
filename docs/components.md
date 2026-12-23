@@ -7,6 +7,9 @@ row, and the order `place` endpoints are matched against.
 
 Colours are fixed art; [art.md](art.md) lists every value.
 
+A type that is not here can be [drawn and added](parts.md), and most of these can
+be given another shape the same way.
+
 ## Two-terminal components
 
 The first pin `p` is the `+` / reference terminal and matches the first endpoint

@@ -287,13 +287,18 @@ def test_the_preview_names_the_pins_and_shows_ours_beside_it(monkeypatch):
     assert words == ['1 p', '2 n', 'diode', '10 × 10', 'R', 'C', 'V']
 
 
-def test_the_sizes_the_docs_give_are_the_real_ones():
+def test_the_sizes_given_for_our_symbols_are_the_real_ones():
     """In drawing units, rounded: what a user compares a part with."""
     from circuit_diagram.components import TYPES
+    from circuit_diagram.part_svg import SIZES
     from circuit_diagram.style import STROKE
-    size = {k: (round(sum(TYPES[k].stops) * 10), round(TYPES[k].across * 20))
-            for k in ('R', 'L', 'C', 'V', 'I', 'v', 'i')}
-    assert size == {'R': (8, 3), 'L': (9, 5), 'C': (2, 7), 'V': (10, 10),
-                    'I': (10, 10), 'v': (12, 12), 'i': (12, 12)}
-    assert round(TYPES['square'].body * 10) == 8
+    from pathlib import Path
+    for kind, size in SIZES.items():
+        t = TYPES[kind]
+        long = sum(t.stops) if kind not in ('square', 'amp') else t.body
+        assert (round(long * 10), round(t.across * 20)) == size, kind
     assert round(STROKE * 10, 1) == 0.6
+    page = (Path(__file__).parent.parent / 'docs/parts.md').read_text('utf-8')
+    for kind, (w, h) in SIZES.items():
+        assert any(f'`{kind}`' in line and f'{w} × {h}' in line
+                   for line in page.splitlines() if line.startswith('|')), kind

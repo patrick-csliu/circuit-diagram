@@ -507,21 +507,27 @@ def _bodies(kind: str) -> list:
     return BUILDERS[kind](comp, 0.0)
 
 
-def preview(part: Part) -> str:
+#: Built-in symbols to compare a part with, and their size in drawing units.
+SIZES = {"R": (8, 3), "L": (9, 5), "C": (2, 7), "square": (8, 8), "amp": (8, 8),
+         "V": (10, 10), "I": (10, 10), "v": (12, 12), "i": (12, 12)}
+
+
+def preview(part: Part, beside=("R", "C", "V"), sizes: bool = False) -> str:
     """The part on its page with its pins marked, next to built-in symbols at the
-    same scale."""
+    same scale. ``sizes`` writes the symbols' own size under them as well."""
     from .style import BLACK, LINECAP, STROKE
 
     px = 16.0                                       # to one drawing unit
-    row = [("R", 8.0), ("C", 6.7), ("V", 10.0)]
+    row = [(kind, max(SIZES[kind][0], 5.0 if sizes else 0)) for kind in beside]
     gap, top, left = 4.0, 5.0, 6.0
-    tall = max(part.height, 10.0)
+    tall = max(part.height, 10.0, *(SIZES[kind][1] for kind in beside))
     middle = top + tall / 2
     out = []
 
     def text(x: float, y: float, words: str, size: float = 1.3,
              color: str = "#555") -> None:
-        out.append(f'<text x="{x:.4g}" y="{y:.4g}" font-size="{size:g}" '
+        size *= 1.35 if sizes else 1.0          # shown smaller, in the docs
+        out.append(f'<text x="{x:.4g}" y="{y:.4g}" font-size="{size:.3g}" '
                    f'fill="{color}" text-anchor="middle" '
                    f'font-family="sans-serif">{words}</text>')
 
@@ -556,15 +562,18 @@ def preview(part: Part) -> str:
         out.append(f'<circle cx="{x + a:.5g}" cy="{y + b:.5g}" r="0.55" '
                    f'fill="#d85a30"/>')
         dx, dy = off[part.edge(pin)]
-        text(x + a + dx, y + b + dy, f"{i} {pin}", color="#b0431c")
+        far = 1.3 if sizes else 1.0
+        text(x + a + far * dx, y + b + far * dy, f"{i} {pin}", color="#b0431c")
     foot = top + tall + 4.2
     text(x + part.width / 2, foot, part.name, 1.5, BLACK)
-    text(x + part.width / 2, foot + 1.8, f"{part.width:g} × {part.height:g}")
+    text(x + part.width / 2, foot + (2.3 if sizes else 1.8), f"{part.width:g} × {part.height:g}")
 
     x += part.width + gap + 2
     for kind, wide in row:
         shape(_bodies(kind), x + wide / 2, middle)
         text(x + wide / 2, foot, kind, 1.5, BLACK)
+        if sizes:
+            text(x + wide / 2, foot + 2.3, "{} × {}".format(*SIZES[kind]))
         x += wide + gap
     w, h = x, foot + 3.2
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.5g} '
