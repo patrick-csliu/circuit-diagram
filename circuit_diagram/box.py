@@ -25,6 +25,7 @@ from typing import ClassVar
 
 from .place import Placement, PlacementError, Point, parse_segment
 from .style import BOX_DEPTH, BOX_MARGIN
+from .text import check_color
 
 SIDES = ("left", "right", "top", "bottom")
 
@@ -51,6 +52,9 @@ class Box:
 
     #: The fields that hold points, which may name a pin (``pinref``).
     POINTS: ClassVar[tuple[str, ...]] = SIDES
+
+    def __post_init__(self) -> None:
+        check_color(self.fill, "box fill")
 
     def ports(self, name: str = "box") -> dict[str, tuple[Point, Point]]:
         """Each port's two terminals, by side, checked for orientation."""
@@ -100,8 +104,10 @@ class Box:
             text = getattr(self, side)
             if text is not None:
                 a, b = parse_segment(text, side)
-                changes[side] = (f"({a.x * factor:g},{a.y * factor:g})-"
-                                 f"({b.x * factor:g},{b.y * factor:g})")
+                # repr, not six figures: the wires that end here are not
+                # rounded, and would miss it.
+                changes[side] = (f"({a.x * factor!r},{a.y * factor!r})-"
+                                 f"({b.x * factor!r},{b.y * factor!r})")
         return replace(self, **changes)
 
     def as_dict(self) -> dict:

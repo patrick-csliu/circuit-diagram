@@ -25,11 +25,12 @@ working view, read on the machine that made it.
 from __future__ import annotations
 
 import math
-from xml.sax.saxutils import escape
+import textwrap
 
 from .model import Circuit
 from .part import UNIT
 from .place import Placement, Point, is_wire, pin_points
+from .render import escape, grid_step
 from .style import GRID, GRID_NUMBER, OPAMP_SIZE, SWITCH_LIFT
 
 #: Output pixels per grid unit.
@@ -337,11 +338,14 @@ def sketch(circuit: Circuit, placements: dict[str, Placement],
     gy0, gy1 = _span(ys)
     w = STRIP + (gx1 - gx0) * scale + STRIP / 2
     grid_h = STRIP + (gy1 - gy0) * scale + STRIP / 2
-    h = grid_h + (18 * len(issues) + 8 if issues else 0)
+    # The messages run under the drawing, on as many lines as they need:
+    # monospace at 13px is about 7.8px per character.
     if issues:
-        # Monospace at 13px is about 7.8px per character; widen rather than
-        # clip, since the message is the point.
-        w = max(w, 20 + 7.8 * max(len(f"[{i.kind}] {i}") for i in issues))
+        w = max(w, 460.0)
+    caption = [line for i in issues for line in textwrap.wrap(
+        f"[{getattr(i, 'kind', '?')}] {i}", int((w - 20) / 7.8),
+        subsequent_indent="    ")]
+    h = grid_h + (18 * len(caption) + 8 if caption else 0)
 
     def px(x: float, y: float) -> tuple[float, float]:
         return STRIP + (x - gx0) * scale, STRIP + (y - gy0) * scale
@@ -398,11 +402,10 @@ def sketch(circuit: Circuit, placements: dict[str, Placement],
     out += _wire_names({n: p for n, p in wires.items() if n in made},
                        px, room, 11.5, GENERATED_TEXT, False)
 
-    for i, issue in enumerate(issues):
-        kind = escape(str(getattr(issue, "kind", "?")))
+    for i, line in enumerate(caption):
         out.append(f'<text x="10" y="{_fmt(grid_h + 12 + 18 * i)}" '
-                   f'font-size="13" fill="{BAD}">[{kind}] '
-                   f'{escape(str(issue))}</text>')
+                   f'font-size="13" fill="{BAD}" xml:space="preserve">'
+                   f'{escape(line)}</text>')
     out.append("</g></svg>")
     return "\n".join(out)
 
@@ -426,11 +429,12 @@ def _span(values: list[float]) -> tuple[int, int]:
 def _grid(x0: int, y0: int, x1: int, y1: int, px) -> list[str]:
     """Every whole grid line, numbered along the top and the left."""
     out = ['<g id="grid">']
-    for x in range(x0, x1 + 1):
+    step = grid_step(max(x1 - x0, y1 - y0))     # one line to a unit, usually
+    for x in range(math.ceil(x0 / step) * step, x1 + 1, step):
         out.append(_line(px(x, y0), px(x, y1), GRID, 1.0))
         cx, cy = px(x, y0)
         out.append(_text(cx, cy - 13, str(x), 13, GRID_NUMBER))
-    for y in range(y0, y1 + 1):
+    for y in range(math.ceil(y0 / step) * step, y1 + 1, step):
         out.append(_line(px(x0, y), px(x1, y), GRID, 1.0))
         cx, cy = px(x0, y)
         out.append(_text(cx - 7, cy, str(y), 13, GRID_NUMBER, "end"))

@@ -6,14 +6,15 @@ is the only place output size is decided.
 from __future__ import annotations
 
 import math
-from xml.sax.saxutils import escape
+import re
+from xml.sax.saxutils import escape as _escape
 
 from .layout import Drawing, bounds, build
 from .model import Circuit
 from .place import Placement
 from .style import GRID, GRID_NUMBER, GRID_NUMBER_SIZE, SCALE
 from .symbols import Circle, Path, Primitive
-from .text import typeset
+from .text import check_color, typeset
 from .validate import check
 
 #: Blank space around the circuit, in grid units.
@@ -23,21 +24,42 @@ MARGIN = 0.9
 GRID_STRIP = 0.5
 
 
+#: At most this many grid lines each way; a bigger figure has them further apart.
+GRID_LINES = 200
+
+
 def _fmt(v: float) -> str:
     return f"{v:g}"
+
+
+def escape(text) -> str:
+    """Text for an SVG document, inside a tag or between two of them."""
+    return _escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", "",
+                          str(text)),
+                   {'"': "&quot;"})
+
+
+def grid_step(count: float, least: int = 1) -> int:
+    """How many units apart ``count`` units of grid are ruled: 1, 2, 5, 10 ...,
+    the first that is ``least`` or more and makes few enough lines."""
+    step = 1
+    while step < least or count / step > GRID_LINES:
+        step = step * 5 // 2 if str(step)[0] == "2" else step * 2
+    return step
 
 
 def _primitive(p: Primitive) -> str:
     if isinstance(p, Path):
         return (
-            f'<path d="{p.d}" fill="{p.fill}" stroke="{p.stroke}" '
+            f'<path d="{p.d}" fill="{escape(p.fill)}" '
+            f'stroke="{escape(p.stroke)}" '
             f'stroke-width="{_fmt(p.width)}" stroke-linejoin="{p.linejoin}" '
             f'stroke-linecap="{p.linecap}"/>'
         )
     if isinstance(p, Circle):
         return (
             f'<circle cx="{_fmt(p.cx)}" cy="{_fmt(p.cy)}" r="{_fmt(p.r)}" '
-            f'fill="{p.fill}" stroke="{p.stroke}" '
+            f'fill="{escape(p.fill)}" stroke="{escape(p.stroke)}" '
             f'stroke-width="{_fmt(p.width)}"/>'
         )
     raise TypeError(f"cannot render {type(p).__name__}")
@@ -49,13 +71,13 @@ def _grid(x0: float, y0: float, x1: float, y1: float,
     the left. The numbers are outlines, like every other label, so the figure
     still needs no font."""
     left, top = x0 + GRID_STRIP, y0 + GRID_STRIP
-    # Numbered every 1, 2, 5 ... lines, whichever leaves them room.
-    step = next(n for n in (1, 2, 5, 10, 20, 50, 100, 1000)
-                if n / per_unit >= 0.42 or n == 1000)
+    # Numbered every 1, 2, 5 ... units, whichever leaves them room.
+    apart = grid_step(max(x1 - x0, y1 - y0) * per_unit)
+    step = grid_step(0, max(apart, math.ceil(0.42 * per_unit)))
 
     def ticks(lo: float, hi: float) -> range:
-        return range(math.ceil(lo * per_unit - 1e-9),
-                     math.floor(hi * per_unit + 1e-9) + 1)
+        return range(math.ceil((lo * per_unit - 1e-9) / apart) * apart,
+                     math.floor(hi * per_unit + 1e-9) + 1, apart)
 
     lines, numbers = [], []
 
@@ -104,6 +126,8 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
     ``label_offsets`` and ``boxes``.
     """
+    background = background or None
+    check_color(background, "background")
     if validate:
         check(circuit, placements, dress.get("boxes"))
 
@@ -123,7 +147,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
         out.append(f"<title>{escape(title)}</title>")
     if background:
         out.append(
-            f'<rect width="{_fmt(w)}" height="{_fmt(h)}" fill="{background}"/>')
+            f'<rect width="{_fmt(w)}" height="{_fmt(h)}" fill="{escape(background)}"/>')
     out.append(
         f'<g transform="scale({_fmt(scale)}) '
         f'translate({_fmt(-x0)},{_fmt(-y0)})">'
@@ -178,18 +202,8 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
         out.append(
             f'<g id="label-{escape(text.name)}" transform="translate('
             f'{_fmt(text.x)},{_fmt(text.y)})">'
-            f'<path d="{text.d}" fill="{text.color}" stroke="none"/></g>'
+            f'<path d="{text.d}" fill="{escape(text.color)}" stroke="none"/></g>'
         )
 
     out.append("</g></svg>")
     return "\n".join(out)
-
-
-def write_svg(path, circuit: Circuit, placements: dict[str, Placement],
-              **kw) -> Drawing:
-    """Render to ``path``. Returns the drawing, so callers can see what was skipped."""
-    svg = to_svg(circuit, placements, **kw)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(svg)
-    return build(circuit, placements, kw.get("label_sides"),
-                 kw.get("annotations", ()))

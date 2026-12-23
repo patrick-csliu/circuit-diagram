@@ -12,8 +12,7 @@ in millimetres and converted by :func:`mm`. Because the conversion divides by
 ``SCALE``, these render at the same absolute SVG size however ``SCALE`` or
 ``BODY_LENGTH`` are later changed.
 
-Colours come from the previous project's component design SVGs (``elements_v1/``,
-``elements_v2/``, ``template_v2.svg``), not from the scanned book figures, whose
+Colours are this project's own, not read off the reference figures, whose
 colours disagree between captures.
 
 ``docs/art.md`` lists every value below and the rules the art follows. The
@@ -26,9 +25,6 @@ from __future__ import annotations
 #: Wires, leads, node dots, ground, terminals, and all text.
 BLACK = "#000000"
 
-#: Resistor. template_v2.svg carries both stroke="#016cef" and
-#: style="stroke:#257eb8" on this path; CSS wins, so #016cef is a dead leftover
-#: from elements_v1/Resistor.svg and must not be used.
 RESISTOR = "#257eb8"
 
 INDUCTOR = "#572581"
@@ -42,19 +38,17 @@ VOLTAGE = "#d12938"
 CURRENT_INDEP = "#7b1d23"
 CURRENT_DEP = "#8f2329"
 
-#: Mesh-current loops, from elements_v2/mesh_current.svg -- its own red, close
-#: to the current sources' but not the same value.
+#: Mesh-current loops: a red of their own, close to the current sources' but not
+#: the same value.
 MESH = "#841f27"
 
 #: A terminal drawn back from the circuit, as test15 draws the port it measures
 #: Vo across: the ring and the wire running out to it are both grey rather than
-#: black. The one palette entry with no design SVG behind it, so it is measured
+#: black. The one palette entry that is measured
 #: from the figure -- a flat 184,184,186 over the whole run-out, read as neutral.
 GREY = "#b8b8b8"
 
-#: Assumption, not a measurement: elements_v2/op.svg uses #84bce1, but the book
-#: art is distinctly dark and op.svg looks like an unfinished draft (four bare
-#: strokes, no +/- glyphs). Using the resistor blue, which matches the book.
+#: The op-amp shares the resistor's blue.
 OPAMP = RESISTOR
 
 # --- scale -----------------------------------------------------------------
@@ -67,9 +61,7 @@ SCALE = 54.0
 BODY_LENGTH = 0.78
 
 #: The CSS/SVG unit definition: 1in = 96px = 25.4mm. Also what Inkscape assumes
-#: for a document with no explicit width/height unit, i.e. how elements_v1 and
-#: elements_v2 were authored -- so a length given in mm means the same physical
-#: size there as here.
+#: for a document with no explicit width/height unit.
 PX_PER_MM = 96.0 / 25.4
 
 
@@ -130,8 +122,8 @@ SOURCE_RADIUS = SOURCE_DIAMETER * BODY_LENGTH / 2.0
 DIAMOND_HALF = DIAMOND_DIAGONAL * BODY_LENGTH / 2.0
 R_AMPLITUDE = R_PEAK_TO_PEAK * BODY_LENGTH / 2.0
 
-#: The amplifier's outline: op.svg strokes at 0.79375 against the resistor's
-#: 1.00013 in template_v2.svg. The op-amp does NOT share it -- see below.
+#: The amplifier's outline, thinner than the other symbols'. The op-amp does NOT
+#: share it -- see below.
 STROKE_AMP = STROKE * 0.794
 
 #: How far the amplifier's output lead reaches inside the apex: the midpoint of
@@ -180,8 +172,7 @@ CAP_BOW = 0.15 * CAP_PLATE_LENGTH
 INDUCTOR_JOG = mm(1.06)
 
 #: Ground: shift the whole 3-bar group away from the circuit, and set each
-#: bar's full (end-to-end) length. Confirmed by precedent in
-#: elements_v2/1_plain.svg -- see docs/art.md.
+#: bar's full (end-to-end) length. See docs/art.md.
 GROUND_SHIFT = mm(1.24)
 
 #: A ground's stem, from the point it is placed at to the end of its segment, in
@@ -250,8 +241,8 @@ GRID_NUMBER_SIZE = 0.26
 
 #: The switch: how far its contacts sit either side of the centre along the
 #: axis, a contact's radius, and how far the blade -- and with it each throw of
-#: a two-way switch -- stands off the axis. Provisional: taken from the look of
-#: circuit_img_test/test40.jpg, not measured.
+#: a two-way switch -- stands off the axis. Provisional: set by eye, not
+#: measured.
 SWITCH_HALF = 0.35
 SWITCH_CONTACT = 0.075
 SWITCH_LIFT = 0.30
@@ -322,8 +313,8 @@ BOX_DEPTH = 1.5
 BOX_GREY = "#afb0b2"
 
 #: Radius of a mesh-current loop, in grid units: test15's loops measure 91 px
-#: across against a 72.5 px grid unit, so 1.26 units wide. Its art comes from
-#: elements_v2/mesh_current.svg, which spans two radii -- see symbols.MESH_LOOP.
+#: across against a 72.5 px grid unit, so 1.26 units wide. The
+#: loop itself is symbols.MESH_LOOP, which spans two radii.
 MESH_RADIUS = 0.732
 
 LINEJOIN = "bevel"

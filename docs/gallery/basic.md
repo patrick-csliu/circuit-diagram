@@ -1,6 +1,6 @@
 # Basic circuits
 
-These give only the netlist. Where the parts go is worked out.
+These give only the netlist, but for the bridge. Where the parts go is worked out.
 
 A line is `(type, name, nets, label)`. Labels are LaTeX maths; use `None` for no
 label.
@@ -64,6 +64,8 @@ netlist = [
     ('R', 'R2', ('b', '0'), 'R_2'),
     ('R', 'R3', ('b', 'c'), 'R_3'),
     ('R', 'R4', ('c', '0'), 'R_4'),
+    ('R', 'R5', ('c', 'd'), 'R_5'),
+    ('R', 'R6', ('d', '0'), 'R_6'),
 ]
 draw(netlist, path="ladder.svg")
 ```
@@ -81,7 +83,12 @@ netlist = [
     ('R', 'R4', ('c', '0'), 'R_4'),
     ('R', 'R5', ('b', 'c'), 'R_5'),
 ]
-draw(netlist, path="bridge.svg")
+placement = {
+    'V1': '(0,0)-(0,6)', 'W1': '(0,0)-(6,0)', 'W2': '(0,6)-(6,6)',
+    'R1': '(3,0)-(3,3)', 'R3': '(3,3)-(3,6)',
+    'R2': '(6,0)-(6,3)', 'R4': '(6,3)-(6,6)', 'R5': '(3,3)-(6,3)',
+}
+draw(netlist, placement, "bridge.svg")
 ```
 
 ## Input and output ports

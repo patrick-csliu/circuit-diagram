@@ -133,9 +133,6 @@ class Embedding:
     faces: list[list[tuple[str, str]]] = field(default_factory=list)
     outer: int = 0
 
-    def face_vertices(self, i: int) -> list[str]:
-        return [u for u, _ in self.faces[i]]
-
 
 def _blocks(adj: dict[str, set[str]]) -> list[list[tuple[str, str]]]:
     """Biconnected components, as edge lists.
@@ -282,8 +279,10 @@ def _fragments(adj: dict[str, set[str]], placed: set[str],
     placed part.
     """
     out: list[tuple[set[str], set[str]]] = []
-    for u in placed:
-        for w in adj[u]:
+    # Sorted, because the first of equally good pieces is the one embedded next
+    # and a set of names comes in a different order in every process.
+    for u in sorted(placed):
+        for w in sorted(adj[u]):
             if w in placed and frozenset((u, w)) not in done:
                 out.append(({u, w}, {u, w}))
     seen: set[str] = set()
@@ -441,8 +440,3 @@ def embed(graph: NetGraph) -> Embedding:
     # the boundary, and picking the largest is the usual choice.
     outer = max(range(len(faces)), key=lambda i: len(faces[i])) if faces else 0
     return Embedding(rotation=rotation, faces=faces, outer=outer)
-
-
-def check_planar(circuit: Circuit) -> Embedding:
-    """Convenience: build the net graph and embed it."""
-    return embed(net_graph(circuit))

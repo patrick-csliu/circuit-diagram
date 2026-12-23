@@ -127,6 +127,8 @@ netlist = [
     ('R', 'R2', ('b', '0'), 'R_2'),
     ('R', 'R3', ('b', 'c'), 'R_3'),
     ('R', 'R4', ('c', '0'), 'R_4'),
+    ('R', 'R5', ('c', 'd'), 'R_5'),
+    ('R', 'R6', ('d', '0'), 'R_6'),
 ]
 draw(netlist, path="tight.svg", component_scale=1.4)
 ```

@@ -14,7 +14,7 @@ An editable install, plus `pytest` and `pyflakes`. Other extras, combinable:
 |---|---|---|
 | `dev` | `pytest`, `pyflakes` | running the tests and lint |
 | `notebook` | `jupyter`, `nbformat`, `nbclient`, `ipython` | the example notebooks |
-| `tools` | `numpy`, `pillow`, `scipy` | the art calibration scripts (see [Tools](#tools)) |
+| `docs` | `mkdocs`, `mkdocs-material` | the documentation site |
 
 ```bash
 pip install -e ".[dev,notebook]"
@@ -134,6 +134,7 @@ it from, which is not stored.
 | `examples/netlist_and_components.ipynb` | the netlist row, labels, pin order, every component type, terminals, netlist errors |
 | `examples/annotations.ipynb` | each annotation and each of its arguments side by side; label placement; text styles |
 | `examples/placement.ipynb` | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale` |
+| `examples/own_parts.ipynb` | components of your own: from a shape, from a file, replacing a built-in one, a transistor |
 | `examples/draw_and_diagram.ipynb` | every argument of `draw`, every attribute and method of `Diagram`, schematic files, errors |
 
 ```bash
@@ -143,20 +144,12 @@ python examples/diagram_example.py
 
 The notebooks need the `notebook` extra.
 
-## Tools
-
-The art was calibrated against scanned reference figures by two measurement
-scripts: one measured symbol proportions as ratios of the resistor body, the
-other compared the generated symbols against those measurements. Like the scans,
-they are kept outside the repository; they need the `tools` extra and the
-reference image folder, and nothing in the package or its tests uses them. The
-values they produced are recorded, with provenance, in [art.md](art.md).
-
 ## Re-syncing the layout engine
 
 `circuit_diagram/_engine/` is a **verbatim copy** of the `circuitdraw` package
-from the separate project `circuit-diagram-network`. It is never edited here: a
-bug found in it is fixed upstream, then copied across.
+from `circuit-diagram-network`, a separate project by the same author. It is never
+edited here: a bug found in it is fixed there, then copied across. With that
+project in the folder next to this one:
 
 ```bash
 cp ../circuit-diagram-network/circuitdraw/*.py circuit_diagram/_engine/

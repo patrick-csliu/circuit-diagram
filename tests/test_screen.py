@@ -62,12 +62,14 @@ def test_drawing_without_a_path_writes_nothing(tmp_path, monkeypatch):
 
 
 def test_a_script_shows_a_figure_in_the_browser(browser, tmp_path):
-    figure = draw(NET, title='A < B', background=None)
+    figure = draw(NET, title='A < B \u03a9', background=None)
     assert figure.show() is None
     [page] = browser
     assert page.parent == tmp_path
     text = page.read_text(encoding='utf-8')
-    assert '<title>A &lt; B</title>' in text
+    head, _svg = text.split('<svg', 1)                  # the page's own title
+    assert '<title>A &lt; B \u03a9</title>' in head
+    assert '<meta charset="utf-8">' in head
     assert text.endswith(figure.svg(background=None))
 
 

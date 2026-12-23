@@ -13,12 +13,14 @@ where a lead stops: all fixed in ``style.py`` and ``symbols.py``, documented in
 """
 from __future__ import annotations
 
+from numbers import Real
+
 from .layout import Drawing, build
 from .model import Circuit, parse_netlist
 from .place import Placement, parse_placement
 from .render import to_svg
 from .style import SCALE
-from .validate import Issue, check
+from .validate import Issue, raise_for
 
 
 class Diagram:
@@ -60,9 +62,12 @@ class Diagram:
             placement = loaded["placement"]
             if parts is None:
                 parts = loaded.get("parts")     # it says what they look like
-        if not component_scale > 0:
+        if (isinstance(component_scale, bool)
+                or not isinstance(component_scale, Real)
+                or not 0 < component_scale < float("inf")):
             raise ValueError(
-                f"component_scale must be positive, got {component_scale!r}")
+                f"component_scale must be a positive number, got "
+                f"{component_scale!r}")
         from .at import bind
         from .box import split
         from .pinref import names_pins, resolved
@@ -131,6 +136,7 @@ class Diagram:
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
         self._drawing: Drawing | None = None
+        self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
         self._output: dict = {}
 
@@ -158,26 +164,42 @@ class Diagram:
         -- see :meth:`check` for the strict form.
         """
         from .validate import problems
-        return problems(self.circuit, self.placements, self.boxes)
+        found = problems(self.circuit, self.placements, self.boxes)
+        if found or self.component_scale == 1.0 or not self.placements:
+            return found
+        # The art keeps its size while the grid shrinks under it, so a figure
+        # can be right as written and wrong as drawn.
+        at = f"at component_scale={self.component_scale:g}: "
+        try:
+            placements, _annotations, dress = self._drawn()
+        except ValueError as error:
+            return [Issue("scale", at + str(error))]
+        return [Issue(issue.kind, at + issue.message) for issue in
+                problems(self.circuit, placements, dress["boxes"])]
 
     def check(self) -> None:
         """Raise :class:`ValidationError` if the drawing contradicts the
         netlist."""
-        check(self.circuit, self.placements, self.boxes)
+        raise_for(self.problems())
 
     # --- rendering ---------------------------------------------------------
 
     def build(self) -> Drawing:
         """Positioned primitives, junction dots, labels and corner geometry.
 
-        Cached: the layout is deterministic, and callers reach for it to report
-        what was drawn (``len(drawing.items)``) or skipped.
+        Cached until something it is drawn from is changed: the layout is
+        deterministic, and callers reach for it to report what was drawn
+        (``len(drawing.items)``) or skipped.
         """
-        if self._drawing is None:
+        now = repr((self.label_sides, self.annotations, self.text,
+                    self.label_styles, self.label_offsets,
+                    self.component_scale))
+        if self._drawing is None or self._drawn_from != now:
             self._require_placement()
             placements, annotations, dress = self._drawn()
             self._drawing = build(self.circuit, placements, self.label_sides,
                                   annotations, **dress)
+            self._drawn_from = now
         return self._drawing
 
     def _drawn(self):
@@ -264,8 +286,9 @@ class Diagram:
         """Write the SVG to ``path``. Returns the :class:`Drawing`, so the
         caller can report what was drawn or skipped. Takes :meth:`svg`'s
         keywords."""
+        svg = self.svg(**kw)            # first: if it raises, the old file stays
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(self.svg(**kw))
+            fh.write(svg)
         return self.build()
 
     # --- on screen ---------------------------------------------------------

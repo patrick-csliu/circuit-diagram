@@ -87,7 +87,10 @@ Swap the nodes and the source is drawn the other way up.
 The type names: `R` `L` `C` `Cpol` for passives; `V` `I` for independent
 sources (drawn as circles) and `v` `i` for dependent ones (diamonds); `square`
 and `xbox` for blocks; `amp` and `switch`; `gnd` with a single node; and the
-open terminals `port`, `gport`, `tap` and `gtap` (step 12).
+open terminals `port`, `gport`, `tap` and `gtap` (step 12). Three more take a line
+or two extra: an [op-amp](gallery/opamps.md), a [two-way
+switch](gallery/switches.md#two-way-switch), and `K`, which
+[couples two coils](gallery/coupling.md).
 
 A component that is not in that list can be drawn and added:
 [make your own part](parts.md).
@@ -288,7 +291,7 @@ text in boxes.
 ## 11. Annotations
 
 Labels name components. **Annotations** say something *about* them — drawn
-alongside the circuit rather than being part of it. There are four: `Voltage`,
+alongside the circuit rather than being part of it. There are five: `Voltage`,
 `Current`, `Mesh` and `Note`.
 
 ### The voltage across a component
@@ -560,12 +563,14 @@ except PlacementError as error:
 | `NetlistError` | a malformed netlist row |
 | `PlacementError` | a malformed or too-short segment |
 | `ValidationError` | the drawing disagrees with the netlist |
-| `PlanarityError` | the circuit cannot be drawn without wires crossing |
+| `PlanarityError` | the circuit cannot be laid out without wires crossing |
 | `LayoutError` | the components you placed cannot all be kept as given |
 | `RoutingError` | every component placed, but a wire has no clean route — add it yourself |
 | `SchematicError` | a schematic file that cannot be read |
 
-All are `ValueError` subclasses.
+All are `ValueError` subclasses. A mistake in a label or an annotation shows when
+the figure is drawn, not when it is built. What to do about each:
+[When something goes wrong](troubleshooting.md).
 
 *More:* [api.md](api.md#errors).
 
@@ -578,7 +583,7 @@ need them:
 
 - [input.md](input.md) — the exact input format
 - [components.md](components.md) — every component type
-- [annotations.md](annotations.md) — labels, the four annotations, text styles
+- [annotations.md](annotations.md) — labels, the five annotations, text styles
 - [api.md](api.md) — the complete API
 
 And to see a whole circuit taken through all of this, run the examples in

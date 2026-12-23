@@ -408,6 +408,7 @@ CIRCUITS["book-31"] = dict(
         'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'L1': '(3,0)-(3,3)',
         'W_bot': '(3,3)-(0,3)',
     },
+    label_sides={'V1': 'left'},
     annotations=[Current('R1', 'i(t)', at='p', side='above')],
 )
 
@@ -522,6 +523,7 @@ CIRCUITS["book-39"] = dict(
         'P1': '(7,3)-(7,6)', 'Is4': '(6,0)-(6,3)', 'Rright': '(6,3)-(6,6)',
         'W_top': '(0,0)-(6,0)', 'W_bot': '(0,6)-(7,6)',
     },
+    label_sides={'Rright': 'left'},
     annotations=[Voltage('P1', 'V_o', side='right'),
                  Current('Lj1', r'\mathbf{I}_x', at='n', side='right')],
 )

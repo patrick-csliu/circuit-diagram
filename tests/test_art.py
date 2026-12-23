@@ -68,14 +68,13 @@ def test_glyphs_do_not_scale_with_the_outline():
     p = place({'V1': '(0,0)-(0,3)', 'E1': '(3,0)-(3,3)'}, c)
     items = {i.name: i for i in build(c, p).items}
 
-    def minus_bar(item):
-        # The '-' is the last single-segment path before the leads.
-        paths = [q for q in item.primitives if isinstance(q, SPath)]
-        return [q for q in paths if q.d.count("L") == 1]
+    def glyphs(item):
+        # Single strokes in the source's own colour: the leads are black.
+        return [q.d for q in item.primitives
+                if isinstance(q, SPath) and q.d.count("L") == 1 and not q.under]
 
-    v_bars = minus_bar(items['V1'])
-    e_bars = minus_bar(items['E1'])
-    assert v_bars and e_bars
+    assert len(glyphs(items['V1'])) == 3                # two for +, one for -
+    assert glyphs(items['V1']) == glyphs(items['E1'])
     assert DIAMOND_DIAGONAL > SOURCE_DIAMETER * 1.2   # the outlines do differ
 
 

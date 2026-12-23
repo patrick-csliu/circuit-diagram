@@ -344,7 +344,8 @@ have no outline to take, and are refused with what to do about them:
 
 ## Parts to copy
 
-The gallery has [whole circuits](gallery/parts.md) made of parts like these.
+The notebook [`own_parts.ipynb`](../examples/own_parts.ipynb) makes a few, step by
+step. The gallery has [whole circuits](gallery/parts.md) made of parts like these.
 
 [`examples/parts/`](../examples/parts/) has a diode, an LED, a zener diode, a battery, a
 lamp, a supply arrow, an NPN transistor and the rectangular resistor. A figure

@@ -4,15 +4,16 @@ The book sets every label in an italic serif with real mathematical notation, so
 labels are typeset rather than written as plain SVG ``<text>``: the result has
 to look the same wherever it is opened, with no font dependency.
 
-The previous project shelled out to ``mathtext.math_to_image`` and then parsed
-the resulting SVG document. ``TextPath`` gives the same typesetting directly as
-outlines, which avoids the parse and the ``<use>``/``<defs>`` indirection that
-made the old output awkward to embed.
+matplotlib's ``TextPath`` gives the typesetting directly as outlines, which go
+into the drawing as they are.
 """
 from __future__ import annotations
 
+import re
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
+from numbers import Real
 
 import matplotlib
 from matplotlib.font_manager import FontProperties
@@ -25,6 +26,27 @@ from .style import BLACK, LABEL_SIZE, LINE_HEIGHT
 #: The maths fonts matplotlib ships. The book's labels are Times-like, which
 #: STIX is closest to, so it is the default.
 FONTS = ("stix", "stixsans", "cm", "dejavusans", "dejavuserif")
+
+
+class LabelError(ValueError):
+    """A label that is not LaTeX matplotlib can set."""
+
+
+#: What a colour may be written as: ``#rgb`` and its longer forms, a name, or
+#: ``rgb(...)`` and its relatives. It is written into the SVG as it stands, so
+#: nothing else gets through -- a schematic or a part file may be a stranger's.
+_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"
+                    r"|[a-zA-Z]+"
+                    r"|(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)"
+                    r"\([\w.,%/\s+-]+\)")
+
+
+def check_color(value, what: str = "color") -> None:
+    """Raise :class:`ValueError` unless ``value`` is a colour, or ``None``."""
+    if value is not None and not (isinstance(value, str)
+                                  and _COLOR.fullmatch(value.strip())):
+        raise ValueError(f"{what} {value!r} is not a colour; write one as "
+                         f"'#257eb8', 'red' or 'rgb(37,126,184)'")
 
 
 @dataclass(frozen=True)
@@ -45,8 +67,10 @@ class TextStyle:
         if self.font is not None and self.font not in FONTS:
             raise ValueError(
                 f"font {self.font!r} must be one of {', '.join(FONTS)}")
-        if self.size is not None and self.size <= 0:
+        if self.size is not None and not (isinstance(self.size, Real)
+                                          and 0 < self.size < float("inf")):
             raise ValueError(f"text size must be positive, got {self.size!r}")
+        check_color(self.color, "text color")
 
     def over(self, base: "TextStyle") -> "TextStyle":
         """This style's set fields laid over ``base``'s."""
@@ -185,6 +209,26 @@ def _stack(drawn: list[tuple[int, MPath, object]], gap: float,
 
 _cache: dict[tuple, Label] = {}
 
+#: matplotlib's maths parser and its settings belong to the whole process, so
+#: one thread typesets at a time.
+_lock = threading.RLock()
+
+#: What matplotlib calls ordinary maths: italic variables, upright digits. Up
+#: to 3.10 that is ``it``; from 3.11 ``it`` slants the digits as well.
+_MATHS = ("normal" if matplotlib.rcParamsDefault["mathtext.default"] == "normal"
+          else "it")
+
+
+def _set(line: str, size: float, prop: FontProperties) -> MPath:
+    try:
+        return TextPath((0, 0), _wrap(line), size=size, prop=prop)
+    except (ValueError, RuntimeError) as error:
+        why = str(error).strip().splitlines()[-1].split("  (at char")[0]
+        raise LabelError(
+            f"cannot typeset the label {line!r}: {why}. A label is LaTeX maths, "
+            f"so a plain %, # or $ is written \\%, \\# or \\$, and _ and ^ need "
+            f"something after them") from None
+
 
 def typeset(latex: str | Sequence[str] | None, size: float,
             align: str = "left", font: str = "stix",
@@ -211,11 +255,12 @@ def typeset(latex: str | Sequence[str] | None, size: float,
 
     prop = _font(font, italic)
     drawn = []
-    with matplotlib.rc_context({"mathtext.default": "it" if italic else "rm"}):
+    with _lock, matplotlib.rc_context(
+            {"mathtext.default": _MATHS if italic else "rm"}):
         for i, line in enumerate(lines):
             if not line.strip():
                 continue
-            path = TextPath((0, 0), _wrap(line), size=size, prop=prop)
+            path = _set(line, size, prop)
             drawn.append((i, path, path.get_extents()))
 
     label = (_stack(drawn, LINE_HEIGHT * size, align) if drawn

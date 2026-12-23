@@ -51,7 +51,7 @@ You never choose between them: `Diagram` picks from what you pass.
 
 ## The modules
 
-Twenty-three modules plus the vendored layout engine, in the order a figure passes
+The modules, plus the vendored layout engine, in the order a figure passes
 through them.
 
 ### 1. Front door — what you import
@@ -122,7 +122,8 @@ through them.
 | `tests/` | unit tests — assertions about the code, writing nothing; `tests/sample_circuits.py` holds the circuits several of them share |
 | `figures/` | circuit-diagram tests — figures to look at, built into `out/`, among them the reference book's figures (`figures/book.py`) |
 | `out/` | what `figures/build.py` draws, with `out/index.html` as the contact sheet |
-| `examples/` | two example scripts and five notebooks — a whole-package overview (`wheatstone`) and one per area — each writing into `out/` where it is run |
+| `examples/` | two example scripts and six notebooks — a whole-package overview (`wheatstone`) and one per area — each writing into `out/` where it is run |
 | `docs/` | this documentation |
+| `.github/` | what GitHub runs: the tests on every push, and the documentation site when asked |
 
 How to run each: [development.md](development.md).

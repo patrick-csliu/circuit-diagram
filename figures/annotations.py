@@ -123,7 +123,7 @@ def meshes() -> Diagram:
                    annotations=[
                        Mesh((3.0, 3.0), 'I_1'),
                        Mesh((9.0, 3.0), 'I_2', direction='ccw'),
-                       Mesh((9.0, 1.2), r'\mathrm{small}', radius=0.35),
+                       Mesh((9.0, 1.2), 'I_3', radius=0.35),
                    ])
 
 

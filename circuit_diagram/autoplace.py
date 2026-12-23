@@ -140,7 +140,7 @@ class Pins:
 
 def read_pins(circuit: Circuit, placement: dict) -> Pins:
     """Turn a partial placement into the relations the solver can act on."""
-    from .place import parse_segment
+    from .place import PlacementError, ends, parse_segment
 
     pins = Pins()
     spans: dict[str, tuple[float, float, float, float]] = {}
@@ -151,9 +151,14 @@ def read_pins(circuit: Circuit, placement: dict) -> Pins:
                 f"{name!r} is not in the netlist, so it is a placement-only "
                 f"wire. Automatic placement runs its own wires and cannot "
                 f"honour a pinned one -- pin the components instead.")
+        if comp.is_relation:
+            raise PlacementError(
+                f"{name}: a {comp.type.name} joins two components and has no "
+                f"placement of its own")
         nets = [n for n in comp.nodes if n is not None]
         if len(nets) != 2:
-            continue              # a gnd stub or a tap point constrains nothing
+            ends(text, name)      # a gnd stub or a tap point constrains nothing
+            continue
         start, end = parse_segment(text, name)
         spans[name] = (start.x, start.y, end.x, end.y)
         for net, point in zip(nets, (start, end)):
@@ -500,8 +505,9 @@ def _columns(m: Multi, st: dict[str, int], source: str, sink: str,
         arcs = {(b, a) for a, b in arcs}
         order = _topological(arcs)
     if order is None:
-        raise LayoutError("the dual of this circuit has a cycle, so the "
-                          "embedding is not st-planar")
+        # The dual has a cycle: the embedding is not st-planar.
+        raise LayoutError("this circuit cannot be worked out around the parts "
+                          "that are placed. Place all of it, or none of it")
 
     x = {n: 0 for n in order}
     for n in order:
@@ -668,11 +674,16 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
     :class:`LayoutError` if it is planar but beyond what this can draw, or if
     the pins contradict one another.
     """
+    from . import network_layout
+
     graph = net_graph(circuit)
     if not graph.edges:
         raise LayoutError("this netlist has no two-terminal component to place")
+    network_layout.refuse_self_loops(graph)
 
     pins = read_pins(circuit, placement) if placement else Pins()
+    if len(network_layout.pieces(circuit)) > 1:
+        return network_layout.solve(circuit, placement)
     orig = {name: (u, v) for name, u, v in graph.edges}
     grounds = {n for _, n in graph.pendants}
     inside = _choose_inside(graph, grounds, pins)
@@ -763,7 +774,13 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
     order_of, at = _rail_layout(m, rails, cols, orig)
     span = {rail: _positions(order_of[rail], at[rail]) for rail in order_of}
 
+    from .place import fresh
+
     out: dict[str, str] = {}
+
+    def add(name: str, value: str) -> None:
+        """Keep a wire under a name nothing else has."""
+        out[fresh(name, out, circuit.components)] = value
 
     def place(comp_name: str, ends: dict[str, tuple[float, float]]) -> None:
         """Emit a component with its first pin's net at the first endpoint --
@@ -785,20 +802,20 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
             xs = at[rail][net]
             for i, (p, q) in enumerate(zip(xs, xs[1:])):
                 if q - p > 1e-9:
-                    out[f"W_{net}_{i}"] = _segment((p, y), (q, y))
+                    add(f"W_{net}_{i}", _segment((p, y), (q, y)))
         # In-rail components bridge one net's right end to the next one's left.
         for left, right in zip(order, order[1:]):
             for name, (a, b) in orig.items():
                 if name in rails.inside and {a, b} == {left, right}:
                     lo, hi = span[rail][left][1], span[rail][right][0]
-                    if hi - lo < 1e-9:
+                    if hi - lo < circuit.components[name].type.body:
                         raise LayoutError(
                             f"{name} has no room between {left} and {right}")
                     place(name, {left: (lo, y), right: (hi, y)})
 
     # A ground hangs from a junction on its rail -- the one nearest the centre
     # of the whole figure, a tie going right -- and never from one where a
-    # branch already runs downward. Same rule as network_layout._stub. Where
+    # branch already runs downward. Same rule as network_layout._spot. Where
     # every junction has one, which takes pins that hold the ground up, it hangs
     # between two of them, or off a lead to the side if there is only one. With
     # a component on either side as well, only the space above is left.
@@ -835,12 +852,13 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
                 if q - p > 1e-9 and (p + q) / 2.0 not in blocked]
         drop = GND_STUB
         if not spots:
-            if net == last:
-                spots = [xs[-1] + PITCH / 2.0]
-            elif net == first:
-                spots = [xs[0] - PITCH / 2.0]
-            if spots:
-                out[f"W_{name}_side"] = _segment((xs[0], y), (spots[0], y))
+            aside = [(xs[-1], xs[-1] + PITCH / 2.0)] * (net == last)
+            aside += [(xs[0], xs[0] - PITCH / 2.0)] * (net == first)
+            aside = [(a, b) for a, b in aside if b not in blocked]
+            if aside:
+                start, spot = aside[0]
+                spots = [spot]
+                add(f"W_{name}_side", _segment((start, y), (spot, y)))
             elif own:
                 raise LayoutError(
                     f"{name} has nowhere to go: something already runs the way "
@@ -848,18 +866,36 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
             else:
                 spots, drop = xs, -GND_STUB
         x = min(spots, key=lambda q: (abs(q - centre), -q))
+        taken.add((x, (net, side)))
         if own:
-            taken.add((x, (net, side)))
             out[name] = f"({x:g},{y:g})"
         elif comp.type.behaviour == "tap":
             # A tap is a point: the ground's drop as a wire, the tap at its end.
-            out[f"W_{name}_lead"] = _segment((x, y), (x, y + drop))
+            add(f"W_{name}_lead", _segment((x, y), (x, y + drop)))
             out[name] = f"({x:g},{y + drop:g})"
         else:
             out[name] = _segment((x, y), (x, y + drop))
 
+    _check_clear(orig, out)
     _check_pins(pins, out, rails, y_of)
     return out
+
+
+def _check_clear(orig, out: dict[str, str]) -> None:
+    """No component may end partway along another, which would join the two.
+
+    A net at the end of a rail with nothing hanging from it is put a cell
+    further out, where a branch that spans several rails may already run."""
+    from .place import parse_segment
+    from .validate import _interior
+
+    placed = {name: parse_segment(out[name], name) for name in orig}
+    for name, (a, b) in placed.items():
+        for other, ends in placed.items():
+            if other != name and any(_interior(p, a, b) for p in ends):
+                raise LayoutError(
+                    f"{other} would end on {name}. Place more of the circuit, "
+                    f"or none of it")
 
 
 def _check_pins(pins: Pins, out: dict[str, str], rails: Rails,
@@ -928,7 +964,7 @@ def _port_penalty(circuit: Circuit, out: dict[str, str],
     unbroken stretch of it. A port you pinned yourself is left out -- yours
     wins.
     """
-    from .place import parse_segment
+    from .place import _is_point_text, parse_segment
 
     ports = sorted(c.name for c in circuit.behaving("port")
                    if c.name in out and c.name not in pinned)
@@ -936,7 +972,7 @@ def _port_penalty(circuit: Circuit, out: dict[str, str],
         return 0
     middle: dict[str, float] = {}
     for name in out:
-        if name in circuit.components:
+        if name in circuit.components and not _is_point_text(out[name]):
             a, b = parse_segment(out[name], name)
             middle[name] = (a.x + b.x) / 2.0
     order = sorted(middle, key=lambda n: middle[n])

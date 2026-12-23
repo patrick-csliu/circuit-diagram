@@ -190,12 +190,9 @@ def _arrow(x1: float, x2: float, stroke: str, head: float,
 
 # --- resistor --------------------------------------------------------------
 #
-# Stroke *positions* come from elements_v1/Resistor.svg, whose zigzag spans
-# 49.525 units of a 52.525-wide box: 4.7 for the half stroke entering and
-# leaving, 8.025 for each full stroke. Normalised below so the zigzag is
-# exactly BODY_LENGTH long. The amplitude does NOT come from that file -- it is
-# the book's measured outer width (R_AMPLITUDE), and the two disagree by a few
-# percent. See docs/art.md.
+# Along the axis, a zigzag 49.525 long takes 4.7 for the half stroke entering and
+# leaving and 8.025 for each full stroke. Normalised below so that it is exactly
+# BODY_LENGTH long. Its height is measured (R_AMPLITUDE). See docs/art.md.
 
 _R_END = 0.0949016       # 4.7 / 49.525
 _R_STEP = 0.1620394      # 8.025 / 49.525
@@ -285,10 +282,8 @@ def inductor(comp: Component, length: float,
     to turn both coils' bumps toward each other (``annotate.coil_facing``).
     The path is symmetric end for end, so mirroring moves no pin.
 
-    The jog is a hand-set design value (see docs/art.md), confirmed by
-    precedent in elements_v1/Inductor2.svg, which already separates a black
-    lead path from a purple coil path sitting at a different height -- there
-    via a curve, here via a straight segment.
+    The jog is a hand-set design value (see docs/art.md): the black lead and the
+    purple coil sit at different heights, joined by a straight segment.
 
     The coil is longer than a resistor body and its bumps are taller than half
     their width, so the arc is not a semicircle -- measured 1.16 long by 0.268
@@ -548,9 +543,7 @@ def node_dot(x: float, y: float) -> Circle:
     return Circle(x, y, NODE_RADIUS, BLACK, STROKE, fill=BLACK)
 
 
-#: The mesh-current loop, taken verbatim from the previous project's
-#: ``elements_v2/mesh_current.svg`` and scaled so it spans two units: an almost
-#: closed ring with an arrowhead, drawn as one filled outline (out along the
+#: The mesh-current loop, spanning two units: an almost closed ring with an arrowhead, drawn as one filled outline (out along the
 #: outer edge, back along the inner, then the head) rather than a stroked arc.
 #: As drawn it turns clockwise, with the gap and the head at the upper right.
 MESH_LOOP = (

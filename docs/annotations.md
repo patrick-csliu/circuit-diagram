@@ -6,10 +6,6 @@ Everything drawn alongside the circuit. All of it is anchored to component
 **names**, never to coordinates, so moving a component carries its annotations
 with it.
 
-This is the thing the previous project could not do: its labels held raw grid
-positions like `('t','$R_2$',48,12,-1,0,7)`, so moving an element silently
-orphaned its label.
-
 ## The circuit used below
 
 The pictures on this page start from this circuit, apart from those of
@@ -74,8 +70,8 @@ standard convention:
 
 ### More than one line
 
-A label may run to several lines — a value over the power it dissipates, as
-test2 sets it. Write it either way:
+A label may run to several lines — a value over the power it dissipates, say.
+Write it either way:
 
 ```python
 ('R', 'R1', ('a', 'b'), '10\\,\\mathrm{k\\Omega}\nP = 3.6\\,\\mathrm{mW}')
@@ -251,10 +247,10 @@ Voltage('R2', 'v', side='left', plus='n')
 
 ### `span` — how far apart the marks sit
 
-| `span` | where the `+` and `−` sit | as in |
-|---|---|---|
-| `"body"` (default) | just past the symbol, however long the segment | test8, test13 |
-| `"ends"` | `POLARITY_ENDS_INSET` (0.43) in from each end of the whole segment, almost on its terminals | test12's `V_S` |
+| `span` | where the `+` and `−` sit |
+|---|---|
+| `"body"` (default) | just past the symbol, however long the segment |
+| `"ends"` | `POLARITY_ENDS_INSET` (0.43) in from each end of the whole segment, almost on its terminals |
 
 On a segment too short for the two to differ, `"ends"` never pulls the marks
 closer than `"body"` would.
@@ -272,7 +268,7 @@ centreline:
 | case | distance |
 |---|---|
 | `offset` given | exactly `offset` grid units, toward `side` |
-| a port (`port`, `gport`) | 0: the `+`, the label and the `−` on the line through its rings, as the book sets test12's `V_S` and test15's `V_o` |
+| a port (`port`, `gport`) | 0: the `+`, the label and the `−` on the line through its rings |
 | anything else | clear of the component's own ink by the gap a component's label gets, so a mark on a source stands off its circle |
 
 ```python compare
@@ -280,8 +276,8 @@ Voltage('R2', 'v', side='left')
 Voltage('R2', 'v', side='left', offset=1.5)
 ```
 
-`offset` puts the column anywhere. test10 sets `V_b` in the middle of the square
-its two branches make:
+`offset` puts the column anywhere — in the middle of the square that two
+branches make, for one:
 
 ```python
 Voltage('Rb1', 'V_b', side='right', offset=1.5, span='ends')
@@ -309,7 +305,7 @@ A circular arrow with its label inside.
 | `style` | `None` | a `TextStyle` for the label |
 
 **It takes a point**, as `Note` does. A mesh current belongs to a *face* of the
-drawing, which is not any one component, so there is no name to hang it on. The art is `elements_v2/mesh_current.svg` scaled to the
+drawing, which is not any one component, so there is no name to hang it on. The art is scaled to the
 radius asked for: one filled outline — out along the outer edge, back along the
 inner, then the head — rather than a stroked arc, so the head can never point
 against the loop it belongs to.

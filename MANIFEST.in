@@ -1,0 +1,7 @@
+# What the tests need, so that a source package can be tested.
+include LICENSE docs_hooks.py mkdocs.yml
+recursive-include tests *.py *.json
+recursive-include figures *.py
+recursive-include docs *.md *.svg *.css
+recursive-include examples *.py *.ipynb *.svg
+prune examples/out

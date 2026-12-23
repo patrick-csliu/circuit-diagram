@@ -169,8 +169,9 @@ convention holds or the rotations run out.
 
 ## Refusals
 
-- **not planar** — refused, naming the components in the tangle. Crossings are
-  not implemented;
+- **not planar** — refused, naming the components in the tangle. No layout here
+  makes wires cross. Place the figure by hand and they may: see
+  [T-junctions](input.md#t-junctions);
 - **a self-loop** — a component with both pins on one net shorts itself out and
   has nowhere to go;
 - **more than two pins** — an `opamp` or a two-way `switch` is not an edge
@@ -235,9 +236,9 @@ and move it only if they cannot hold otherwise.
 
 ```python
 Diagram(netlist, {
-    'R3': '(3,3)-(6,3)',        # flat: lies along a rail
-    'R4': '(9,0)-(9,3)',        # upright, above V1 ...
-    'V1': '(9,3)-(9,6)',        # ... in the same column
+    'R1': '(0,0)-(3,0)',        # flat: lies along a rail
+    'R2': '(3,0)-(3,3)',        # upright ...
+    'C1': '(6,0)-(6,3)',        # ... and left of C1
 })
 ```
 
@@ -327,7 +328,8 @@ this.
   `switch` is not an edge between two nets; it is refused by name, and placed by hand instead.
 - **No bends.** Every component and every wire run is a straight segment, so
   some circuits use more rails than a person would.
-- **No crossings.** A non-planar circuit is refused, not drawn with a hop.
+- **No crossings.** A circuit that needs one is refused. Placed by hand it draws,
+  with the wires crossing plainly, not with a hop.
 - It will not reproduce a hand-tuned figure. In the
   [Wheatstone notebook](../examples/wheatstone.ipynb), the worked-out drawing next
   to the placed one is the fair comparison.

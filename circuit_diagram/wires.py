@@ -20,8 +20,10 @@ need a judgement about where the wire should run that belongs to you.
 """
 from __future__ import annotations
 
+import math
+
 from .model import Circuit
-from .place import EPS, Placement, Point
+from .place import EPS, Placement, Point, fresh, is_wire
 
 Seg = tuple[float, float, float, float]
 
@@ -77,6 +79,21 @@ def crossings(segments: dict[str, Seg]) -> list[tuple[str, str]]:
             for n2, s2 in items[i + 1:] if _crosses(s1, s2)]
 
 
+def _covers(a: Seg, b: Seg) -> bool:
+    """Do two segments lie on top of one another, for more than a point?"""
+    ux, uy = a[2] - a[0], a[3] - a[1]
+    size = math.hypot(ux, uy)
+    if size < EPS:
+        return False
+    ux, uy = ux / size, uy / size
+    if any(abs((x - a[0]) * uy - (y - a[1]) * ux) > EPS
+           for x, y in (b[:2], b[2:])):
+        return False
+    lo, hi = sorted((x - a[0]) * ux + (y - a[1]) * uy
+                    for x, y in (b[:2], b[2:]))
+    return min(hi, size) - max(lo, 0.0) > EPS
+
+
 def _segments(placements: dict[str, Placement]) -> dict[str, Seg]:
     return {n: (p.start.x, p.start.y, p.end.x, p.end.y)
             for n, p in placements.items()}
@@ -122,17 +139,22 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
     Returns ``{name: "(x1,y1)-(x2,y2)"}``, empty when nothing is missing.
     Raises :class:`RoutingError` for a net it will not guess at.
     """
-    from .validate import pieces
+    from .validate import pieces, shorts
 
     existing = _segments(placements)
+    bodies = [existing[n] for n, p in placements.items()
+              if not (p.virtual or is_wire(n, circuit))]
+    before = len(shorts(circuit, placements))
     added: dict[str, Seg] = {}
 
     for net, groups in sorted(pieces(circuit, placements).items()):
         if len(groups) < 2:
             continue                                    # already in one piece
         points = sorted({(p.x, p.y) for g in groups for p in g})
-        flat = len({y for _, y in points}) == 1
-        upright = len({x for x, _ in points}) == 1
+        # Within EPS, as everywhere: 0.1+0.2 is level with 0.3.
+        across, down = ([q[i] for q in points] for i in (0, 1))
+        flat = max(down) - min(down) < EPS
+        upright = max(across) - min(across) < EPS
 
         if flat or upright:
             runs = _straight_run(
@@ -140,13 +162,27 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
                 groups)
         elif len(points) == 2:
             (a, b) = points
-            runs = None
+            runs = poor = None
             for corner in ((b[0], a[1]), (a[0], b[1])):
                 trial = _elbow(a, b, corner)
-                busy = dict(existing) | {f"_t{i}": s for i, s in enumerate(added.values())}
-                if not any(_crosses(t, s) for t in trial for s in busy.values()):
+                busy = [*existing.values(), *added.values()]
+                if any(_crosses(t, s) for t in trial for s in busy):
+                    continue
+                # Kept in case the other corner is no better: a figure that
+                # comes out wrong can still be looked at, and says why.
+                poor = poor or trial
+                if any(_covers(t, s) for t in trial for s in bodies):
+                    continue
+                # Clear of everything, and still wrong if it would touch a pin
+                # or a wire of another net on its way.
+                drawn = dict(placements)
+                for i, s in enumerate([*added.values(), *trial]):
+                    drawn[f"~{i}"] = Placement(f"~{i}", Point(*s[:2]),
+                                               Point(*s[2:]), virtual=True)
+                if len(shorts(circuit, drawn)) <= before:
                     runs = trial
                     break
+            runs = runs or poor
             if runs is None:
                 raise RoutingError(
                     f"net {net!r} needs a wire that turns a corner, and both "
@@ -161,14 +197,15 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
                 f"and let the whole circuit be laid out.")
 
         for i, seg in enumerate(runs):
-            added[f"W_{net}_{i}"] = seg
+            added[fresh(f"W_{net}_{i}", placements, circuit.components,
+                        added)] = seg
 
     clashes = crossings(existing | added)
-    fresh = [c for c in clashes if c[0] in added or c[1] in added]
-    if fresh:
+    over = [c for c in clashes if c[0] in added or c[1] in added]
+    if over:
         raise RoutingError(
             "the wires needed here would cross the drawing: "
-            + ", ".join(f"{a} over {b}" for a, b in fresh)
+            + ", ".join(f"{a} over {b}" for a, b in over)
             + ". Add them in `place` yourself.")
 
     # repr, not six figures: an op-amp's pin is rarely a round number, and a

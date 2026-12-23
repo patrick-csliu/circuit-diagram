@@ -1,4 +1,4 @@
-"""Generate Irwin & Nelms style circuit diagrams as SVG.
+"""Generate textbook-style circuit diagrams as SVG.
 
 A circuit is described in up to three layers:
 
@@ -22,6 +22,8 @@ proportions, joints, corner rounding) is fixed in code and is never a
 parameter; see docs/art.md. README.md is the introduction; docs/index.md is
 the front page of the documentation, and docs/api.md the full API reference.
 """
+__version__ = "0.1.0"
+
 from .components import TYPES as COMPONENT_TYPES
 from .at import At
 from .annotate import Coupling, Current, Mesh, Note, Voltage

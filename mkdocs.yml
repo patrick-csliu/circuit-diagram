@@ -78,6 +78,7 @@ nav:
       - Figure settings: settings.md
       - Schematic files: schematic.md
       - Checking a drawing: validation.md
+      - When something goes wrong: troubleshooting.md
       - Make your own part: parts.md
   - Reference:
       - API: api.md

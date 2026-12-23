@@ -16,6 +16,9 @@ compared with the nets the netlist declares.
 - **A wire** joins its own two ends; a component never joins its own pins.
 - **A T-junction** — a segment end landing on the *middle* of a wire — joins
   that point to the wire, at any angle, diagonal wires included.
+- **A component's lead or body** joins nothing. Anything that ends partway along
+  one is reported, because it is drawn joined there — unless it is on the lead of
+  its own net.
 - **A pin's net** comes from the netlist, the first endpoint of a placement
   being the component's first pin.
 
@@ -30,9 +33,14 @@ An empty list means the drawing matches the netlist.
 | `short` | one drawn piece carries pins of two different nets | a wire joining things that should stay apart, or a component placed end-for-end |
 | `split` | one net is drawn in more than one piece | a missing wire; the message names the pieces to join |
 | `dangling` | a wire touches no component pin | a stray wire, or one stopping short of its pin |
+| `scale` | the figure cannot be drawn at its `component_scale` | a segment too short once shrunk |
 
 A component placed **end-for-end** usually shows as a `short`: its two pins swap
 nets while the wires around it do not.
+
+With a `component_scale`, the figure is checked again as it is drawn, because an
+op-amp's pins stay where they are while the wires move. Those messages start with
+`at component_scale=`.
 
 Every message names the nets, components and coordinates involved, so it can be
 acted on without opening the drawing.

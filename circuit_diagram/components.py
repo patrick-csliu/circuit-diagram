@@ -107,10 +107,6 @@ class ComponentType:
             return self.pins
         return self.pins[: len(self.pins) - len(self.optional_pins)]
 
-    @property
-    def two_terminal(self) -> bool:
-        return len(self.pins) == 2 and not self.relation
-
     def accepts(self, count: int) -> bool:
         """Is ``count`` a legal number of nodes for this type?"""
         return len(self.required_pins) <= count <= len(self.pins)
@@ -166,7 +162,7 @@ TYPES: dict[str, ComponentType] = {
            across=SOURCE_RADIUS),
         _t("I", ("p", "n"), CURRENT_INDEP, behaviour="source", stops=_CIRCLE,
            across=SOURCE_RADIUS),
-        # Dependent sources: diamond. Lowercase, matching the old project.
+        # Dependent sources: diamond. Lowercase.
         _t("v", ("p", "n"), VOLTAGE, stops=_DIAMOND, across=DIAMOND_HALF),
         _t("i", ("p", "n"), CURRENT_DEP, stops=_DIAMOND, across=DIAMOND_HALF),
         # Supply rails are optional and trailing, so a 3-tuple means no rails.

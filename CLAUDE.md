@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`circuit_diagram`: a Python (3.10+) package that draws Irwin & Nelms style circuit schematics as SVG from a netlist. The netlist is authoritative; geometry (placement) is an optional separate layer referring to components by name, and the drawing is cross-checked against the netlist. The art (palette, proportions, strokes, joints, corner rounding) is fixed in code (`style.py`), never a user parameter — don't add style options.
+`circuit_diagram`: a Python (3.10+) package that draws textbook-style circuit schematics as SVG from a netlist. The netlist is authoritative; geometry (placement) is an optional separate layer referring to components by name, and the drawing is cross-checked against the netlist. The art (palette, proportions, strokes, joints, corner rounding) is fixed in code (`style.py`), never a user parameter — don't add style options.
 
 Full docs: `docs/architecture.md` (pipeline + module guide), `docs/development.md` (tests, gallery, engine re-sync), `docs/api.md`.
 
@@ -43,7 +43,7 @@ Key conventions spanning modules:
 - Placement-only objects (not netlist components): `Box` (`box.py`, network boxes), `OpAmp` (`opamp.py`) and `Switch` (`switch.py`, the three-pin switch) -- the last two are placed by where each pin's wire runs, and their leads are emitted as ordinary wires; `place.spec_kinds()` lists them. Any placement coordinate may name a pin of any component or wire (`R1.n`, `U1.inn`); `pinref.py` turns names into numbers before parsing, and again at each `component_scale`. Figures containing any of these must be placed in full.
 - Labels are LaTeX typeset to SVG outlines via matplotlib (`text.py`) — no fonts in output.
 - `schematic.py` saves/loads a figure (netlist + placement) as JSON; its `placement` key is the same mapping accepted in Python.
-- Crossings are not implemented: non-planar circuits are refused, naming the components.
+- No layout makes wires cross: automatic placement refuses a non-planar circuit, naming the components. Placed by hand, wires may cross; they are not joined.
 
 ## `_engine/` is vendored — do not edit
 

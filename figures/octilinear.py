@@ -70,9 +70,10 @@ def zigzag():
         dy = D if k % 2 else -D
         placement[f'R{k}'] = _seg(x, y, x + D, y + dy)
         x, y = x + D, y + dy
-    placement['V1'] = _seg(x, y + PITCH, 0, PITCH)
-    placement['Wa'] = _seg(x, y, x, y + PITCH)
-    placement['Wb'] = _seg(0, PITCH, 0, 0)
+    low = D + PITCH                     # clear of the corners at the bottom
+    placement['V1'] = _seg(x, low, 0, low)
+    placement['Wa'] = _seg(x, y, x, low)
+    placement['Wb'] = _seg(0, low, 0, 0)
     return "Diagonal chain", netlist, placement
 
 

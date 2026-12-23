@@ -155,8 +155,10 @@ def run_option(base: dict, option: str) -> str:
                 placement = {**(placement or {}), **places}
         settings.setdefault("placement", placement)
         settings.setdefault("parts", base.get("parts"))
-        settings["label_sides"] = {**base.get("label_sides", {}),
-                                   **settings.get("label_sides", {})}
+        drawn = {row[1] for row in [*netlist, *rows.values()]}
+        settings["label_sides"] = {
+            **{n: side for n, side in base.get("label_sides", {}).items()
+               if n in drawn}, **settings.get("label_sides", {})}
         output = {name: settings.pop(name) for name in
                   ("scale", "background", "grid", "validate") if name in settings}
         return circuit_diagram.Diagram(

@@ -36,6 +36,7 @@ from ._engine import (Constraints, build_orthogonal_layout,
                       verify_drawing)
 from .autoplace import GND_STUB, PITCH, LayoutError
 from .model import Circuit
+from .place import ends, fresh
 from .topology import NetGraph, PlanarityError, net_graph
 
 #: The engine's search budget: ``fast`` / ``balanced`` / ``thorough``. Fixed here
@@ -86,7 +87,7 @@ def _topology(graph: NetGraph) -> tuple[list[str], dict[str, int]]:
     return nets, {net: i for i, net in enumerate(nets)}
 
 
-def _refuse_self_loops(graph: NetGraph) -> None:
+def refuse_self_loops(graph: NetGraph) -> None:
     """A component with both pins on one net is a short across nothing.
 
     Caught here because their layout does not check for it and fails deep
@@ -213,13 +214,17 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     taps = {c.name for c in circuit.components.values()
             if c.type.behaviour == "tap"}
 
+    def add(name: str, value: str) -> None:
+        """Keep a wire: nets and components may share names, so may these."""
+        out[fresh(name, out)] = value
+
     def seg(a, b) -> str:
         return (f"({a[0] * PITCH:g},{a[1] * PITCH:g})-"
                 f"({b[0] * PITCH:g},{b[1] * PITCH:g})")
 
     # Where a wire meets each net, and every grid segment drawn -- both needed
     # to hang a ground symbol from a real junction without running it over a
-    # wire. See _stub.
+    # wire. See _spot.
     attached: dict[str, set[tuple[int, int]]] = {net: set() for net in nets}
     drawn: list[tuple[tuple[int, int], tuple[int, int]]] = []
 
@@ -242,14 +247,14 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             p, q = path[i], path[i + 1]
             drawn.append((p, q))
             if {p, q} != {a, b}:
-                out[f"{wire}{name}_{i}"] = seg(p, q)
+                add(f"{wire}{name}_{i}", seg(p, q))
         attached[nets[edge.u]].add(tuple(path[0]))
         attached[nets[edge.v]].add(tuple(path[-1]))
 
     for node, blob in blobs.items():
         for i, (a, b) in enumerate(_straight_runs(blob.points)):
             drawn.append((a, b))
-            out[f"{wire}net{nets[node]}_{i}"] = seg(a, b)
+            add(f"{wire}net{nets[node]}_{i}", seg(a, b))
 
     centre = (grid.width - 1) / 2.0
     taken: set = set()
@@ -260,15 +265,32 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             (x, y), lead = _spot(name, blobs[index[net]].points, attached[net],
                                  drawn, centre, way, taken)
             if lead is not None:
-                out[f"{wire}{name}_side"] = seg(lead, (x, y))
+                add(f"{wire}{name}_side", seg(lead, (x, y)))
             out[name] = f"({x * PITCH:g},{y * PITCH:g})"
             continue
-        top, drop = _stub(blobs[index[net]].points, attached[net], drawn,
-                          centre)
+        # Ours always find a place: at worst a tap marks the net where wires
+        # meet, and a ground hangs over the lead below it.
+        spot = _spot(name, blobs[index[net]].points, attached[net], drawn,
+                     centre, (0, 1), taken, must=False)
+        if spot is None and name in taps:
+            x, y = min(attached[net] or blobs[index[net]].points,
+                       key=lambda p: ((p, "at") in taken, -p[1],
+                                      abs(p[0] - centre), -p[0]))
+            taken.add(((x, y), "at"))
+            out[name] = f"({x * PITCH:g},{y * PITCH:g})"
+            continue
+        if spot is None:
+            top = max(attached[net] or blobs[index[net]].points,
+                      key=lambda p: (p[1], -abs(p[0] - centre), p[0]))
+        else:
+            top, lead = spot
+            if lead is not None:
+                add(f"{wire}{name}_side", seg(lead, top))
+        drop = (top[0], top[1] + GND_STUB / PITCH)
         if name in taps:
             # A tap is a point: the same drop a ground takes, as a wire, with
             # the tap at its end.
-            out[f"{wire}{name}_lead"] = seg(top, drop)
+            add(f"{wire}{name}_lead", seg(top, drop))
             out[name] = f"({drop[0] * PITCH:g},{drop[1] * PITCH:g})"
         else:
             out[name] = seg(top, drop)
@@ -298,15 +320,6 @@ def _straight_runs(points: list[tuple[int, int]]):
     return runs
 
 
-def _leaves_downward(point, drawn) -> bool:
-    """Does any drawn segment run below ``point`` from it or through it?"""
-    x, y = point
-    for (x1, y1), (x2, y2) in drawn:
-        if x1 == x2 == x and min(y1, y2) <= y < max(y1, y2):
-            return True
-    return False
-
-
 def _leaves(point, drawn, way) -> bool:
     """Does any drawn segment run from ``point``, or through it, that way?"""
     x, y = point
@@ -322,14 +335,18 @@ def _leaves(point, drawn, way) -> bool:
     return False
 
 
-def _spot(name: str, points, junctions, drawn, centre: float, way, taken):
-    """Where a one-pin part of the user's own goes, facing ``way``.
+def _spot(name: str, points, junctions, drawn, centre: float, way, taken,
+          must: bool = True):
+    """Where a one-pin symbol goes, facing ``way``: down for a ground or a tap.
 
-    The rule :func:`_stub` follows, for any direction: a junction with nothing
-    already running that way, the furthest that way, and of those the nearest
-    the figure's centre. If every junction has something there, midway along a
-    bare stretch of the net's own wire; and failing that, off a short lead to
-    one side. Returns the spot, and the point its lead starts from if it has one.
+    A place where wires meet the net and nothing already runs that way: the
+    furthest that way -- a ground belongs at the bottom -- and of those the
+    nearest the centre of the *whole* figure, a tie going right. A bare stretch
+    of the net's wire comes second, midway along it, because a symbol there
+    reads as a stray wire; and failing that, a short lead to one side.
+
+    Returns the spot, and the point its lead starts from if it has one. With
+    nowhere left it raises, or returns ``None`` if it need not find one.
     """
     ux, uy = way
     bare = {((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
@@ -349,37 +366,11 @@ def _spot(name: str, points, junctions, drawn, centre: float, way, taken):
             if (spot, way) not in taken and not _leaves((x, y), drawn, aside):
                 taken.add((spot, way))
                 return spot, (x, y)
+    if not must:
+        return None
     raise LayoutError(
         f"{name} has nowhere to go: every place on its net already has "
         f"something running the way it faces. Place the circuit by hand.")
-
-
-def _stub(points, junctions, drawn, centre: float):
-    """Where a ``gnd`` symbol hangs: the wire junction nearest the figure's centre.
-
-    A ground hangs from a place wires actually meet its rail -- never from a
-    bare stretch between two of them, which reads as a stray wire. Of those
-    junctions it takes the lowest row, since ground belongs at the bottom, and
-    skips any where a wire already continues downward, because the stub would
-    be drawn over it. Among the rest it takes the one nearest the horizontal
-    centre of the *whole* figure, not of its own rail; a tie goes right.
-
-    If none qualifies -- the ground rail did not make it to the bottom row --
-    it falls back to the rail's midpoint rather than cover a wire.
-    """
-    drop = GND_STUB / PITCH
-    if junctions:
-        low = max(y for _x, y in junctions)
-        usable = [(x, y) for x, y in junctions
-                  if y == low and not _leaves_downward((x, y), drawn)]
-        if usable:
-            x, y = min(usable, key=lambda q: (abs(q[0] - centre), -q[0]))
-            return (x, y), (x, y + drop)
-
-    lo, hi = points[0][0], points[-1][0]
-    row = points[0][1]
-    mid = (lo + hi) / 2.0
-    return (mid, row), (mid, row + drop)
 
 
 # --- the front door ---------------------------------------------------------
@@ -406,7 +397,7 @@ class _Drawn:
 def _draw(circuit: Circuit) -> _Drawn:
     """The layout, chosen and transcribed. See :func:`solve`."""
     graph = net_graph(circuit)          # also refuses anything over two pins
-    _refuse_self_loops(graph)
+    refuse_self_loops(graph)
     if not graph.edges:
         raise LayoutError(
             "nothing to lay out: no component in this netlist joins two nets. "
@@ -469,24 +460,24 @@ FIGURE_GAP = PITCH
 COUPLED_GAP = 1.0
 
 
-def _pieces(circuit: Circuit) -> list[list[str]]:
+def pieces(circuit: Circuit) -> list[list[str]]:
     """The circuit's separate circuits, each as a list of component names.
 
     Two components belong together when they share a net. A *ground* net is the
     exception: several ``gnd`` symbols on one net is how a figure says "two
     circuits, one reference", so a net that only holds them together is cut --
-    one ``gnd`` to each piece, in netlist order.
+    one ``gnd`` to each piece, in netlist order. It is cut only if every piece
+    then has a symbol of its own on every net it lost.
     """
-    if circuit.behaving("supply"):
+    if circuit.behaving("supply") or len(circuit.behaving("ground")) > 1:
         apart = _apart_at_marks(circuit)
         if apart is not None:
             return apart
     parts = [c for c in circuit.placeable if c.type.behaviour != "ground"]
     grounds = circuit.behaving("ground")
-    ground_nets = {n for c in grounds for n in c.nodes if n is not None}
 
-    def group(skip: set[str]) -> list[list[str]]:
-        """``parts`` grouped by shared nets, ignoring the nets in ``skip``."""
+    def group() -> list[list[str]]:
+        """``parts`` grouped by shared nets."""
         root = {c.name: c.name for c in parts}
 
         def find(a):
@@ -498,7 +489,7 @@ def _pieces(circuit: Circuit) -> list[list[str]]:
         by_net: dict[str, list[str]] = {}
         for comp in parts:
             for net in comp.nodes:
-                if net is not None and net not in skip:
+                if net is not None:
                     by_net.setdefault(net, []).append(comp.name)
         for names in by_net.values():
             for other in names[1:]:
@@ -526,15 +517,7 @@ def _pieces(circuit: Circuit) -> list[list[str]]:
             out[home[0]].append(ground.name)
         return out
 
-    whole = group(set())
-    if len(grounds) > 1:
-        # Several grounds: if the netlist falls into exactly that many pieces
-        # once the ground net is cut, they are separate circuits sharing one
-        # reference. A single circuit that merely draws two ground symbols
-        # stays connected by its other nets, so it is not cut.
-        cut = group(ground_nets)
-        if len(cut) == len(grounds) > len(whole):
-            return [names + [g.name] for names, g in zip(cut, grounds)]
+    whole = group()
     settled = attach(whole)
     return settled if settled is not None else whole
 
@@ -678,7 +661,22 @@ def _at_right_edge(circuit: Circuit, placement, right: float,
     return False
 
 
-def solve(circuit: Circuit) -> dict[str, str]:
+def _as_placed(pieces: list[list[str]], placement: dict) -> list[list[str]]:
+    """The circuits in the left-to-right order they were placed in, those with
+    nothing placed staying where they are in the row."""
+    def left(names) -> float:
+        return min(p.x for n in names if n in placement
+                   for p in ends(placement[n], n))
+
+    held = [i for i, names in enumerate(pieces)
+            if any(n in placement for n in names)]
+    out = list(pieces)
+    for i, names in zip(held, sorted((pieces[i] for i in held), key=left)):
+        out[i] = names
+    return out
+
+
+def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
     """Place every component in ``circuit`` from its topology alone.
 
     Returns the mapping :func:`circuit_diagram.parse_placement` wants, with
@@ -693,22 +691,39 @@ def solve(circuit: Circuit) -> dict[str, str]:
     circuits: the second is turned to bring its coil to the near side where no
     convention forbids it, and the two are set closer when both coils face the
     gap.
+
+    ``placement`` holds what a caller placed by hand in a figure of several
+    circuits: a circuit with something in it is worked out around that, by
+    :mod:`circuit_diagram.autoplace`, and is not turned.
     """
-    pieces = _pieces(circuit)
-    if len(pieces) < 2:
+    parts = pieces(circuit)
+    placement = placement or {}
+    if len(parts) < 2:
         return _draw(circuit).placement
+    if placement:
+        parts = _as_placed(parts, placement)
 
     out: dict[str, str] = {}
     right = None
-    for i, names in enumerate(pieces):
-        drawn = _draw(_sub_circuit(circuit, names)).placement
-        drawn, facing = _facing_partner(circuit, names, drawn, set(out))
+    for i, names in enumerate(parts):
+        sub = _sub_circuit(circuit, names)
+        given = {n: placement[n] for n in names if n in placement}
+        if given:
+            from .autoplace import solve as around
+            drawn, facing = around(sub, given), False
+        else:
+            drawn = _draw(sub).placement
+            drawn, facing = _facing_partner(circuit, names, drawn, set(out))
         if right is None:
             left = 0.0
         elif facing and _at_right_edge(circuit, out, right, names):
             left = right + COUPLED_GAP
         else:
             left = right + FIGURE_GAP
-        moved, right = _shift(drawn, left, f"_c{i + 1}", set(names))
+        # A short lead to a mark, or a circuit placed by hand, may reach out to
+        # the left of where the figure starts.
+        reach = min(p.x for n, text in drawn.items() for p in ends(text, n))
+        moved, right = _shift(drawn, left - min(reach, 0.0), f"_c{i + 1}",
+                              set(names))
         out.update(moved)
     return out

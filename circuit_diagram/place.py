@@ -112,22 +112,46 @@ def _is_point_text(text: object) -> bool:
             and not any(isinstance(v, (tuple, list, str)) for v in text))
 
 
+def did_you_mean(name: str, known) -> str:
+    """The end of a message about a name that is not there: the nearest one."""
+    from difflib import get_close_matches
+    near = get_close_matches(str(name), [str(k) for k in known], 1, 0.5)
+    return f". Did you mean {near[0]!r}?" if near else ""
+
+
+def fresh(name: str, *taken) -> str:
+    """``name``, or the first of ``name_2``, ``name_3`` ... that none of the
+    collections ``taken`` holds: a wire made here never replaces another."""
+    out, n = name, 1
+    while any(out in names for names in taken):
+        n += 1
+        out = f"{name}_{n}"
+    return out
+
+
+def _finite(name: str, *values: float) -> None:
+    if not all(map(math.isfinite, values)):
+        raise PlacementError(f"{name}: a coordinate has to be an ordinary "
+                             f"number, not {', '.join(map(str, values))}")
+
+
 def parse_point(text: object, name: str) -> Point:
     """Parse ``"(x,y)"``, or a coordinate pair."""
     if isinstance(text, str):
         m = _PT.match(text)
         if not m:
             raise PlacementError(
-                f"{name}: a tap is placed at a single point -- write "
-                f'"(x,y)", not {text!r}')
-        return Point(float(m.group(1)), float(m.group(2)))
-    try:
-        x, y = text  # type: ignore[misc]
-        return Point(float(x), float(y))
-    except (TypeError, ValueError):
-        raise PlacementError(
-            f"{name}: a tap is placed at a single point -- write "
-            f'"(x,y)" or (x, y), not {text!r}') from None
+                f'{name}: write a single point, "(x,y)", not {text!r}')
+        x, y = float(m.group(1)), float(m.group(2))
+    else:
+        try:
+            x, y = (float(v) for v in text)  # type: ignore[union-attr]
+        except (TypeError, ValueError):
+            raise PlacementError(
+                f'{name}: write a single point, "(x,y)" or (x, y), not '
+                f"{text!r}") from None
+    _finite(name, x, y)
+    return Point(x, y)
 
 
 def parse_segment(text: object, name: str) -> tuple[Point, Point]:
@@ -150,12 +174,20 @@ def parse_segment(text: object, name: str) -> tuple[Point, Point]:
                 f'"(x1,y1)-(x2,y2)" or ((x1,y1),(x2,y2))'
             ) from exc
 
+    _finite(name, x1, y1, x2, y2)
     start, end = Point(x1, y1), Point(x2, y2)
     if start.distance(end) < EPS:
         raise PlacementError(
             f"{name}: placement is zero-length at {start}"
         )
     return start, end
+
+
+def ends(text: object, name: str) -> tuple[Point, ...]:
+    """The points of a placement entry: one, or a segment's two."""
+    if _is_point_text(text):
+        return (parse_point(text, name),)
+    return parse_segment(text, name)
 
 
 def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
@@ -171,6 +203,10 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     from .at import bind
     from .pinref import resolved
 
+    if not hasattr(entries, "items"):
+        raise PlacementError(
+            f"a placement maps each name to where it goes, as "
+            f"{{'R1': '(0,0)-(3,0)'}}, not {type(entries).__name__}")
     entries = resolved(bind(entries, circuit), circuit)
     parts = spec_kinds()
 
@@ -303,6 +339,12 @@ def _check_length(comp: Component, start: Point, end: Point) -> None:
         )
 
 
+def lead_names(placements: dict[str, Placement], circuit: Circuit) -> set[str]:
+    """The wires that parts placed by an object made for themselves."""
+    return {lead for n, p in placements.items() if p.spec is not None
+            for lead in p.spec.leads(n, circuit[n].connected_pins)}
+
+
 def scaled(placements: dict[str, Placement], circuit: Circuit,
            factor: float, named: dict | None = None) -> dict[str, Placement]:
     """Every placement with its coordinates multiplied by ``factor``.
@@ -319,6 +361,7 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
     out: dict[str, Placement] = {}
     named = named or {}
     parts = {n: p.spec for n, p in placements.items() if p.spec is not None}
+    made = lead_names(placements, circuit)
     pins = {point.key(): f"{n}.{pin}" for n, spec in parts.items()
             for pin, point in pin_points(circuit[n], placements[n]).items()}
     for name, p in placements.items():
@@ -326,7 +369,7 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
             spec = named.get(name) or p.spec.scaled(factor)
             out.update(_spec_placements(name, spec, circuit[name]))
             continue
-        if p.virtual and "~" in name and name.split("~")[0] in parts:
+        if name in made:
             continue                        # a lead: worked out again above
         if factor != 1.0 and name not in named:
             for point in p.endpoints():
@@ -382,10 +425,6 @@ def pin_points(comp: Component, placement: Placement) -> dict[str, Point]:
     return points
 
 
-def wire_endpoints(placement: Placement) -> dict[str, Point]:
-    return {"p": placement.start, "n": placement.end}
-
-
 def is_wire(name: str, circuit: Circuit) -> bool:
     return name not in circuit.components
 
@@ -399,5 +438,4 @@ __all__ = [
     "parse_placement",
     "parse_segment",
     "pin_points",
-    "wire_endpoints",
 ]

@@ -2,7 +2,7 @@
 
 ![Circuit figures drawn with circuit-diagram](docs/images/banner.svg)
 
-Generate Irwin & Nelms style circuit schematics as SVG, from a netlist.
+Generate textbook-style circuit schematics as SVG, from a netlist.
 
 The netlist is the **authoritative** statement of what the circuit is. Geometry
 is a separate, optional layer that refers back to it by name. Because both are
@@ -30,7 +30,7 @@ netlist ──► placement ──► validate ──► SVG
 
    | you give | what happens |
    |---|---|
-   | nothing | the geometry is worked out from the netlist; every planar circuit draws, and ladders and grids come out flat |
+   | nothing | the geometry is worked out from the netlist; every planar circuit of two-pin parts draws, and ladders come out flat |
    | some components | those are kept as *relations* — which way they run, what sits above what — and the rest is fitted around them |
    | every component | your coordinates are kept exactly; only missing wires are added |
 
@@ -45,7 +45,8 @@ cannot orphan anything that points at it.
 
 ## Install
 
-Python 3.10+.
+Python 3.10+. Download or clone this repository, open a terminal in its folder,
+and run:
 
 ```bash
 pip install .
@@ -57,6 +58,7 @@ and `networkx`, which the layout engine uses. For development:
 ```bash
 pip install -e ".[dev]"          # tests and lint
 pip install -e ".[notebook]"     # the example notebooks
+pip install -e ".[docs]"         # the documentation site
 ```
 
 ## Quickstart
@@ -123,9 +125,8 @@ new idea.
 | **annotations** | no | voltages and everything drawn alongside |
 
 Leave the placement off and it is worked out for you, and **every planar
-circuit draws** — measured over 336 generated ones, all 336. A circuit that
-cannot be drawn without a crossing is refused, naming the components involved,
-because crossings are not implemented.
+circuit of two-pin parts draws** — measured over 336 generated ones, all 336.
+The [limits](#limits) are below.
 
 With the source-and-resistor netlist above:
 
@@ -143,6 +144,18 @@ of its nets is uppermost, how the pinned ones sit left to right — so a pinned
 component keeps its arrangement but may move. Name every component and its
 coordinates are authoritative: nothing moves, and any missing wires are filled
 in.
+
+## Limits
+
+Working out the geometry for you has limits that placing it yourself does not:
+
+| | worked out for you | placed by hand |
+|---|---|---|
+| wires that have to cross | refused, naming the components | allowed; wires that only cross are not joined |
+| op-amps, two-way switches, three-pin parts | refused | place the whole figure |
+| some components placed | works for many circuits, not all | — |
+
+[When something goes wrong](docs/troubleshooting.md) says what to do about each.
 
 ## Two outputs
 
@@ -180,7 +193,11 @@ may be named instead.
 | [`examples/netlist_and_components.ipynb`](examples/netlist_and_components.ipynb) | the netlist row, labels, pin order, every component type, terminals, and netlist errors |
 | [`examples/annotations.ipynb`](examples/annotations.ipynb) | `Voltage`, `Current`, `Mesh`, `Note` and each of their arguments side by side; label placement and text styles |
 | [`examples/placement.ipynb`](examples/placement.ipynb) | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale`, and a wrong placement |
+| [`examples/own_parts.ipynb`](examples/own_parts.ipynb) | components of your own: from a shape, from an SVG file, replacing a built-in one, and a transistor |
 | [`examples/draw_and_diagram.ipynb`](examples/draw_and_diagram.ipynb) | every argument of `draw`, every attribute and method of `Diagram`, schematic files and errors |
+
+There are parts to copy in [`examples/parts/`](examples/parts/): a diode, an LED,
+a transistor and others.
 
 They import the installed package (`pip install -e .`) and write into an `out/`
 folder in the directory you run them from.
@@ -191,6 +208,8 @@ This README introduces the project. Everything else — the full API, the input
 format, how placement works, every component, the art — is in
 **[the documentation](docs/index.md)**. To read it as a site, with a gallery of
 diagrams and the code for each: `pip install -e ".[docs]"`, then `mkdocs serve`.
+The pages below are written for that site: read as plain files here, they have
+no pictures.
 
 | page | covers |
 |---|---|
@@ -204,7 +223,12 @@ diagrams and the code for each: `pip install -e ".[docs]"`, then `mkdocs serve`.
 | [docs/schematic.md](docs/schematic.md) | the schematic file format |
 | [docs/validation.md](docs/validation.md) | how a drawing is checked, and what each issue means |
 | [docs/parts.md](docs/parts.md) | component types of your own, from an SVG drawing |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | a refused circuit, a label that will not set, PNG and PDF |
 | [docs/settings.md](docs/settings.md) | every figure setting, side by side: scale, background, grid |
-| [docs/annotations.md](docs/annotations.md) | labels, the four annotations (voltage, current, mesh, note), text styles |
+| [docs/annotations.md](docs/annotations.md) | labels, the five annotations (voltage, current, mesh, coupling, note), text styles |
 | [docs/art.md](docs/art.md) | the fixed art and where each value came from |
 | [docs/development.md](docs/development.md) | tests, the figure gallery, examples, re-syncing the layout engine |
+
+## License
+
+[MIT](LICENSE).

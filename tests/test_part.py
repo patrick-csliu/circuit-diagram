@@ -270,8 +270,10 @@ def test_supplies_on_one_net_need_no_wire_between():
     placed = _ok(Diagram(net, parts=OWN))                   # two circuits
     assert not [n for n, p in placed.items() if p.virtual]
     plain = Part('vcc', SUPPLY.pins, path=SUPPLY.path)      # no like=: a mark
-    assert [i.kind for i in Diagram(net, {**by_hand, 'W': '(0,0)-(1,0)'},
-                                    parts=[plain]).problems()] in ([], ['split'])
+    from circuit_diagram import parse_netlist, parse_placement, problems
+    circuit = parse_netlist(net, [plain])
+    assert [i.kind for i in problems(circuit, parse_placement(by_hand, circuit))
+            ] == ['split']
     assert [n for n, p in Diagram(net, by_hand, parts=[plain]).placements.items()
             if p.virtual]                                   # so it is wired
 

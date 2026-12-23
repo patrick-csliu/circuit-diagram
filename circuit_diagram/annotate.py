@@ -1,15 +1,13 @@
 """Annotations: everything drawn alongside the circuit.
 
 An annotation is anchored to a component *name* wherever it can be, never to
-coordinates, so moving a component carries its annotations with it. This is the
-thing the previous project could not do -- its labels held raw grid positions,
-and moving an element silently orphaned them. :class:`Mesh` is the exception
-that proves the rule: a mesh current belongs to a *face* of the drawing, which
+coordinates, so moving a component carries its annotations with it.
+:class:`Mesh` is the exception that proves the rule: a mesh current belongs to a *face* of the drawing, which
 is not any one component, so it takes a point.
 
-Four kinds are implemented: :class:`Voltage` across a component, :class:`Mesh`
-around a loop, :class:`Current` along a wire, and :class:`Note`, free text at a
-point -- a node's name, say. Like a mesh, a note takes a point, because the
+Five kinds are implemented: :class:`Voltage` across a component, :class:`Mesh`
+around a loop, :class:`Current` along a wire, :class:`Coupling` between two
+coils, and :class:`Note`, free text at a point -- a node's name, say. Like a mesh, a note takes a point, because the
 thing it names need not be any one component.
 
 Each kind carries its own geometry and returns a :class:`Mark`, so adding
@@ -21,7 +19,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .place import EPS, Placement
+from .place import EPS, Placement, did_you_mean
 from .style import (ANNOTATION_STROKE, BLACK, BODY_LENGTH,
                     COUPLING_ARC_GAP, COUPLING_ARC_REACH, COUPLING_ARC_RISE,
                     COUPLING_DOT_ACROSS, COUPLING_DOT_ALONG,
@@ -82,12 +80,23 @@ def _box(x: float, y: float, half: float) -> tuple[float, float, float, float]:
     return x - half, y - half, x + half, y + half
 
 
+class AnnotationError(ValueError, KeyError):
+    """An annotation that names something it cannot be drawn on."""
+
+    __str__ = Exception.__str__             # a KeyError would put it in quotes
+
+
 def _placement_of(name: str, placements: dict[str, Placement],
                   kind: str) -> Placement:
     placement = placements.get(name)
     if placement is None:
-        raise KeyError(
-            f"{kind} annotation names {name!r}, which has no placement")
+        raise AnnotationError(
+            f"{kind} annotation names {name!r}, which is not in the figure"
+            + did_you_mean(name, placements))
+    if placement.is_point:
+        raise AnnotationError(
+            f"{kind} annotation names {name!r}, which is drawn at a single "
+            f"point and has no two ends to go between")
     return placement
 
 

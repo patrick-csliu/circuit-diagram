@@ -231,7 +231,7 @@ placement = {
     'W1': '(0,0)-(5,0)',
     'W2': '(0,3)-(5,3)',
 }
-label_sides = {'V1': 'left', 'R1': 'left', 'T1': 'right'}
+label_sides = {'V1': 'left', 'R1': 'left'}
 draw(netlist, placement, "ends.svg", label_sides=label_sides)
 ```
 

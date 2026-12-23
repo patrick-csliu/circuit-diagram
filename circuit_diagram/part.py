@@ -107,7 +107,12 @@ class Part:
         self._check_size()
         self._check_pins()
         self._check_like()
+        self._check_color()
         self._check_shape()
+
+    def __getstate__(self) -> dict:
+        """Only what was given and read; the rest is worked out again."""
+        return {f.name: getattr(self, f.name) for f in fields(self)}
 
     def as_dict(self) -> dict:
         """The fields that are set, for a schematic file."""
@@ -283,6 +288,13 @@ class Part:
                       else "has no like= to choose")
             self._fail(f"like={self.like!r}: a part with {count} "
                        f"pin{'s' * (count > 1)} {choice}")
+
+    def _check_color(self) -> None:
+        from .text import check_color
+        try:
+            check_color(self.color)
+        except ValueError as error:
+            self._fail(str(error))
 
     def _check_shape(self) -> None:
         if not self.path and not self.solid:
@@ -470,6 +482,9 @@ def types_of(parts) -> dict[str, ComponentType]:
     if parts is None:
         return {}
     if isinstance(parts, Mapping):
+        if not all(isinstance(t, ComponentType) for t in parts.values()):
+            raise PartError("parts= takes a list of parts, as parts=[diode], "
+                            "not a mapping: each one knows its own name")
         return dict(parts)
     if isinstance(parts, (Part, str, PathLike)):
         parts = [parts]

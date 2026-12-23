@@ -283,7 +283,6 @@ loop radius and box margin stays the same size.
 Every size here was measured off the book's own figures, against a symbol of
 known size in the same figure, so the symbols keep their relative scale.
 
-| script | what it measures |
-|---|---|
-| `temp/tools/measure_art.py` | the resistor, coil, capacitor, source circle and diamond, from the colour figures |
-| `temp/tools/measure_book_art.py` | the op-amp and the mutual-inductance dot, from the photographs in `temp/`; it checks each constant above against its readings |
+The reference images and the scripts that measured them are not in this
+repository. Comments in `style.py` and `symbols.py` give the reading each value
+came from, and call an image by its name there, as `test13`.

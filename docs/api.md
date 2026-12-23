@@ -88,7 +88,7 @@ See [placement.md](placement.md) for what each engine does.
 | `placement` | mapping, path, or `None` | see the table above |
 | `title` | `str` or `None` | written into the SVG `<title>` |
 | `label_sides` | `{name: side}` | move a label off its default side. `side` is one of `"left"`, `"right"`, `"above"`, `"below"`. Default is `"right"` for an upright component, `"above"` for a flat one. Ignored for a `square`, whose label is written inside it |
-| `annotations` | iterable of `Voltage`, `Mesh`, `Current`, `Note` | drawn alongside the circuit |
+| `annotations` | iterable of `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` | drawn alongside the circuit |
 | `text` | `TextStyle` or `None` | the figure's text style: size, font, colour, italic |
 | `label_styles` | `{name: TextStyle}` | override `text` for one component's label |
 | `label_offsets` | `{name: (dx, dy)}` | move one label by hand, in grid units. Keys are component names, or an annotation label's name (`"R1-v"`, `"W1-i"`, `"mesh-2"`). A label given an offset is not slid automatically |
@@ -130,7 +130,7 @@ wire. A figure with one must be placed in full, wires included.
 |---|---|---|
 | `problems()` | `list[Issue]` | every disagreement between netlist and drawing; empty when they match; never raises — see [validation.md](validation.md) |
 | `check()` | `None` | the same, but raises `ValidationError` |
-| `build()` | `Drawing` | positioned primitives, dots, labels; cached |
+| `build()` | `Drawing` | positioned primitives, dots, labels; cached until a setting is changed |
 | `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
 | `save(path, **kw)` | `Drawing` | write the SVG; takes `svg`'s keywords |
 | `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
@@ -143,11 +143,12 @@ wire. A figure with one must be placed in full, wires included.
 | argument | default | meaning |
 |---|---|---|
 | `scale` | `54.0` | SVG user units per grid unit — sets the output's pixel size. `component_scale` does not change it: symbols stay the same size, the wires shorten |
-| `background` | `"#ffffff"` | page colour; `None` for transparent |
+| `background` | `"#ffffff"` | page colour, written as in [`TextStyle`](#textstyle); `None` for transparent |
 | `grid` | `False` | `True` puts a numbered coordinate grid behind the figure, in the coordinates its placement was written in |
 | `validate` | `True` | raise `ValidationError` on a mismatch; `False` draws anyway |
 
-`svg()` raises `ValueError` if there is nothing to draw.
+`svg()` raises `ValueError` if there is nothing to draw, or a setting names a
+component that is not there.
 
 ---
 
@@ -171,7 +172,7 @@ Builds the figure and writes it to `path`. Returns the `Diagram`.
 | `netlist` | — | the netlist rows |
 | `placement` | `None` | as for `Diagram`; `None` works the geometry out first |
 | `title`, `label_sides`, `annotations` | `None`, `None`, `()` | as for `Diagram` |
-| `**dress` | — | `text`, `label_styles`, `label_offsets`, `component_scale`, as for `Diagram` |
+| `**dress` | — | `text`, `label_styles`, `label_offsets`, `component_scale`, `parts`, as for `Diagram` |
 
 ### `load_schematic`
 
@@ -194,14 +195,16 @@ The result is a dict:
 | `title`, `label_sides`, `component_scale` | if the file has them | as written |
 | `text`, `label_styles` | if the file has them | `TextStyle` objects |
 | `label_offsets` | if the file has it | name → `(dx, dy)` |
-| `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh` and `Note` objects |
+| `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh`, `Coupling` and `Note` objects |
+| `parts` | if the file has them | a list of `Part` |
 
 Raises `SchematicError` for:
 
 - a missing file or invalid JSON;
 - a wrong `version`;
 - a missing required key;
-- an unknown annotation kind, or a field that kind does not have.
+- an unknown annotation kind, or a field that kind does not have;
+- a key that is not part of the format, or a value of the wrong kind.
 
 ### `draw_schematic`
 
@@ -227,10 +230,10 @@ The steps `Diagram` runs, available on their own.
 ### `parse_netlist`
 
 ```python
-parse_netlist(rows) -> Circuit
+parse_netlist(rows, parts=None) -> Circuit
 ```
 
-Parses netlist rows. Each row is exactly four slots:
+Parses netlist rows. `parts` are types of your own, as for `Diagram`. Each row is exactly four slots:
 
 | slot | meaning |
 |---|---|
@@ -260,7 +263,8 @@ takes one of these forms:
 |---|---|---|
 | a segment string | components and wires | `"(0,0)-(0,3)"` |
 | a pair of points | the same | `((0, 0), (0, 3))` |
-| a point string or pair | a `tap` or `gtap` only | `"(4,1.5)"` |
+| a point string or pair | a `gnd`, a `tap`, a `gtap`, or a one-pin part | `"(4,1.5)"` |
+| `OpAmp`, `Switch`, `At` | the parts with more pins | `At('(6,3)')` |
 
 The first endpoint is the component's first pin, and diagonal segments are
 allowed. A network `Box` is handled by `Diagram`, which takes it out of the
@@ -271,7 +275,8 @@ Raises `PlacementError` for:
 - an unreadable value;
 - a zero-length segment;
 - a segment shorter than the component's body;
-- a point given for anything but a tap, or a segment given for a tap.
+- a point given for a part with two ends, or a segment given for a tap;
+- a wire that would run back through its op-amp, switch or part.
 
 ### `problems`, `check`
 
@@ -303,7 +308,7 @@ One disagreement between the drawing and its netlist.
 
 | field | meaning |
 |---|---|
-| `kind` | `"unplaced"`, `"short"`, `"split"` or `"dangling"` — see [validation.md](validation.md#the-issues) |
+| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"` or `"scale"` — see [validation.md](validation.md#the-issues) |
 | `message` | names the nets, components and points involved |
 
 ---
@@ -458,7 +463,7 @@ How text is set. A field left `None` inherits.
 |---|---|
 | `size` | the em height, in grid units |
 | `font` | `"stix"` (default), `"stixsans"`, `"cm"`, `"dejavusans"` or `"dejavuserif"` |
-| `color` | any SVG colour, e.g. `"#c00000"` |
+| `color` | a colour: `"#c00000"`, `"red"` or `"rgb(192,0,0)"` |
 | `italic` | `False` sets variables upright |
 
 Styles layer, each over the one before:
@@ -533,7 +538,7 @@ Part(name, pins, path=None, solid=None, width=10, height=10,
 | `path`, `solid` | SVG path data, drawn as lines and filled in; at least one |
 | `width`, `height` | the page, in drawing units: ten are one grid unit |
 | `like` | `"gnd"` or `"supply"` for one pin, `"V"` for two |
-| `color` | any SVG colour; black if left out |
+| `color` | a colour, as in [`TextStyle`](#textstyle); black if left out |
 | `replace` | `True` to take over a built-in type's shape |
 
 | | |
@@ -576,7 +581,7 @@ joins no nets; each terminal must have a wire or component ending on it.
 | `left`, `right`, `top`, `bottom` | `None` | a port on that side: the segment between its two terminal points. Give at least one |
 | `label` | `None` | LaTeX, fitted inside the box; a tuple for several lines |
 | `style` | `None` | a `TextStyle` for the label |
-| `fill` | `None` | the fill colour; `None` is white, `style.BOX_GREY` the book's grey |
+| `fill` | `None` | the fill colour; `None` is white, `style.BOX_GREY` a flat grey |
 | `depth` | `None` | how far the box stands off a port with no opposite port; `None` is `BOX_DEPTH` |
 
 The box spans between opposite ports and overhangs the terminals by
@@ -594,16 +599,18 @@ placement = {..., 'N': Box(left='(4,0)-(4,3)', right='(5.5,0)-(5.5,3)',
 ### `Circuit`
 
 ```python
-Circuit(components: dict[str, Component], nets: dict[str, Net])
+Circuit(components: dict[str, Component], nets: dict[str, Net],
+        types: dict[str, ComponentType])
 ```
 
-Both fields default to empty. You normally get a `Circuit` from `parse_netlist`
+The fields default to empty. You normally get a `Circuit` from `parse_netlist`
 or `Diagram.circuit` rather than building one.
 
 | member | meaning |
 |---|---|
 | `components` | name → `Component`, in netlist order |
 | `nets` | net name → `Net` |
+| `types` | the types of your own the figure was given, by name |
 | `placeable` | components with geometry — everything but relations |
 | `relations` | components that name other components, e.g. `K` |
 | `of_type(type_name)` | the components of one type |
@@ -618,7 +625,7 @@ Component(type: ComponentType, name: str, nodes: tuple[str | None, ...], label: 
 | member | meaning |
 |---|---|
 | `type` | its `ComponentType` |
-| `name`, `nodes`, `label` | as in the netlist row |
+| `name`, `nodes`, `label` | as in the netlist row; a label of several lines is a tuple |
 | `pins` | pin names in play, e.g. `("p", "n")` |
 | `connected_pins` | pins attached to a net (optional pins given as `None` excluded) |
 | `is_relation` | whether it names components rather than nets |
@@ -649,7 +656,6 @@ Net(name: str, connections: list[tuple[str, str]])
 | `required_pins` | `pins` minus the optional ones |
 | `color` | its stroke colour |
 | `relation` | `True` for types naming components (`K`) |
-| `two_terminal` | exactly two pins and not a relation |
 | `accepts(count)` | whether `count` nodes is legal |
 
 The full table, with pin meanings and what is not yet drawn:
@@ -662,7 +668,8 @@ The full table, with pin meanings and what is not yet drawn:
 ### `Placement`
 
 ```python
-Placement(name: str, start: Point, end: Point, virtual: bool = False)
+Placement(name: str, start: Point, end: Point, virtual: bool = False,
+          spec=None, hung: bool = False)
 ```
 
 One segment. `start` is the component's first pin.
@@ -672,6 +679,8 @@ One segment. `start` is the component's first pin.
 | `name` | the component or wire name |
 | `start`, `end` | the endpoints |
 | `virtual` | `True` for a wire — any name not in the netlist, hand-written or generated |
+| `spec` | the `OpAmp`, `Switch` or `At` it was placed by, if any |
+| `hung` | `True` for a one-pin symbol placed at a point, whose stem is worked out |
 | `length` | segment length |
 | `angle` | direction from `start` to `end`, in **radians** |
 | `endpoints()` | `(start, end)` |
@@ -703,6 +712,7 @@ What `Diagram.build()` returns: everything positioned, ready to render.
 | `dots` | junction dots |
 | `labels` | typeset labels as `PlacedText`: `name`, outline path `d`, position `x`/`y`, ink box `bx`/`by`/`bw`/`bh` |
 | `overlay` | annotation strokes |
+| `marks` | the boxes those strokes fill, which labels keep clear of |
 | `corners` | rounded-corner fillets |
 | `skipped` | anything that could not be drawn. Every component type has a symbol, so this is normally empty |
 
@@ -728,6 +738,10 @@ ValueError
     └── LayoutError
 ```
 
+A mistake in a label, a style or an annotation is a plain `ValueError`. It is
+raised when the figure is drawn — by `svg`, `save`, `show` or `build` — not when
+the `Diagram` is made.
+
 | error | raised by | when |
 |---|---|---|
 | `NetlistError` | `parse_netlist`, `Diagram` | a netlist row is malformed |
@@ -735,7 +749,7 @@ ValueError
 | `ValidationError` | `check`, `Diagram.check`, `Diagram.svg` | the drawing disagrees with the netlist |
 | `SchematicError` | `load_schematic`, `draw_schematic`, `Diagram` | a schematic file is missing, invalid, the wrong version, or incomplete |
 | `TopologyError` | `Diagram` | a component with more than two connected pins, when geometry must be worked out |
-| `PlanarityError` | `Diagram` | the circuit cannot be drawn without a crossing; the message names the components |
+| `PlanarityError` | `Diagram` | the circuit cannot be laid out without a crossing; the message names the components |
 | `LayoutError` | `Diagram` | pins that cannot all hold, a self-loop, or a netlist with nothing to lay out |
 | `RoutingError` | `Diagram` | every component placed, but a missing wire has no clean route — add it by hand |
 | `PartError` | `Part`, `Diagram` | a part of your own breaks a rule, or its file cannot be read; the message says which and what to do |
@@ -744,9 +758,9 @@ ValueError
 
 ## What you can and cannot set
 
-Content — `title`, `label_sides`, `annotations`, text styles, label offsets and
-`component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
-`validate` — belongs on `svg()` and `save()`.
+Content — `title`, `label_sides`, `annotations`, text styles, label offsets,
+`parts` and `component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
+`grid`, `validate` — belongs on `svg()` and `save()`.
 
 Each is shown side by side in [settings.md](settings.md).
 

@@ -1,9 +1,9 @@
 # Vendored: `circuitdraw`
 
-A **verbatim copy** of the `circuitdraw` package from the separate project
-`circuit-diagram-network`, first taken 2026-09-15 and last re-synced 2026-09-17.
+A **verbatim copy** of the `circuitdraw` package from `circuit-diagram-network`, a
+separate project by the same author, under the same MIT license as this one. First taken 2026-09-15 and last re-synced 2026-09-17.
 
-It is not ours. Nothing in this directory is edited — not for style, not to fix
+Nothing in this directory is edited — not for style, not to fix
 a bug we hit here. A bug found here is fixed *there*, and then re-synced. That
 is what keeps the diff below meaningful: if it prints nothing, this copy is the
 upstream algorithm exactly, and any difference in behaviour is in our adapter.

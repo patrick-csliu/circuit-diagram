@@ -5,9 +5,8 @@ can be compared. Build the drawn graph -- placed components plus the virtual
 wires that supply corners -- split it into connected pieces, and require an exact
 correspondence with the netlist's nets.
 
-This catches the class of error the previous project could not detect at all,
-because it had no electrical model: a wire you forgot, and a wire you did not
-mean to draw.
+This catches what a drawing tool with no electrical model cannot: a wire you
+forgot, and a wire you did not mean to draw.
 """
 from __future__ import annotations
 
@@ -87,6 +86,7 @@ def problems(circuit: Circuit, placements: dict[str, Placement],
     union, nets_at, pin_locations = _connectivity(circuit, placements)
 
     found += _shorts(nets_at)
+    found += _landed_on(circuit, placements, union, nets_at)
     found += _split_nets(circuit, union, pin_locations)
     found += _dangling(circuit, placements, union, nets_at)
     if boxes:
@@ -216,6 +216,11 @@ def _join_grounds(circuit, placements, union) -> None:
             union.union(points[0], point)
 
 
+def shorts(circuit: Circuit, placements: dict[str, Placement]) -> list[Issue]:
+    """Only the nets that are drawn joined and should not be."""
+    return _shorts(_connectivity(circuit, placements)[1])
+
+
 def _shorts(nets_at) -> list[Issue]:
     """One drawn piece carrying pins of more than one net is a short."""
     out = []
@@ -229,6 +234,56 @@ def _shorts(nets_at) -> list[Issue]:
                 f"nets {' and '.join(repr(n) for n in names)} are drawn joined, "
                 f"but the netlist keeps them separate ({detail})"
             ))
+    return out
+
+
+def _landed_on(circuit, placements, union, nets_at) -> list[Issue]:
+    """Something ends partway along a component, which draws it joined there.
+
+    On a lead that is only wrong when the lead belongs to another net. On the
+    body it is always wrong: there is nothing there to join.
+    """
+    from .symbols import lead_stop
+
+    ends = []
+    for name, p in placements.items():
+        comp = circuit.components.get(name)
+        if p.virtual or comp is None:
+            ends += [(name, name, point) for point in p.endpoints()]
+        else:
+            ends += [(name, f"{name}.{pin}", point)
+                     for pin, point in pin_points(comp, p).items()]
+    out = []
+    for name, p in placements.items():
+        comp = circuit.components.get(name)
+        if (comp is None or p.virtual or p.spec is not None
+                or comp.type.behaviour in ("port", "grey port", "tap")):
+            continue                            # nothing is drawn between ends
+        nets = [comp.net_of(pin) for pin in comp.connected_pins]
+        if len(nets) == 1:
+            nets *= 2                           # a ground is one net throughout
+            stops = (0.0, 0.0)
+        else:
+            stops = [s or 0.0 for s in lead_stop(comp) or (0.0, 0.0)]
+        seen = set()
+        for owner, what, point in ends:
+            if (owner == name or point.key() in seen
+                    or not _interior(point, p.start, p.end)):
+                continue
+            here = set(nets_at.get(union.find(point.key()), ()))
+            if not here:
+                continue                        # a loose wire, reported as one
+            at = p.start.distance(point) - p.length / 2.0
+            lead = (nets[0] if at < -stops[0] + EPS else
+                    nets[1] if at > stops[1] - EPS else None)
+            if lead is not None and here == {lead}:
+                continue
+            seen.add(point.key())
+            out.append(Issue(
+                "short",
+                f"{what} at {point} lands on {name!r}, between its ends, so "
+                f"the two are drawn joined. Move one of them, or end it on "
+                f"one of {name!r}'s own pins"))
     return out
 
 
@@ -270,7 +325,11 @@ def _dangling(circuit, placements, union, nets_at) -> list[Issue]:
 def check(circuit: Circuit, placements: dict[str, Placement],
           boxes: dict | None = None) -> None:
     """Raise :class:`ValidationError` if the drawing disagrees with the netlist."""
-    found = problems(circuit, placements, boxes)
+    raise_for(problems(circuit, placements, boxes))
+
+
+def raise_for(found: list[Issue]) -> None:
+    """Raise :class:`ValidationError` if anything was found."""
     if found:
         bullets = "\n".join(f"  - {issue}" for issue in found)
         raise ValidationError(
@@ -278,4 +337,5 @@ def check(circuit: Circuit, placements: dict[str, Placement],
         )
 
 
-__all__ = ["Issue", "ValidationError", "check", "pieces", "problems"]
+__all__ = ["Issue", "ValidationError", "check", "pieces", "problems",
+           "raise_for", "shorts"]

@@ -106,6 +106,11 @@ def test_nothing_was_written_into_the_project(built):
     """`tests/` asserts; `figures/` draws. Keeping that line is the refactor."""
     out, _made = built
     assert ROOT not in out.parents and out != ROOT
+    started = out.parent.stat().st_ctime
+    fresh = [p for folder in ("figures", "circuit_diagram", "docs", "examples")
+             for p in (ROOT / folder).rglob("*.svg")
+             if p.stat().st_mtime > started]
+    assert fresh == []
 
 
 def test_the_seeded_circuits_are_the_same_every_build():

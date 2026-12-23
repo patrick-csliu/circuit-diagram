@@ -18,10 +18,11 @@ goes, so a figure with one has to be placed in full.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, fields
 from typing import ClassVar
 
-from .place import EPS, PlacementError, Point, parse_point
+from .place import EPS, PlacementError, Point, corner_along, parse_point
 from .style import (OPAMP_GLYPH_INSET, OPAMP_GLYPH_OFFSET,
                     OPAMP_INPUT_OFFSET, OPAMP_SIZE, OPAMP_SUPPLY_AT,
                     OPAMP_SUPPLY_STUB, STROKE)
@@ -193,32 +194,34 @@ def leads(spec: OpAmp, name: str,
     it once, at the far point's own line.
     """
     out: dict[str, tuple[Point, Point]] = {}
-    here = pins(spec, name)
-    for pin in connected:
+    here, centre = pins(spec, name), spec.centre(name)
+    for pin in PINS:
         target = spec.target(pin, name)
         if target is None:
             continue
+        if pin not in connected:
+            raise PlacementError(
+                f"{name}: {pin}= says where that pin's wire runs, but its "
+                f"netlist row gives {pin} no net. The row lists "
+                f"{', '.join(PINS)} in that order")
         start = here[pin]
         if start.distance(target) < EPS:
             continue
-        across = pin in ("cc", "ee")            # supplies leave vertically
-        corner = (Point(start.x, target.y) if across
-                  else Point(target.x, start.y))
+        dx, dy = start - centre                 # supplies leave vertically
+        way = ((0.0, math.copysign(1.0, dy)) if pin in ("cc", "ee")
+               else (math.copysign(1.0, dx), 0.0))
+        to = target - start
+        # A line's width back is not seen, and a pin is rarely a round number.
+        if to[0] * way[0] + to[1] * way[1] < -STROKE:
+            out_to = {(1, 0): "to the right", (-1, 0): "to the left",
+                      (0, 1): "downward", (0, -1): "upward"}[way]
+            raise PlacementError(
+                f"{name}.{pin}: the wire to {target} would run back through "
+                f"the triangle, whose pin {pin!r} is at {start} and leaves "
+                f"{out_to}. Move the point out past the pin, or turn the "
+                f"op-amp with facing= or flip=")
+        corner = corner_along(start, way, target)
         for i, (a, b) in enumerate([(start, corner), (corner, target)]):
             if a.distance(b) >= EPS:
                 out[f"{name}~{pin}{i or ''}"] = (a, b)
     return out
-
-
-def split(entries) -> tuple[dict, dict[str, OpAmp]]:
-    """Separate the op-amps from the rest of a placement mapping."""
-    if not entries:
-        return entries, {}
-    amps = {name: value for name, value in entries.items()
-            if isinstance(value, OpAmp)}
-    if not amps:
-        return entries, {}
-    for name, spec in amps.items():
-        spec.check(name)
-    rest = {name: value for name, value in entries.items() if name not in amps}
-    return rest, amps

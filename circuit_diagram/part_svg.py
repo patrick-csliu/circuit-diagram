@@ -85,10 +85,13 @@ def from_svg(name: str, svg: str, *, like: str | None = None,
             fail(f"width must be a number above zero, not {width!r}")
     else:
         scale = 1.0
-    reader = _Reader(fail, _classes(root), (x, y, w, h),
+    reader = _Reader(fail, _rules(root, fail), (x, y, w, h),
                      {e.get("id"): e for e in root.iter() if e.get("id")})
-    paint = {k: v for k, v in reader._own(root).items() if k in _PAINT}
-    reader.walk(root, (scale, 0, 0, scale, -x * scale, -y * scale), paint)
+    try:
+        reader.walk(root, (scale, 0, 0, scale, -x * scale, -y * scale),
+                    _painted({}, reader._own(root)))
+    except RecursionError:
+        fail("its groups are nested too deep. Ungroup the drawing")
     w, h = w * scale, h * scale
 
     if replace is None:
@@ -143,7 +146,10 @@ def _length(text: str | None, fail, default: float = 0.0) -> float:
     if match is None:
         fail(f"cannot read the length {text!r}: inside the drawing, lengths are "
              f"plain numbers")
-    return float(match.group(1))
+    try:
+        return float(match.group(1))
+    except ValueError:
+        fail(f"cannot read the length {text!r}")
 
 
 def _page(root, fail) -> tuple[float, float, float, float]:
@@ -161,37 +167,58 @@ def _page(root, fail) -> tuple[float, float, float, float]:
             fail("the <svg> needs a viewBox, which says how big the drawing "
                  "is: viewBox=\"0 0 10 10\"")
         x, y = 0.0, 0.0
-        w, h = (float(m.group(1)) for m in sizes)
-    if not (w > 0 and h > 0):
+        w, h = (_length(m.group(1), fail) for m in sizes)
+    if not (0 < w < math.inf and 0 < h < math.inf
+            and math.isfinite(x) and math.isfinite(y)):
         fail("the drawing's page has no size: check its viewBox")
     return x, y, w, h
 
 
-def _classes(root) -> dict[str, dict[str, str]]:
-    """The paint a ``<style>`` sheet gives each class, as Illustrator writes it."""
+def _rules(root, fail) -> dict[str, dict[str, str]]:
+    """The paint a ``<style>`` sheet gives: to every element (``*``), a kind of
+    element, a class (``.name``) or an id (``#name``)."""
     out: dict[str, dict[str, str]] = {}
     for sheet in root.iter():
-        if _tag(sheet) == "style":
-            for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}",
-                                          sheet.text or ""):
-                for name in re.findall(r"\.([\w-]+)", names):
-                    out.setdefault(name, {}).update(_declared(body))
+        if _tag(sheet) != "style":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", sheet.text or "", flags=re.S)
+        for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            given = _declared(body)
+            if not set(given) & {*_PAINT, *_SEEN}:
+                continue                        # a font, a cursor: not paint
+            for name in names.split(","):
+                name = name.strip()
+                if not re.fullmatch(r"\*|[.#]?[\w-]+", name):
+                    fail(f"its <style> has a rule for {name!r}, which is more "
+                         f"than can be followed. Put the fill and stroke on the "
+                         f"shapes themselves, or save as plain SVG")
+                out.setdefault(name, {}).update(given)
     return out
 
 
 def _declared(style: str) -> dict[str, str]:
     pairs = (item.split(":", 1) for item in style.split(";") if ":" in item)
-    return {k.strip(): v.strip() for k, v in pairs}
+    return {k.strip(): re.sub(r"\s*!\s*important\s*$", "", v).strip()
+            for k, v in pairs}
 
 
 #: Properties that say how a thing is painted, and pass down to what is inside.
 _PAINT = ("fill", "stroke", "fill-opacity", "stroke-opacity", "stroke-width",
-          "stroke-dasharray", "visibility")
+          "stroke-dasharray", "visibility", "fill-rule")
+
+#: The others that decide whether a thing shows.
+_SEEN = ("display", "opacity", "mask", "filter", "clip-path")
+
+
+def _painted(paint: dict, own: dict) -> dict:
+    """``paint`` as it reaches an element with this presentation of its own."""
+    return {**paint, **{k: v for k, v in own.items()
+                        if k in _PAINT and v.strip() != "inherit"}}
 
 
 class _Reader:
-    def __init__(self, fail, classes, page, ids) -> None:
-        self.fail, self.classes, self.page, self.ids = fail, classes, page, ids
+    def __init__(self, fail, rules, page, ids) -> None:
+        self.fail, self.rules, self.page, self.ids = fail, rules, page, ids
         self.lines: outline.Segments = []
         self.solids: outline.Segments = []
         self.pins: dict[int, tuple[str, outline.Point]] = {}
@@ -215,7 +242,7 @@ class _Reader:
                 self.fail(f"cannot read a <{tag}> element")
             self._check_effects(own)
             here = _times(matrix, self._transform(element.get("transform")))
-            below = {**paint, **{k: v for k, v in own.items() if k in _PAINT}}
+            below = _painted(paint, own)
             if self._pin(element, tag, here):
                 continue
             if tag in _GROUPS:
@@ -224,10 +251,13 @@ class _Reader:
                 self._take(element, tag, here, below)
 
     def _own(self, element) -> dict[str, str]:
-        """An element's own presentation: attributes, then classes, then style."""
+        """An element's own presentation: attributes, then the style sheet from
+        the general to the particular, then its ``style``."""
         out = {k: v for k, v in element.attrib.items() if "}" not in k}
-        for name in (element.get("class") or "").split():
-            out.update(self.classes.get(name, {}))
+        for name in ("*", _tag(element),
+                     *(f".{c}" for c in (element.get("class") or "").split()),
+                     f"#{element.get('id')}"):
+            out.update(self.rules.get(name, {}))
         out.update(_declared(element.get("style") or ""))
         return out
 
@@ -274,7 +304,7 @@ class _Reader:
             at = _at(matrix, (_length(element.get("cx"), self.fail),
                               _length(element.get("cy"), self.fail)))
         else:
-            part = _Reader(self.fail, self.classes, self.page, self.ids)
+            part = _Reader(self.fail, self.rules, self.page, self.ids)
             if tag in _GROUPS:
                 part.walk(element, matrix, {"stroke": "black"})
             else:
@@ -344,7 +374,8 @@ class _Reader:
         if lined:
             self.lines += segments
         if filled:
-            self.solids += segments
+            self.solids += outline.wound(
+                segments, paint.get("fill-rule", "").strip() == "evenodd")
 
     def _outline(self, element, tag: str) -> str | None:
         """Any of the shapes, as path data. ``None`` draws nothing."""
@@ -386,7 +417,7 @@ class _Reader:
                 r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", inside)]
             try:
                 out = _times(out, _MAKERS[name](*v))
-            except (KeyError, TypeError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 self.fail(f"cannot read transform={text!r}")
         if text and out is _SAME and text.strip():
             self.fail(f"cannot read transform={text!r}")

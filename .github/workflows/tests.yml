@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - {os: windows-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+          # The oldest versions the package says it works with.
+          - {os: ubuntu-22.04, python: "3.10", oldest: "matplotlib==3.7.0 networkx==3.0 numpy<2"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev]" ${{ matrix.oldest }}
+        shell: bash
+      - run: python -m pyflakes circuit_diagram/*.py tests figures docs_hooks.py
+        shell: bash
+      - run: python -m pytest
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[docs]"
+      - run: mkdocs build --strict

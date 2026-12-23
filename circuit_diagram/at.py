@@ -16,6 +16,7 @@ the part, once the netlist has said which one that is.
 from __future__ import annotations
 
 from .place import EPS, PlacementError, Point, corner_along, parse_point
+from .style import STROKE
 
 #: Where the drawing's right-hand side and its foot end up, by ``facing``. Its
 #: top stays at the top, or goes to the left when it faces up or down -- the
@@ -169,7 +170,7 @@ class At:
                 continue
             way = self.way(pin)
             dx, dy = target - start
-            if dx * way[0] + dy * way[1] < -EPS:
+            if dx * way[0] + dy * way[1] < -STROKE:
                 raise PlacementError(
                     f"{name}.{pin}: the wire to {target} would run back through "
                     f"the part, whose pin {pin!r} is at {start} and leaves "

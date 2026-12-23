@@ -46,7 +46,7 @@ coordinates.
 | `text` | no | the figure's `TextStyle`, as an object of its set fields |
 | `label_styles` | no | a `TextStyle` per component name |
 | `label_offsets` | no | a label moved by hand, `[dx, dy]` per name |
-| `annotations` | no | one object per annotation: its `kind` — `"voltage"`, `"current"`, `"mesh"` or `"note"` — and the fields it was given; an unknown kind is refused |
+| `annotations` | no | one object per annotation: its `kind` — `"voltage"`, `"current"`, `"mesh"`, `"coupling"` or `"note"` — and the fields it was given; an unknown kind is refused |
 
 Two properties are deliberate and worth relying on:
 
@@ -137,8 +137,8 @@ draw_schematic(parts, "moved.svg")           # a dict works wherever a path does
 - **the optional keys** (`title`, `label_sides`, `component_scale`, `text`,
   `label_styles`, `label_offsets`) — only if the file carried them, styles as
   `TextStyle`;
-- **`annotations`** — as `Voltage`, `Current`, `Mesh` and `Note` objects, not
-  dicts.
+- **`annotations`** — as `Voltage`, `Current`, `Mesh`, `Coupling` and `Note`
+  objects, not dicts.
 
 ## A placement may be a file
 
@@ -161,8 +161,10 @@ Every one names the file and what is wrong with it:
 | | |
 |---|---|
 | a version this cannot read | `schematic version 2, but this reads version 1` |
-| a bare placement mapping | `schematic is missing netlist. A bare mapping of names to segments is a *placement*, not a schematic` |
+| a bare placement mapping | `schematic is missing version, netlist, placement. A bare mapping of names to segments is a *placement*, not a schematic` |
 | no such file, or broken JSON | said plainly, with the path |
-| an unknown annotation kind | `this version understands 'voltage' only` |
+| an unknown annotation kind | `this version understands coupling, current, mesh, note, voltage` |
+| something of the wrong kind | `'netlist' must be a list, not null` |
+| a key that is not one of the above | `there is no key 'titel' in a schematic. Did you mean 'title'?` |
 
 All of them raise `SchematicError`.

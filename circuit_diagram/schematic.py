@@ -37,6 +37,7 @@ something subtly wrong.
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import fields
 from pathlib import Path
@@ -102,12 +103,21 @@ def _json(value):
     return value
 
 
+def _a(kind, value, where: str):
+    """``value``, if it is the kind of thing the file should hold there."""
+    names = {dict: "an object", list: "a list", str: "text"}
+    if not isinstance(value, (kind, tuple) if kind is list else kind):
+        raise SchematicError(f"{where} must be {names[kind]}, not "
+                             f"{json.dumps(value, default=repr)[:60]}")
+    return value
+
+
 def _style_from(data, where: str):
     from .text import TextStyle
     if data is None or isinstance(data, TextStyle):
         return data
     try:
-        return TextStyle(**data)
+        return TextStyle(**_a(dict, data, where))
     except (TypeError, ValueError) as error:
         raise SchematicError(f"cannot read the text style in {where}: "
                              f"{error}") from None
@@ -124,29 +134,40 @@ def _placement_from(entries: dict) -> dict:
         kind = next((k for k in parts if isinstance(value, dict)
                      and k in value), None)
         if kind is not None:
-            spec = dict(value[kind])
+            spec = dict(_a(dict, value[kind], f"{kind} {name!r}"))
             for key, point in spec.items():
                 if isinstance(point, list):
                     spec[key] = tuple(point)
             try:
                 out[name] = parts[kind](**spec)
-            except TypeError as error:
+            except (TypeError, ValueError) as error:
                 raise SchematicError(
                     f"cannot read {kind} {name!r}: {error}") from None
             continue
         if isinstance(value, dict) and "box" in value:
-            spec = dict(value["box"])
+            spec = dict(_a(dict, value["box"], f"box {name!r}"))
             if "style" in spec:
                 spec["style"] = _style_from(spec["style"], f"box {name!r}")
             if isinstance(spec.get("label"), list):
                 spec["label"] = tuple(spec["label"])
             try:
                 value = Box(**spec)
-            except TypeError as error:
+            except (TypeError, ValueError) as error:
                 raise SchematicError(
                     f"cannot read box {name!r}: {error}") from None
         out[name] = value
     return out
+
+
+def _pair(value, where: str) -> tuple[float, float]:
+    try:
+        x, y = (float(v) for v in value)
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError
+        return x, y
+    except (TypeError, ValueError):
+        raise SchematicError(f"{where} must be two numbers, as [0.2, 0], not "
+                             f"{value!r}") from None
 
 
 def _parts_from(rows) -> list:
@@ -158,10 +179,26 @@ def _parts_from(rows) -> list:
             out.append(row)          # already one: this function's own output,
             continue                 # handed back in
         try:
-            out.append(Part(**row))
+            out.append(Part(**_a(dict, row, "each of 'parts'")))
         except (TypeError, PartError) as error:
             raise SchematicError(f"cannot read the parts: {error}") from None
     return out
+
+
+def _check_note(given: dict, where: str) -> None:
+    """The fields that are drawn with as they stand."""
+    for key in ("radius", "offset"):
+        value = given.get(key)
+        if value is not None and (isinstance(value, bool)
+                                  or not isinstance(value, (int, float))
+                                  or not math.isfinite(value)):
+            raise SchematicError(f"{key!r} in {where} must be a number, not "
+                                 f"{value!r}")
+    label = given.get("label")
+    lines = label if isinstance(label, tuple) else (label,)
+    if label is not None and not all(isinstance(t, str) for t in lines):
+        raise SchematicError(f"'label' in {where} must be text, or a list of "
+                             f"lines, not {label!r}")
 
 
 def _annotations_from(rows) -> tuple:
@@ -170,8 +207,8 @@ def _annotations_from(rows) -> tuple:
         if isinstance(row, tuple(KINDS.values())):
             out.append(row)          # already an annotation: load_schematic's
             continue                 # own output, handed back in
-        kind = row.get("kind", "voltage")
-        cls = KINDS.get(kind)
+        kind = _a(dict, row, "each of 'annotations'").get("kind", "voltage")
+        cls = KINDS.get(_a(str, kind, "an annotation's 'kind'"))
         if cls is None:
             raise SchematicError(
                 f"unknown annotation kind {kind!r}; this version understands "
@@ -193,9 +230,10 @@ def _annotations_from(rows) -> tuple:
         if "style" in kwargs:
             kwargs["style"] = _style_from(kwargs["style"],
                                           f"a {kind!r} annotation")
+        _check_note(kwargs, f"a {kind!r} annotation")
         try:
             out.append(cls(**kwargs))
-        except TypeError as error:
+        except (TypeError, ValueError) as error:
             raise SchematicError(
                 f"cannot read a {kind!r} annotation: {error}") from None
     return tuple(out)
@@ -216,7 +254,7 @@ def _point(p) -> str:
 
 def to_schematic(figure) -> dict:
     """A :class:`~circuit_diagram.diagram.Diagram` as a JSON-ready dict."""
-    from .place import spec_kinds
+    from .place import lead_names, spec_kinds
     out = {"version": SCHEMATIC_VERSION}
     if figure.title is not None:
         out["title"] = figure.title
@@ -230,16 +268,14 @@ def to_schematic(figure) -> dict:
     out["netlist"] = netlist_rows(figure.circuit)
     # An op-amp or a two-way switch writes the object it was placed by, not the
     # lead wires that were generated from it -- those come back when the file is read.
-    generated = {n.split("~")[0] for n in figure.placements if "~" in n}
+    generated = lead_names(figure.placements, figure.circuit)
     out["placement"] = {}
     # Wires filled in to reach one are left out too: written as numbers they
     # could not follow its pins at another scale. Reading fills them in again.
     if any(p.spec is not None for p in figure.placements.values()):
         generated |= figure._filled
     for name, p in figure.placements.items():
-        if name in figure._filled and name in generated:
-            continue
-        if "~" in name and name.split("~")[0] in generated:
+        if name in generated:
             continue
         written = figure._named.get(name)       # one that names a pin
         if p.spec is not None:
@@ -293,13 +329,35 @@ def load_schematic(source) -> dict:
             raise SchematicError(f"no schematic at {where}") from None
         except json.JSONDecodeError as exc:
             raise SchematicError(f"{where} is not valid JSON: {exc}") from None
+        except UnicodeDecodeError:
+            raise SchematicError(f"{where} is not valid JSON: it is not UTF-8 "
+                                 f"text") from None
+        except RecursionError:
+            raise SchematicError(f"{where} is nested too deep") from None
 
     if not isinstance(data, dict):
         raise SchematicError(
             f"{where}: a schematic is a JSON object with 'netlist' and "
             f"'placement' keys, not a {type(data).__name__}."
         )
+    try:
+        return _read(data, where)
+    except SchematicError as error:
+        if str(error).startswith(f"{where}: "):
+            raise
+        raise SchematicError(f"{where}: {error}") from None
+
+
+def _read(data: dict, where: str) -> dict:
+    """:func:`load_schematic`, once the file is open. Errors need not say which
+    file: the caller adds it."""
     version = data.get("version")
+    if version is None and not any(k in data for k in _REQUIRED):
+        raise SchematicError(
+            f"{where}: schematic is missing version, netlist, placement. A "
+            f"bare mapping of names to segments is a *placement*, not a "
+            f"schematic; pass it as one, alongside its netlist."
+        )
     if version != SCHEMATIC_VERSION:
         raise SchematicError(
             f"{where}: schematic version {version!r}, but this reads version "
@@ -312,6 +370,22 @@ def load_schematic(source) -> dict:
             f"mapping of names to segments is a *placement*, not a schematic; "
             f"pass it as one, alongside its netlist."
         )
+    unknown = sorted(str(k) for k in set(data) - set(_ORDER))
+    if unknown:
+        from .place import did_you_mean
+        raise SchematicError(f"there is no key {unknown[0]!r} in a schematic"
+                             f"{did_you_mean(unknown[0], _ORDER)}")
+    if not hasattr(data["netlist"], "components"):
+        _a(list, data["netlist"], "'netlist'")
+    _a(dict, data["placement"], "'placement'")
+    for key in ("label_sides", "label_styles", "label_offsets"):
+        if data.get(key) is not None:
+            _a(dict, data[key], f"{key!r}")
+    for key in ("parts", "annotations"):
+        if key in data:
+            _a(list, data[key], f"{key!r}")
+    if data.get("title") is not None:
+        _a(str, data["title"], "'title'")
     # The version is kept, so what this returns can be edited and handed
     # straight back -- to this, or to draw_schematic.
     out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
@@ -325,10 +399,10 @@ def load_schematic(source) -> dict:
         out["text"] = _style_from(data["text"], "'text'")
     if "label_styles" in data:
         out["label_styles"] = {n: _style_from(st, f"label_styles[{n!r}]")
-                               for n, st in data["label_styles"].items()}
+                               for n, st in (data["label_styles"] or {}).items()}
     if "label_offsets" in data:
-        out["label_offsets"] = {n: tuple(v)
-                                for n, v in data["label_offsets"].items()}
+        out["label_offsets"] = {n: _pair(v, f"label_offsets[{n!r}]")
+                                for n, v in (data["label_offsets"] or {}).items()}
     if "annotations" in data:
         out["annotations"] = _annotations_from(data["annotations"])
     return out
@@ -364,7 +438,9 @@ def write_schematic(path, data: dict) -> None:
                            for row in value)
         block = "[\n" + lines + "\n  ]" if value else "[]"
         text = text.replace(json.dumps(_HOLE), block, 1)
-    Path(path).write_text(text + "\n", encoding="utf-8")
+    text += "\n"
+    text.encode("utf-8")                # first: if it raises, the old file stays
+    Path(path).write_text(text, encoding="utf-8")
 
 
 def save_schematic(path, netlist, placement=None, *, title: str | None = None,

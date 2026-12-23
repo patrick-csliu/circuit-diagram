@@ -7,7 +7,7 @@ from circuit_diagram.layout import build, default_side
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.render import to_svg
 from circuit_diagram.style import LABEL_SIZE, LINE_HEIGHT
-from circuit_diagram.text import typeset
+from circuit_diagram.text import FONTS, typeset
 
 
 def one(kind='R', label=r'1\,\mathrm{k\Omega}', seg='(0,0)-(0,3)'):
@@ -138,7 +138,7 @@ def test_side_must_suit_the_orientation():
 
 def test_annotation_must_name_a_placed_component():
     c, p = one()
-    with pytest.raises(KeyError, match="no placement"):
+    with pytest.raises(KeyError, match="not in the figure"):
         build(c, p, annotations=[Voltage('nope', 'V_x')])
 
 
@@ -190,7 +190,7 @@ def test_alignment_shifts_only_the_shorter_line():
     right = typeset(TWO, LABEL_SIZE, "right")
     centre = typeset(TWO, LABEL_SIZE, "center")
     assert left.width == pytest.approx(right.width) == pytest.approx(centre.width)
-    assert left.d != right.d != centre.d
+    assert len({left.d, right.d, centre.d}) == 3
 
 
 def test_a_blank_line_takes_its_space_and_draws_nothing():
@@ -206,4 +206,17 @@ def test_a_labels_lines_lean_toward_its_component():
     p = place({'X1': '(0,0)-(0,3)'}, c)
     right = build(c, p, {'X1': 'right'}).labels[0]
     left = build(c, p, {'X1': 'left'}).labels[0]
-    assert right.d != left.d
+    assert right.d == typeset(TWO, LABEL_SIZE, "left").d
+    assert left.d == typeset(TWO, LABEL_SIZE, "right").d
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_digits_and_brackets_stay_upright_and_letters_slant(font):
+    """What matplotlib calls ordinary maths changed its name in 3.11, where the
+    old name slants digits as well."""
+    def same(text):
+        return typeset(text, 1.0, font=font).d == typeset(
+            rf"\mathrm{{{text}}}", 1.0, font=font).d
+
+    assert same("12") and same("(3)")
+    assert not same("x")

@@ -192,7 +192,9 @@ def test_a_given_placement_still_wins():
     from sample_circuits import jpa
     d = Diagram(jpa.netlist, jpa.placement)
     assert not d.auto
-    assert {k: str(v.start) + "-" + str(v.end) for k, v in d.placements.items()}
+    assert {k: f"{v.start}-{v.end}" for k, v in d.placements.items()
+            if not (v.is_point or v.hung)} == {
+        k: v for k, v in jpa.placement.items() if ")-(" in v}
     assert set(d.placements) == set(jpa.placement)
 
 

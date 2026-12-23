@@ -36,7 +36,7 @@ def test_mm_round_trips_through_scale():
 
 def test_mm_is_the_css_definition():
     """1in = 96px = 25.4mm -- the same convention Inkscape uses for a
-    unitless document, which is how elements_v1/elements_v2 were authored."""
+    unitless document."""
     assert PX_PER_MM == pytest.approx(96.0 / 25.4)
 
 
@@ -316,7 +316,7 @@ def test_op_amp_outline_is_stroked_like_the_wire_it_covers():
     """The op-amp parts company with the amplifier here. Its inputs are held
     out by half a stroke, so each wire's round cap stops on the outline's
     centreline -- which only covers the cap if the outline is at least as thick
-    as the wire. The amplifier keeps op.svg's thinner outline, so the two
+    as the wire. The amplifier keeps its thinner outline, so the two
     cannot share a constant."""
     from circuit_diagram.opamp import OpAmp, geometry
     from circuit_diagram.style import OPAMP_SIZE, STROKE_AMP

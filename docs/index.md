@@ -35,11 +35,18 @@ More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
 
 ## Install
 
-Python 3.10 or newer. From the project folder:
+Python 3.10 or newer. Download or clone the project, open a terminal in its
+folder, and run:
 
 ```bash
-pip install -e .
+pip install .
 ```
+
+## What it will not do for you
+
+It works out where to put things as long as every part has two pins and the
+wires need not cross. For an op-amp, a two-way switch, a three-pin part, or wires
+that cross, you say where things go: see [Placement](placement.md).
 
 ## Where to look
 
@@ -53,5 +60,5 @@ pip install -e .
 | move things to where you want them | [Placement](placement.md) |
 | change the size, background or spacing | [Figure settings](settings.md) |
 | look up a function or an argument | [API](api.md) |
-| find out why a drawing is refused | [Checking a drawing](validation.md) |
+| find out why a drawing is refused | [When something goes wrong](troubleshooting.md), [Checking a drawing](validation.md) |
 | work on the package itself | [Development](development.md), [How it is built](architecture.md) |

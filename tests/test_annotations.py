@@ -152,7 +152,7 @@ def test_an_unknown_direction_is_refused():
 
 
 def test_an_arrow_must_name_something_placed():
-    with pytest.raises(KeyError, match="no placement"):
+    with pytest.raises(KeyError, match="not in the figure"):
         figure([Current('nope', 'i')])
 
 

@@ -11,7 +11,7 @@ from circuit_diagram import draw
 draw(netlist, placement, "figure.svg", title="Figure 1")
 ```
 
-`draw` and `Diagram` run the layers below in order: `parse_netlist`, then
+This page is about `netlist` and `placement`: what goes in them, in full. `draw` and `Diagram` run the layers below in order: `parse_netlist`, then
 `parse_placement`, then the netlist/geometry cross-check, then rendering. You
 can call those individually — they are all exported from the package — but you
 rarely need to.
@@ -189,8 +189,7 @@ A segment for a tap, or a point for anything else, is an error that says which
 form it needs.
 
 **The first endpoint is the first-listed pin** — `p` on a two-terminal part,
-which is also the `+` terminal. That single convention replaces the old project's
-opaque `0..7` direction codes. To turn a source over, swap its nodes and its
+which is also the `+` terminal. To turn a source over, swap its nodes and its
 segment both:
 
 ```python compare
@@ -698,9 +697,6 @@ placement = {
 }
 Diagram(netlist, placement).sketch("short.svg")
 ```
-
-This is the class of error the previous project could not detect, because it had
-no electrical model at all.
 
 ## 3. `annotate`
 

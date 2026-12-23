@@ -16,11 +16,11 @@ from dataclasses import dataclass, field, replace
 
 from . import corners, symbols
 from .model import Circuit, Component
-from .place import EPS, Placement, Point, is_wire
+from .place import EPS, Placement, Point, did_you_mean, is_wire
 from .style import (BLACK, BODY_LENGTH, BOX_TEXT_PAD, CORNER_RADIUS,
                     LABEL_GAP, LABEL_SIZE, STROKE)
 from .symbols import Primitive, across_half, lead_stop
-from .text import DEFAULT_TEXT, TextStyle, resolve, typeset
+from .text import DEFAULT_TEXT, LabelError, TextStyle, resolve, typeset
 
 #: Which way a label sits relative to its component, in figure coordinates.
 SIDES = ("left", "right", "above", "below")
@@ -258,13 +258,15 @@ def _anchor(label, at: tuple[float, float], side: str) -> tuple[float, float]:
 def _add_annotations(drawing: Drawing, annotations,
                      placements: dict[str, Placement],
                      circuit: Circuit,
-                     text: TextStyle | None = None) -> list[PlacedText]:
+                     text: TextStyle | None = None,
+                     names: set | None = None) -> list[PlacedText]:
     """Ask each annotation for its geometry and put it on the drawing.
 
     Every kind answers with a :class:`~circuit_diagram.annotate.Mark`, so this
     knows nothing about what any of them look like -- a new kind needs no change
     here. Strokes and ink boxes go straight on; the labels are returned, so the
-    caller decides the order they are written in.
+    caller decides the order they are written in. ``names`` is given what each
+    label is called, whether or not it says anything.
     """
     from .annotate import Mark
 
@@ -284,9 +286,11 @@ def _add_annotations(drawing: Drawing, annotations,
         style = mark.style or resolve(text)
         align = _ALIGN_FOR_SIDE.get(mark.side, "center")
         label = _set(mark.label, style, style.size, align)
+        name = mark.name or f"{type(ann).__name__.lower()}-{index}"
+        if names is not None:
+            names.add(name)
         if not label.empty:
             x, y = _anchor(label, mark.at, mark.side)
-            name = mark.name or f"{type(ann).__name__.lower()}-{index}"
             labels.append(PlacedText(
                 name, label.d, x, y, style.color,
                 bx=x + label.x0, by=y + label.y0,
@@ -595,6 +599,10 @@ def build(circuit: Circuit, placements: dict[str, Placement],
 
         if comp is not None and comp.label:
             style = resolve(text, label_styles.get(name))
+            try:
+                _set(comp.label, style, style.size, "left")
+            except LabelError as error:
+                raise LabelError(f"{name}: {error}") from None
             if comp.type.name == "square":
                 placed = place_inside(comp, placement, style)
                 fixed = True
@@ -644,8 +652,9 @@ def build(circuit: Circuit, placements: dict[str, Placement],
         if p.key() not in terminals:
             drawing.dots.append(symbols.node_dot(p.x, p.y))
 
+    known = {*circuit.components, *placements, *(boxes or {})}
     note_labels = _add_annotations(drawing, annotations, placements, circuit,
-                                   text)
+                                   text, known)
 
     # Component labels go last, around everything that cannot move: the
     # annotations, the box labels, and every symbol but their own.
@@ -676,6 +685,13 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 label = _moved(label, *label_offsets[label.name])
             settled.append(label)
     drawing.labels = settled
+    for what, given in (("label_sides", label_sides),
+                        ("label_styles", label_styles),
+                        ("label_offsets", label_offsets)):
+        for name in given:
+            if name not in known:
+                raise ValueError(f"{what} names {name!r}, which is not in the "
+                                 f"figure{did_you_mean(name, known)}")
     return drawing
 
 

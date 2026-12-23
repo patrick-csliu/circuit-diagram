@@ -75,7 +75,7 @@ class Component:
         return net
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"<{self.type.name} {self.name} {'-'.join(self.nodes)}>"
+        return f"<{self.type.name} {self.name} {'-'.join(n or '·' for n in self.nodes)}>"
 
 
 @dataclass

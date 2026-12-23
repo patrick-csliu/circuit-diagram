@@ -57,7 +57,10 @@ def parse(d: str) -> Segments:
         if match is None:
             raise PathError(f"expected a number at character {pos} of {d!r}")
         pos = match.end()
-        return float(match.group())
+        value = float(match.group())
+        if not abs(value) < 1e12:
+            raise PathError(f"the number {match.group()} is too big, in {d!r}")
+        return value
 
     while True:
         pos = _SPACE.match(d, pos).end()
@@ -109,7 +112,11 @@ def parse(d: str) -> Segments:
             rx, ry, turn = number(), number(), number()
             large, sweep = number(flag=True), number(flag=True)
             end = point()
-            out += _arc(at, rx, ry, turn, bool(large), bool(sweep), end)
+            try:
+                out += _arc(at, rx, ry, turn, bool(large), bool(sweep), end)
+            except (OverflowError, ZeroDivisionError):
+                raise PathError(f"cannot work out the arc to ({end[0]:g},"
+                                f"{end[1]:g}), in {d!r}") from None
             at = end
         previous = kind
     if not any(s[0] in "LC" for s in out):
@@ -186,6 +193,64 @@ def text(segments: Segments) -> str:
     return " ".join(s[0] + (" " if len(s) > 1 else "")
                     + " ".join(f"{x + 0.0:.6g},{y + 0.0:.6g}" for x, y in s[1:])
                     for s in segments)
+
+
+def wound(segments: Segments, evenodd: bool) -> Segments:
+    """A filled shape's outlines, turned so that it can share a path with others.
+
+    Solids are drawn as one path, filled where outlines wind round a point more
+    one way than the other. Two shapes drawn opposite ways would cancel where
+    they overlap, so each is turned to wind the same way. One with the
+    ``evenodd`` rule has holes however its outlines wind; here every second one,
+    counted from the outside, is turned back to make them.
+    """
+    subs: list[Segments] = []
+    for s in segments:
+        if s[0] == "M":
+            subs.append([])
+        subs[-1].append(s)
+    drawn = [(sub, run[0]) for sub in subs if (run := lines(sub))]
+    if not drawn:
+        return segments
+    areas = [_area(run) for _, run in drawn]
+    if not evenodd:
+        if max(areas, key=abs) >= 0:
+            return segments
+        return [s for sub, _ in drawn for s in _backward(sub)]
+    out: Segments = []
+    for i, (sub, run) in enumerate(drawn):
+        depth = sum(_inside(run[0], other) for j, (_, other) in enumerate(drawn)
+                    if j != i)
+        out += sub if (areas[i] >= 0) == (depth % 2 == 0) else _backward(sub)
+    return out
+
+
+def _area(run: list[Point]) -> float:
+    return sum(p[0] * q[1] - q[0] * p[1]
+               for p, q in zip(run, run[1:] + run[:1])) / 2
+
+
+def _inside(at: Point, run: list[Point]) -> bool:
+    x, y = at
+    odd = False
+    for p, q in zip(run, run[1:] + run[:1]):
+        if (p[1] > y) != (q[1] > y) and x < (
+                p[0] + (y - p[1]) * (q[0] - p[0]) / (q[1] - p[1])):
+            odd = not odd
+    return odd
+
+
+def _backward(sub: Segments) -> Segments:
+    """One outline, drawn from its end to its start."""
+    closed = sub[-1][0] == "Z"
+    body = sub[:-1] if closed else sub
+    ends = [s[-1] for s in body]
+    out: Segments = [("M", ends[-1])]
+    for i in range(len(body) - 1, 0, -1):
+        s = body[i]
+        out.append(("L", ends[i - 1]) if s[0] == "L"
+                   else ("C", s[2], s[1], ends[i - 1]))
+    return out + [("Z",)] * closed
 
 
 def lines(segments: Segments) -> list[list[Point]]:
