@@ -49,7 +49,7 @@ from pathlib import Path
 
 #: Pages whose figures make up the gallery's front page, in order.
 GALLERY = ("basic", "placing", "labels", "opamps", "switches", "coupling",
-           "sources")
+           "sources", "parts")
 
 _FENCE = re.compile(r"^```python (draw|row|base|compare|step)\n(.*?)^```$", re.S | re.M)
 _FILE = re.compile(r"^```xml (\S+\.svg)\n(.*?)^```$", re.S | re.M)
@@ -325,7 +325,8 @@ def _cards(up: str) -> str:
         title = {"opamps": "Op-amps", "basic": "Basic circuits",
                  "placing": "Placing parts", "labels": "Labels and marks",
                  "coupling": "Mutual inductance",
-                 "sources": "Sources and boxes"}.get(name, name.capitalize())
+                 "sources": "Sources and boxes",
+                 "parts": "Your own parts"}.get(name, name.capitalize())
         out.append(f'## [{title}]({name}.md)\n\n<div class="cards">{cards}</div>\n')
     return "\n".join(out)
 

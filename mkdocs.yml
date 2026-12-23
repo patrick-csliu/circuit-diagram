@@ -67,17 +67,18 @@ nav:
       - Switches: gallery/switches.md
       - Mutual inductance: gallery/coupling.md
       - Sources and boxes: gallery/sources.md
+      - Your own parts: gallery/parts.md
       - Every component: gallery/components.md
   - Tutorial: tutorial.md
   - Guide:
       - What you write: input.md
       - Components: components.md
-      - Make your own part: parts.md
       - Placement: placement.md
       - Annotations: annotations.md
       - Figure settings: settings.md
       - Schematic files: schematic.md
       - Checking a drawing: validation.md
+      - Make your own part: parts.md
   - Reference:
       - API: api.md
       - The art: art.md
