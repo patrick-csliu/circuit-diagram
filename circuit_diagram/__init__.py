@@ -23,6 +23,7 @@ parameter; see docs/art.md. README.md is the introduction; docs/index.md is
 the front page of the documentation, and docs/api.md the full API reference.
 """
 from .components import TYPES as COMPONENT_TYPES
+from .at import At
 from .annotate import Coupling, Current, Mesh, Note, Voltage
 from .box import Box
 from .opamp import OpAmp
@@ -50,7 +51,7 @@ __all__ = [
     "Voltage", "Mesh", "Current", "Note", "Coupling",
     "OpAmp", "Switch",
     # component types of your own
-    "Part",
+    "Part", "At",
     # dressing and layout
     "TextStyle", "Box",
     # debugging a placement

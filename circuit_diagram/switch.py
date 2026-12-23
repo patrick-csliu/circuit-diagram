@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, replace
 from typing import ClassVar
 
-from .place import EPS, PlacementError, Point, parse_point
+from .place import EPS, PlacementError, Point, corner_along, parse_point
 from .style import SWITCH_HALF, SWITCH_LIFT
 
 #: The pins, in netlist order: the common contact, then the two throws.
@@ -137,8 +137,7 @@ class Switch:
                     f"with facing=...")
             # The corner is level with the start along the axis, or across it.
             along = (uy == 0) == (onward >= -EPS)
-            corner = (Point(target.x, start.y) if along
-                      else Point(start.x, target.y))
+            corner = corner_along(start, (along, not along), target)
             for i, (a, b) in enumerate([(start, corner), (corner, target)]):
                 if a.distance(b) >= EPS:
                     out[f"{name}~{pin}{i or ''}"] = (a, b)

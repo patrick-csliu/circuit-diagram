@@ -67,6 +67,13 @@ def names_pins(value) -> bool:
                for f in getattr(value, "POINTS", ()))
 
 
+def _replaced(value, **points):
+    """``value`` with some of its points changed."""
+    if hasattr(value, "replaced"):          # an At, whose pins are its part's
+        return value.replaced(**points)
+    return replace(value, **points)
+
+
 class Resolver:
     """Turns pin names into numbers for one placement, at one scale.
 
@@ -101,7 +108,7 @@ class Resolver:
             return tuple(self._point(v.strip(), where) if _is_name(v)
                          else self.entry(v, where) for v in value)
         points = getattr(value, "POINTS", ())
-        return replace(value, **{
+        return _replaced(value, **{
             f: self.entry(getattr(value, f), f"{where}.{f}")
             for f in points if getattr(value, f) is not None})
 
@@ -137,7 +144,7 @@ class Resolver:
                 f"{where}: {text!r} names a pin of {name!r}, which is not in "
                 f"the placement")
         if isinstance(entry, tuple(spec_kinds().values())):
-            pins = list(entry.POINTS[1:])
+            pins = list(getattr(entry, "pin_names", entry.POINTS[1:]))
         elif hasattr(entry, "POINTS"):
             raise PlacementError(
                 f"{where}: {text!r} names a pin of {name!r}, which is a "
@@ -165,8 +172,8 @@ class Resolver:
         it is and never from where its wires go."""
         if name not in self._parts:
             self._enter(name)
-            bare = replace(part, **{f: None for f in part.POINTS if f != "at"},
-                           at=self.entry(part.at, f"{name}.at"))
+            bare = _replaced(part, **{f: None for f in part.POINTS if f != "at"},
+                             at=self.entry(part.at, f"{name}.at"))
             bare.check(name)
             self._working.pop()
             self._parts[name] = bare.pins(name)

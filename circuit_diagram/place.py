@@ -168,9 +168,10 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     brings its own lead wires with it. Any coordinate may name a pin of another
     entry, as ``R1.n`` (:mod:`circuit_diagram.pinref`).
     """
+    from .at import bind
     from .pinref import resolved
 
-    entries = resolved(entries, circuit)
+    entries = resolved(bind(entries, circuit), circuit)
     parts = spec_kinds()
 
     placements: dict[str, Placement] = {}
@@ -194,6 +195,13 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
                 f"along a segment -- write Switch(at=..., p=..., a=..., "
                 f"b=...), which says where the symbol goes and where each wire "
                 f"runs to")
+        if (comp is not None and comp.type.art is not None
+                and len(comp.type.pins) == 3):
+            pins = ", ".join(f"{pin}=..." for pin in comp.type.pins)
+            raise PlacementError(
+                f"{name}: a {comp.type.name} has three pins, so it is not "
+                f"placed along a segment -- write At('(x,y)', {pins}), which "
+                f"says where the middle of it goes and where each wire runs to")
         if comp is not None and is_point_type(comp):
             point = parse_point(text, name)
             placements[name] = Placement(name, point, point)
@@ -228,16 +236,27 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
 
 def spec_kinds() -> dict[str, type]:
     """The objects that place a part with more pins than a segment has ends,
-    by the component type each one places."""
+    by the component type each one places. ``"part"`` stands for every type of
+    the user's own: a schematic file keys its entry by that, not by the type's
+    name, which might be any word."""
+    from .at import At
     from .opamp import OpAmp
     from .switch import Switch
-    return {"opamp": OpAmp, "switch": Switch}
+    return {"opamp": OpAmp, "switch": Switch, "part": At}
+
+
+def corner_along(start: Point, way: tuple[float, float], target: Point) -> Point:
+    """Where a wire that leaves ``start`` going ``way`` turns onto ``target``."""
+    return (Point(target.x, start.y) if way[0] else Point(start.x, target.y))
 
 
 def _place_spec(name: str, spec, comp: Component | None
                 ) -> dict[str, Placement]:
     """An ``OpAmp`` or a ``Switch`` as its symbol's segment plus the leads it
     asks for."""
+    if spec_kinds()["part"] is type(spec):
+        spec.check(name)                    # bound to its part, so it fits
+        return _spec_placements(name, spec, comp)
     cls = type(spec).__name__
     kind = next(t for t, c in spec_kinds().items() if isinstance(spec, c))
     a_part = {"opamp": "an op-amp", "switch": "a two-way switch"}[kind]

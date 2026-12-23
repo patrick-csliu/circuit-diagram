@@ -60,13 +60,15 @@ class Diagram:
         if not component_scale > 0:
             raise ValueError(
                 f"component_scale must be positive, got {component_scale!r}")
+        from .at import bind
         from .box import split
         from .pinref import names_pins, resolved
         #: The placement as written, and the entries in it that name a pin:
         #: those are looked up again at each scale, and saved as written.
+        self.circuit: Circuit = parse_netlist(netlist, parts)
+        placement = bind(placement, self.circuit)
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
-        self.circuit: Circuit = parse_netlist(netlist, parts)
         placement, self.boxes = split(resolved(placement, self.circuit))
         self._filled: set[str] = set()
         named = set(placement or ())

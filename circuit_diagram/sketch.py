@@ -28,6 +28,7 @@ import math
 from xml.sax.saxutils import escape
 
 from .model import Circuit
+from .part import UNIT
 from .place import Placement, Point, is_wire, pin_points
 from .style import GRID, GRID_NUMBER, OPAMP_SIZE, SWITCH_LIFT
 
@@ -197,7 +198,8 @@ class _Block:
 
     def _from_part(self, comp) -> None:
         a, b = self.placement.endpoints()
-        half = (OPAMP_SIZE / 2.0 if comp.type.name == "opamp"
+        half = (comp.type.art.height * UNIT / 2.0 if comp.type.art is not None
+                else OPAMP_SIZE / 2.0 if comp.type.name == "opamp"
                 else SWITCH_LIFT + 0.2)
         self.outside = comp.type.name != "opamp"
         self.cx, self.cy = (a.x + b.x) / 2.0, (a.y + b.y) / 2.0

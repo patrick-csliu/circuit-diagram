@@ -21,6 +21,7 @@ circuit: the registry in ``components.py`` is never changed.
 from __future__ import annotations
 
 import keyword
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -322,6 +323,14 @@ class Part:
             ((p[0] - at[0]) * ux + (p[1] - at[1]) * uy) * UNIT - half,
             ((p[1] - at[1]) * ux - (p[0] - at[0]) * uy) * UNIT)
 
+    def local(self, at: outline.Point) -> outline.Point:
+        """A point of the page in the symbol's own frame."""
+        return self._to_local(at)
+
+    def outward(self, pin: str) -> tuple[int, int]:
+        """The way a pin's wire leaves the page."""
+        return OUTWARD[self.edge(pin)]
+
     @property
     def reach(self) -> float:
         """How long it is along its wire, in grid units."""
@@ -363,12 +372,55 @@ class Part:
         return outline.meets_flat(self.pins[pin], self._runs,
                                   OUTWARD[self.edge(pin)], NEAR)
 
+    def bounds_at(self, placement) -> tuple[float, float, float, float]:
+        """An upright box round the shape where a placement puts it, ink and
+        all, leaving out its leads."""
+        shift, over = 0.0, 1
+        if len(self.pins) == 1:
+            shift = (placement.length - self.reach) / 2
+        elif placement.spec is not None:
+            over = -1 if placement.spec.mirrored else 1
+        c, s = math.cos(placement.angle), math.sin(placement.angle)
+        cx = (placement.start.x + placement.end.x) / 2
+        cy = (placement.start.y + placement.end.y) / 2
+
+        def put(at):
+            x, y = self._to_local(at)
+            x, y = x + shift, over * y
+            return cx + c * x - s * y, cy + s * x + c * y
+
+        x0, y0, x1, y1 = outline.bounds([[put(p) for p in run]
+                                         for run in self._runs])
+        ink = STROKE / 2
+        return x0 - ink, y0 - ink, x1 + ink, y1 + ink
+
+    def draw_at(self, comp, placement) -> list:
+        """A three-pin symbol where its ``At`` puts it. Every wire reaching it is
+        one of its own, so this draws no leads."""
+        over = -1 if placement.spec.mirrored else 1
+        return self._body(comp.type.color, lambda p: (p[0], over * p[1]))
+
+    def _body(self, color: str, turn) -> list:
+        """The shape in the symbol's frame, put through ``turn``."""
+        from .symbols import Path
+
+        def put(segments) -> str:
+            return outline.text(outline.moved(
+                segments, lambda p: turn(self._to_local(p))))
+
+        body = []
+        if self._solids:
+            body.append(Path(put(self._solids), color, 0, fill=color))
+        if self._lines:
+            body.append(Path(put(self._lines), color, linejoin="round",
+                             linecap="round"))
+        return body
+
     def draw(self, comp, length: float) -> list:
         """The symbol's primitives on a segment ``length`` long: the shape, then
         its leads, which every builder in ``symbols.py`` lists last."""
-        from .symbols import Path, leads, line
+        from .symbols import leads, line
 
-        color = comp.type.color
         shift = 0.0
         wires = []
         if len(self.pins) == 1:
@@ -380,18 +432,8 @@ class Part:
         elif len(self.pins) == 2:
             wires = leads(length, comp.type.stops, BLACK)
 
-        def put(segments) -> str:
-            return outline.text(outline.moved(
-                segments, lambda p: (self._to_local(p)[0] + shift,
-                                     self._to_local(p)[1])))
-
-        body = []
-        if self._solids:
-            body.append(Path(put(self._solids), color, 0, fill=color))
-        if self._lines:
-            body.append(Path(put(self._lines), color, linejoin="round",
-                             linecap="round"))
-        return [*body, *wires]
+        return [*self._body(comp.type.color, lambda p: (p[0] + shift, p[1])),
+                *wires]
 
 
 def _pt(at) -> str:

@@ -132,9 +132,12 @@ def default_side(placement: Placement, comp: Component | None = None) -> str:
     Vertical components take a label beside them, horizontal ones above -- which
     is what the book does wherever nothing else is competing for the space. A
     one-pin part of the user's own has nothing beyond it, so its label goes on
-    the way it points: over a supply arrow.
+    the way it points: over a supply arrow. A three-pin one has it on a side no
+    wire leaves by.
     """
     dx, dy = placement.end - placement.start
+    if comp is not None and comp.type.art is not None and placement.spec:
+        return placement.spec.free_side()
     if comp is not None and comp.type.art is not None and comp.type.hang:
         if abs(dy) >= abs(dx):
             return "above" if dy < 0 else "below"
@@ -216,12 +219,10 @@ def place_label(comp: Component, placement: Placement, side: str,
     cy = (placement.start.y + placement.end.y) / 2.0
     clear = across_half(comp) + gap
     if comp.type.art is not None:
-        # Its size along the axis is its own too, and may be the larger.
-        along, across = _along_half(comp, placement), across_half(comp)
-        ux, uy = abs(math.cos(placement.angle)), abs(math.sin(placement.angle))
-        clear = gap + (ux * along + uy * across if side in ("left", "right")
-                       else uy * along + ux * across)
-
+        # Not ours, so not the same on every side: go by the shape itself.
+        x0, y0, x1, y1 = comp.type.art.bounds_at(placement)
+        clear = gap + {"right": x1 - cx, "left": cx - x0,
+                       "below": y1 - cy, "above": cy - y0}[side]
     if side == "right":
         ax, ay = cx + clear, cy
         x, y = ax - label.x0, ay - label.y0 - label.height / 2.0
@@ -422,18 +423,12 @@ def _hits(a: Box_, b: Box_, eps: float = 1e-6) -> bool:
             and a[1] < b[3] - eps and b[1] < a[3] - eps)
 
 
-def _along_half(comp: Component, placement: Placement) -> float:
-    """Half a symbol's extent along its axis, leads excluded. A symbol hanging
-    from a point is measured with its stem, which is all there is to it."""
-    if comp.type.art is not None:
-        return (placement.length if comp.type.hang else comp.type.body) / 2.0
-    stops = lead_stop(comp)
-    return max(stops) if stops and any(stops) else across_half(comp)
-
-
 def _body_box(comp: Component, placement: Placement) -> Box_:
     """An upright box around a component's symbol, leads excluded."""
-    along = _along_half(comp, placement)
+    if comp.type.art is not None:
+        return comp.type.art.bounds_at(placement)
+    stops = lead_stop(comp)
+    along = max(stops) if stops and any(stops) else across_half(comp)
     across = across_half(comp)
     ux = math.cos(placement.angle)
     uy = math.sin(placement.angle)
@@ -580,7 +575,9 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             # placement itself -- see symbols.SPEC_BUILDERS. A coupled coil is
             # mirrored when that turns its bumps toward its partner.
             if placement.spec is not None:
-                prims = symbols.SPEC_BUILDERS[comp.type.name](comp, placement)
+                prims = (symbols.SPEC_BUILDERS[comp.type.name]
+                         if comp.type.art is None else comp.type.art.draw_at
+                         )(comp, placement)
             elif name in facing:
                 prims = builder(comp, placement.length, facing=facing[name])
             else:

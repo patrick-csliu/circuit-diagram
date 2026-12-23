@@ -201,6 +201,7 @@ def _point(p) -> str:
 
 def to_schematic(figure) -> dict:
     """A :class:`~circuit_diagram.diagram.Diagram` as a JSON-ready dict."""
+    from .place import spec_kinds
     out = {"version": SCHEMATIC_VERSION}
     if figure.title is not None:
         out["title"] = figure.title
@@ -221,7 +222,8 @@ def to_schematic(figure) -> dict:
         written = figure._named.get(name)       # one that names a pin
         if p.spec is not None:
             out["placement"][name] = {
-                figure.circuit[name].type.name: (written or p.spec).as_dict()}
+                next(k for k, cls in spec_kinds().items()
+                     if isinstance(p.spec, cls)): (written or p.spec).as_dict()}
         elif written is not None:
             out["placement"][name] = _json(written)
         elif p.is_point or p.hung:
