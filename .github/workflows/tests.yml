@@ -19,7 +19,7 @@ jobs:
           - {os: windows-latest, python: "3.13"}
           - {os: macos-latest, python: "3.13"}
           # The oldest versions the package says it works with.
-          - {os: ubuntu-22.04, python: "3.10", oldest: "matplotlib==3.7.0 networkx==3.0 numpy<2"}
+          - {os: ubuntu-22.04, python: "3.10", oldest: "matplotlib==3.7.0 networkx==3.0 numpy==1.26.4"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

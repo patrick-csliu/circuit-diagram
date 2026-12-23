@@ -283,7 +283,8 @@ def test_an_op_amps_pin_with_no_net_has_no_wire():
 
 # --- labels and annotations --------------------------------------------------
 
-@pytest.mark.parametrize('label', ['5%', 'a_', r'\nosuch', 'x^'])
+# Not '5%': matplotlib 3.7 sets it, and later versions do not.
+@pytest.mark.parametrize('label', ['a_', r'\nosuch', 'x^'])
 def test_a_label_that_cannot_be_set_names_its_part(label):
     with pytest.raises(ValueError, match='R1.*cannot typeset'):
         Diagram([('R', 'R1', ('a', 'b'), label)], {'R1': '(0,0)-(3,0)'}).svg()
