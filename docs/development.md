@@ -232,17 +232,15 @@ upload. Nothing secret is stored on GitHub.
 
 1. Set the version in `circuit_diagram/__init__.py`. Give it a date in
    `CHANGELOG.md`.
-2. For the first release, change the install line in `README.md`,
-   `docs/index.md` and `docs/tutorial.md` to `pip install circuit-diagram`.
-3. Commit, push, and wait for the tests to pass.
-4. **Rehearse.** In the **Actions** tab run the **release** workflow by hand. It
+2. Commit, push, and wait for the tests to pass.
+3. **Rehearse**, if you set up TestPyPI. In the **Actions** tab run the **release** workflow by hand. It
    uploads to TestPyPI. Then try it in a new environment:
 
     ```bash
     pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ circuit-diagram
     ```
 
-5. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
+4. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
    `v` and the version, as `v0.1.0`, copy in the entry from `CHANGELOG.md`, and
    publish. That uploads to PyPI.
 

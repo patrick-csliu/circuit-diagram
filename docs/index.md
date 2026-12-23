@@ -38,7 +38,7 @@ More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
 Python 3.10 or newer.
 
 ```bash
-pip install git+https://github.com/patrick-csliu/circuit-diagram.git
+pip install circuit-diagram
 ```
 
 ## What it will not do for you

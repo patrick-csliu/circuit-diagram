@@ -21,7 +21,7 @@ code for every picture ·
 Python 3.10 or newer:
 
 ```bash
-pip install git+https://github.com/patrick-csliu/circuit-diagram.git
+pip install circuit-diagram
 ```
 
 ## A first circuit

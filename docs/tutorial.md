@@ -14,7 +14,7 @@ Every snippet runs, in order, in one Python session.
 ## 1. Install
 
 ```bash
-pip install git+https://github.com/patrick-csliu/circuit-diagram.git
+pip install circuit-diagram
 ```
 
 That brings in everything needed to draw. *More:* [development.md](development.md#installing-for-development)

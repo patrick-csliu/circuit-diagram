@@ -2,7 +2,7 @@
 
 What changed for someone who uses the package. New entries go on top.
 
-## 0.1.0 — not released yet
+## 0.1.0 — 2026-12-23
 
 The first version.
 
