@@ -57,6 +57,7 @@ picks the *shape* — circle or diamond — not the colour.
 | `CAP_GAP` | `mm(2.5)` | `Cpol`'s plate distance, centre to centre |
 | `CAP_GAP_STRAIGHT` | `mm(2.67)` | plain `C`'s plate distance |
 | `CAP_BOW` | `0.15 × CAP_PLATE_LENGTH` | how deep `Cpol`'s curved plate bows |
+| `GROUND_STEM` | `0.8` grid units | the stem of a ground placed at a point, the same at every `component_scale` |
 | `GROUND_SHIFT` | `mm(1.24)` | the ground bars' distance from the circuit |
 | `GROUND_BAR_1` / `_2` / `_3` | `mm(5.46)` / `mm(3.82)` / `mm(1.68)` | the three bars, end to end |
 | `STROKE_AMP` | `0.794 × STROKE` | the amplifier's outline. The **op-amp** does not share it: its outline is stroked like a wire, which is what lets it cover the wire's cap |

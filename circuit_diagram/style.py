@@ -179,6 +179,11 @@ INDUCTOR_JOG = mm(1.06)
 #: bar's full (end-to-end) length. Confirmed by precedent in
 #: elements_v2/1_plain.svg -- see docs/art.md.
 GROUND_SHIFT = mm(1.24)
+
+#: A ground's stem, from the point it is placed at to the end of its segment, in
+#: grid units. Art, like the bars: it is the same at every ``component_scale``.
+GROUND_STEM = 0.8
+
 GROUND_BAR_1 = mm(5.46)
 GROUND_BAR_2 = mm(3.82)
 GROUND_BAR_3 = mm(1.68)

@@ -24,7 +24,7 @@ def named_pins() -> Diagram:
         'R1': 'V1.p-(3,V1.p)',          # from V1's + pin, level with it
         'C1': 'R1.n-(R1.n,V1.n)',       # from R1's end, down level with V1's -
         'W1': 'V1.n-C1.n',
-        'G1': 'C1.n-(C1.n,3.8)',
+        'G1': 'C1.n',                   # a ground needs only its point
     }
     return Diagram(netlist, placement, title="placed by pin names",
                    label_sides={'V1': 'left'})

@@ -128,7 +128,15 @@ class Diagram:
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
-        moved, so names now mean where things are, not where they were put."""
+        moved, so names now mean where things are, not where they were put.
+
+        The solvers give a ground its stem as a segment. It is hung from its
+        point instead, as one placed by hand is, so the stem stays full length
+        at any scale and a saved file holds only the point."""
+        solved = {n: text.split(")-(")[0] + ")"
+                  if n in self.circuit.components
+                  and self.circuit[n].type.name == "gnd" else text
+                  for n, text in solved.items()}
         self.placements = parse_placement(solved, self.circuit)
         self._entries, self._named = dict(solved), {}
         self.auto = True

@@ -61,6 +61,9 @@ class Placement:
     #: ``OpAmp`` or ``Switch`` the caller wrote. Its pins come from this, not from the
     #: segment, which only says where the symbol goes and which way it faces.
     spec: object = None
+    #: A ground placed at a point: its stem is art, hanging from ``start``, so
+    #: it keeps its length whatever the scale. ``end`` was never written.
+    hung: bool = False
 
     @property
     def length(self) -> float:
@@ -92,6 +95,20 @@ def is_point_type(comp: Component) -> bool:
     """A one-pin open terminal -- a tap -- is placed at a point, not along a
     segment: it is only a mark on a net, with no lead of its own."""
     return comp.type.open_terminal and len(comp.type.pins) == 1
+
+
+def _hung(name: str, at: Point) -> Placement:
+    """A ground hanging straight down from ``at``, on a stem of fixed length."""
+    from .style import GROUND_STEM
+    return Placement(name, at, Point(at.x, at.y + GROUND_STEM), hung=True)
+
+
+def _is_point_text(text: object) -> bool:
+    """Is a placement entry one point, rather than a segment?"""
+    if isinstance(text, str):
+        return _PT.match(text) is not None
+    return (isinstance(text, (tuple, list)) and len(text) == 2
+            and not any(isinstance(v, (tuple, list, str)) for v in text))
 
 
 def parse_point(text: object, name: str) -> Point:
@@ -180,9 +197,13 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
             point = parse_point(text, name)
             placements[name] = Placement(name, point, point)
             continue
+        if (comp is not None and comp.type.name == "gnd"
+                and _is_point_text(text)):
+            placements[name] = _hung(name, parse_point(text, name))
+            continue
         if isinstance(text, str) and _PT.match(text):
             raise PlacementError(
-                f"{name}: only a tap is placed at a single point; "
+                f"{name}: only a ground or a tap is placed at a single point; "
                 f'{"a wire" if comp is None else "a " + comp.type.name} needs '
                 f'a segment "(x1,y1)-(x2,y2)"')
         start, end = parse_segment(text, name)
@@ -295,6 +316,11 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
                         f"not move with the grid, so component_scale="
                         f"{1 / factor:g} would pull them apart. Write {pin} "
                         f"in place of the numbers, so that it follows the pin.")
+        if p.hung:
+            out[name] = _hung(name, parse_point(named[name], name)
+                              if name in named else
+                              Point(p.start.x * factor, p.start.y * factor))
+            continue
         if name not in named:
             start = Point(p.start.x * factor, p.start.y * factor)
             end = Point(p.end.x * factor, p.end.y * factor)

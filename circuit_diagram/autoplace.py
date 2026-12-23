@@ -30,6 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .model import Circuit
+from .style import GROUND_STEM
 from .topology import NetGraph, TopologyError, embed, net_graph
 
 #: Grid units between adjacent rails, and between adjacent branches. Well over
@@ -37,7 +38,7 @@ from .topology import NetGraph, TopologyError, embed, net_graph
 PITCH = 3.0
 
 #: How far a ground symbol's stub hangs below its rail.
-GND_STUB = 0.8
+GND_STUB = GROUND_STEM
 
 
 class LayoutError(TopologyError):

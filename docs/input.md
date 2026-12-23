@@ -141,7 +141,7 @@ place = {
 |---|---|---|
 | a segment string | a component or a wire | `'R1': '(4,0)-(4,3)'` |
 | a pair of points | the same | `'R1': ((4, 0), (4, 3))` |
-| a point | a `tap` or `gtap` only | `'T1': '(4,1.5)'` or `(4, 1.5)` |
+| a point | a `gnd`, `tap` or `gtap` | `'G1': '(3,3)'` or `(3, 3)` — see [Grounds](#grounds) |
 | a `Box` | a network box | `'N': Box(left='(4,0)-(4,3)')` — see [Network boxes](#network-boxes) |
 | a `Switch` | a two-way switch | `'S1': Switch(at='(3,0)', p='(0,0)')` — see [Two-way switches](#two-way-switches) |
 | an `OpAmp` | an op-amp | `'U1': OpAmp(at='(6,3)', out='(9,3)')` — see [Op-amps](#op-amps) |
@@ -315,6 +315,28 @@ block labelled on two lines:
 A box survives a schematic file as `{"box": {...}}` holding the fields that are
 set.
 
+### Grounds
+
+A ground is placed at **the point it connects to**, and hangs straight down from
+it:
+
+```python
+'G1': '(3,3)'          # a point on the net
+'G1': 'C1.n'           # or a pin
+```
+
+The stem is part of the symbol, so its length is not yours to give: it is
+`GROUND_STEM` (0.8) long, at every `component_scale`. For a longer one, or a
+ground that points another way, write a segment instead, from the point it
+connects to:
+
+```python
+'G1': '(3,3)-(3,5)'    # a longer stem
+'G1': '(3,3)-(4,3)'    # lying to the right
+```
+
+A stem written that way is ordinary wire, and shortens with the grid.
+
 ### Op-amps
 
 An op-amp has five pins, which a segment's two ends cannot carry, so it is
@@ -331,7 +353,7 @@ place = {
                 out='(10.5,3)'),
     'W_fb': '(4.5,4.5)-(10.5,4.5)', 'W_o': '(10.5,4.5)-(10.5,3)',
     'W_l': '(10.5,3)-(12,3)', 'RL': '(12,3)-(12,7.5)',
-    'W_g': '(0,7.5)-(12,7.5)', 'G1': '(6,7.5)-(6,8.3)',
+    'W_g': '(0,7.5)-(12,7.5)', 'G1': '(6,7.5)',
 }
 ```
 
@@ -377,7 +399,7 @@ place = {
     'R1': 'V1.p-(3,V1.p)',         # from V1's + pin, level with it
     'C1': 'R1.n-(R1.n,V1.n)',      # from R1's end, down level with V1's -
     'W1': 'V1.n-C1.n',
-    'G1': 'C1.n-(C1.n,3.8)',
+    'G1': 'C1.n',
 }
 ```
 
@@ -417,7 +439,7 @@ place = {
     'Rf': '(6,3)-(12,3)',
     'W3': '(12,3)-(12,6)',             # ... and down to the output
     'W4': '(0,9)-(7.5,9)',
-    'G1': '(7.5,9)-(7.5,9.8)',
+    'G1': '(7.5,9)',
 }
 ```
 

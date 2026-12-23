@@ -40,7 +40,7 @@ independent, lowercase `v`/`i` dependent.
 |---|---|---|---|
 | `opamp` | `inp`, `inn`, `out`, `cc`, `ee` | `cc`, `ee` | a triangle; placed by an `OpAmp`, not a segment — see below |
 | `switch` | `p`, `a`, `b` | `b` | two pins is SPST, placed along a segment; three is SPDT, placed by a `Switch` — see [below](#two-way-switch). Contacts are solid white and drawn over the blade and leads |
-| `gnd` | `p` | — | single pin; stub and all three bars round-capped |
+| `gnd` | `p` | — | single pin, placed at a point ([how](input.md#grounds)); stub and all three bars round-capped |
 
 The open terminals `port`, `gport`, `tap` and `gtap` have a section of their
 own: [Terminals](#terminals).

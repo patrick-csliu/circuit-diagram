@@ -224,7 +224,7 @@ def to_schematic(figure) -> dict:
                 figure.circuit[name].type.name: (written or p.spec).as_dict()}
         elif written is not None:
             out["placement"][name] = _json(written)
-        elif p.is_point:
+        elif p.is_point or p.hung:
             out["placement"][name] = _point(p.start)
         else:
             out["placement"][name] = f"{_point(p.start)}-{_point(p.end)}"

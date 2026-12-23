@@ -111,7 +111,7 @@ placement = {
     'R1': '(0,0)-(3,0)',
     'C1': '(3,0)-(3,3)',
     'W1': '(0,3)-(3,3)',      # a wire
-    'G1': '(0,3)-(0,3.8)',    # the ground stub, hanging down
+    'G1': '(0,3)',            # the ground, hanging from this point
 }
 
 draw(netlist, placement, "rc_placed.svg")
@@ -162,7 +162,7 @@ from circuit_diagram import Diagram
 
 figure = Diagram(netlist, {
     'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
-    'C1': '(3,0)-(3,3)', 'G1': '(0,3)-(0,3.8)',
+    'C1': '(3,0)-(3,3)', 'G1': '(0,3)',
 })
 print(sorted(figure.placements))     # a wire has been added along the bottom
 ```
@@ -477,7 +477,7 @@ triangle = {
     'V1': '(0,0)-(0,3)',
     'R1': '(0,0)-(3,3)',      # diagonal: one cell right, one cell down
     'C1': '(3,3)-(0,3)',
-    'G1': '(0,3)-(0,3.8)',
+    'G1': '(0,3)',
 }
 
 draw(netlist, triangle, "rc_diagonal.svg")
