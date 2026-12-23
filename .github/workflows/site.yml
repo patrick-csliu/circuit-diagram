@@ -1,12 +1,18 @@
 # Puts the documentation online at https://patrick-csliu.github.io/circuit-diagram/
-# whenever master changes. It is skipped until GitHub Pages is on: Settings >
-# Pages > Source > GitHub Actions. It can also be run by hand from the Actions tab.
+#
+#   a release          ->  release.yml starts this, for that version
+#   [docs] in a commit ->  a push to master with it in the last commit's message
+#   by hand            ->  Actions > site > Run workflow
 name: site
 
 on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: The version to publish, as v0.1.0. Empty for master.
+        default: ""
 
 permissions:
   contents: read
@@ -18,13 +24,15 @@ concurrency:
 
 jobs:
   site:
-    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[docs]')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

@@ -1,10 +1,15 @@
-# Uploads the package. How to make a release: docs/development.md, "Releasing".
+# Makes a release. How to: docs/development.md, "Releasing".
 #
-#   publishing a release on GitHub  ->  PyPI
-#   running this by hand            ->  TestPyPI, a rehearsal
+#   publishing a release on GitHub:
+#     all tests  ->  build  ->  PyPI  ->  the documentation site
+#
+#   running this by hand: the same, but to TestPyPI, and the site is left alone
+#
+# Each step waits for the one before it, and a failure stops the rest. The tests
+# are skipped if this very commit has already passed them.
 #
 # There is no password here: PyPI is told to trust this file ("trusted
-# publishing"), and nothing is uploaded until it has been.
+# publishing"), so its name and the environments' names must stay as they are.
 name: release
 
 on:
@@ -16,7 +21,35 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - name: Has this commit passed the tests already?
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          echo "successful runs for this commit: $count"
+          if [ "$count" -gt 0 ]; then passed=true; else passed=false; fi
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: check
+    if: needs.check.outputs.passed != 'true'
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: [check, tests]
+    # A skipped job would skip this one too, so say what has to be true.
+    if: >-
+      !cancelled() && needs.check.result == 'success' &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,22 +64,24 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: test -f "dist/circuit_diagram-${TAG#v}.tar.gz"
-      - name: The package passes its own tests
+      - name: What was built installs and draws
         run: |
-          python -m pip install dist/*.whl pytest
-          mkdir unpacked
-          tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
-          cd unpacked
-          rm -r circuit_diagram
-          python -m pytest --ignore=tests/test_network_layout.py --ignore=tests/test_figures.py
+          python -m pip install dist/*.whl
+          mkdir elsewhere
+          cp examples/*.py elsewhere
+          cd elsewhere
+          python draw_example.py
+          python diagram_example.py
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
 
   pypi:
-    if: github.event_name == 'release'
     needs: build
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.event_name == 'release'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -61,8 +96,10 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   testpypi:
-    if: github.event_name == 'workflow_dispatch'
     needs: build
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: testpypi
@@ -78,3 +115,18 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
           skip-existing: true
+
+  site:
+    needs: pypi
+    if: "!cancelled() && needs.pypi.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # Started from master and told which version to build, because GitHub lets
+      # only the default branch publish to Pages. It shows as a run of its own.
+      - name: Publish this version's documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref master -f ref="$TAG"

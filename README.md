@@ -1,5 +1,6 @@
 # circuit-diagram
 
+[![PyPI](https://img.shields.io/pypi/v/circuit-diagram)](https://pypi.org/project/circuit-diagram/)
 [![tests](https://github.com/patrick-csliu/circuit-diagram/actions/workflows/tests.yml/badge.svg)](https://github.com/patrick-csliu/circuit-diagram/actions/workflows/tests.yml)
 
 ![Circuit figures drawn with circuit-diagram](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/banner.svg)

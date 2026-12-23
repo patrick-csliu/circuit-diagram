@@ -41,6 +41,9 @@ Python 3.10 or newer.
 pip install circuit-diagram
 ```
 
+It is [on PyPI](https://pypi.org/project/circuit-diagram/), and the code is
+[on GitHub](https://github.com/patrick-csliu/circuit-diagram).
+
 ## What it will not do for you
 
 It works out where to put things as long as every part has two pins and the

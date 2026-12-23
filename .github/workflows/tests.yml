@@ -1,8 +1,12 @@
 name: tests
 
+# Not for tags: a release runs these itself, and only if its commit has not
+# passed already (release.yml).
 on:
   push:
+    branches: [master]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

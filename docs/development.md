@@ -205,7 +205,18 @@ scale. Both are for `docs/parts.md`.
 The tutorial is made of ` ```python step ` blocks: **one session**, run from top to
 bottom, each showing the figures it writes and what it prints.
 
-The site is put online by `.github/workflows/site.yml` whenever `master` changes.
+**What puts it online** (`.github/workflows/site.yml`):
+
+- **a release**, as its last step, so the site describes what `pip install` gives;
+- **`[docs]` in a commit message**, for a correction that should not wait. It counts
+  in the last commit of a push to `master`, and publishes all of `master`, with
+  anything not released yet:
+
+    ```bash
+    git commit -m "Fix a typo [docs]"
+    ```
+
+- **by hand**: **Actions › site › Run workflow**.
 
 ## Releasing
 
@@ -242,10 +253,16 @@ upload. Nothing secret is stored on GitHub.
 
 4. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
    `v` and the version, as `v0.1.0`, copy in the entry from `CHANGELOG.md`, and
-   publish. That uploads to PyPI.
+   publish.
 
-The workflow builds the package, checks it, runs its tests on what was built, and
-stops if the tag is not the version.
+Publishing starts one chain, `.github/workflows/release.yml`. Each step waits for
+the one before, and a failure stops the rest:
+
+1. **all the tests**, unless this commit has passed them already;
+2. **the build**, which stops if the tag is not the version, and is installed and
+   tried;
+3. **the upload to PyPI**;
+4. **the documentation site**, built from the tag.
 
 ## Project layout
 
