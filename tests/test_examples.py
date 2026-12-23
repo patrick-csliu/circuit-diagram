@@ -50,7 +50,7 @@ def test_a_notebook_runs_and_is_tidy(path, notebook):
     assert not re.search(r'[A-Z]:\\\\\\\\?Users|/home/|/Users/', saved)
 
 
-def test_the_readme_runs_from_top_to_bottom(tmp_path, monkeypatch):
+def test_the_readme_runs_and_shows_what_it_draws(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     text = (ROOT / 'README.md').read_text(encoding='utf-8')
     names = {'__name__': '__main__'}
@@ -58,3 +58,9 @@ def test_the_readme_runs_from_top_to_bottom(tmp_path, monkeypatch):
     assert blocks
     for code in blocks:
         exec(compile(code, 'README.md', 'exec'), names)
+    [printed] = re.findall(r'^```text\n(.*?)^```', text, re.S | re.M)
+    assert capsys.readouterr().out == printed
+    # Its pictures are stored: `python figures/readme.py` draws them again.
+    shown = set(re.findall(r'images/readme/([\w-]+\.svg)', text))
+    stored = {p.name for p in (ROOT / 'docs/images/readme').glob('*.svg')}
+    assert shown == stored == {p.name for p in tmp_path.glob('*.svg')}

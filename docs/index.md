@@ -38,9 +38,7 @@ More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
 Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/patrick-csliu/circuit-diagram.git
-cd circuit-diagram
-pip install .
+pip install git+https://github.com/patrick-csliu/circuit-diagram.git
 ```
 
 ## What it will not do for you

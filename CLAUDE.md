@@ -17,6 +17,7 @@ python -m pytest tests/test_place.py::test_name          # single test
 python -m pyflakes circuit_diagram/*.py tests figures    # lint (excludes vendored _engine)
 python figures/build.py                                  # visual gallery -> out/, open out/index.html
 mkdocs serve                                             # docs site (needs .[docs]); runs every ```python draw block
+python figures/readme.py                                 # redraw the README's pictures after changing its code
 python figures/banner.py                                 # regenerate docs/images/banner.svg after art changes
 ```
 

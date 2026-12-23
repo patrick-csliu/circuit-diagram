@@ -34,8 +34,10 @@ dependencies = [
 ]
 
 [project.urls]
+Documentation = "https://patrick-csliu.github.io/circuit-diagram/"
 Repository = "https://github.com/patrick-csliu/circuit-diagram"
 Issues = "https://github.com/patrick-csliu/circuit-diagram/issues"
+Changelog = "https://github.com/patrick-csliu/circuit-diagram/blob/master/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Unit tests and linting.

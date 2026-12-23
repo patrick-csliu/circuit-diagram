@@ -13,10 +13,8 @@ Every snippet runs, in order, in one Python session.
 
 ## 1. Install
 
-From the project folder:
-
 ```bash
-pip install .
+pip install git+https://github.com/patrick-csliu/circuit-diagram.git
 ```
 
 That brings in everything needed to draw. *More:* [development.md](development.md#installing-for-development)

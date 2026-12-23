@@ -124,6 +124,6 @@ through them.
 | `out/` | what `figures/build.py` draws, with `out/index.html` as the contact sheet |
 | `examples/` | two example scripts and six notebooks — a whole-package overview (`wheatstone`) and one per area — each writing into `out/` where it is run |
 | `docs/` | this documentation |
-| `.github/` | what GitHub runs: the tests on every push, and the documentation site when asked |
+| `.github/` | what GitHub runs: the tests on every push, the documentation site when `master` changes, and the upload to PyPI when a release is published |
 
 How to run each: [development.md](development.md).

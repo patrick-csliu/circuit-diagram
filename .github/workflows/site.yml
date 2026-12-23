@@ -1,8 +1,11 @@
-# Puts the documentation online. It runs only when asked to: on GitHub, choose
-# GitHub Actions under Settings > Pages once, then Actions > site > Run workflow.
+# Puts the documentation online at https://patrick-csliu.github.io/circuit-diagram/
+# whenever master changes. It is skipped until GitHub Pages is on: Settings >
+# Pages > Source > GitHub Actions. It can also be run by hand from the Actions tab.
 name: site
 
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -10,8 +13,12 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+
 jobs:
   site:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages

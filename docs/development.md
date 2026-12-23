@@ -110,10 +110,12 @@ The sources live in `figures/`:
 | `figures/topologies.py` | the circuit catalogue |
 | `figures/octilinear.py` | hand-placed diagonals and the diagonal variants |
 | `figures/build.py` | all of it, plus the index pages |
+| `figures/readme.py` | the README's pictures, from the README's own code |
 | `figures/banner.py` | the README banner, `docs/images/banner.svg`: book figures packed into a mosaic of random tiles |
 
-The banner is not part of the build, since it is committed with the README.
-Regenerate it after an art change, or try another arrangement:
+The banner and the README's pictures are not part of the build, since they are
+committed with the README. After changing the README's code, or the art, run
+`python figures/readme.py`. Regenerate the banner after an art change, or try another arrangement:
 
 ```bash
 python figures/banner.py            # the default, seeded arrangement
@@ -202,6 +204,50 @@ scale. Both are for `docs/parts.md`.
 
 The tutorial is made of ` ```python step ` blocks: **one session**, run from top to
 bottom, each showing the figures it writes and what it prints.
+
+The site is put online by `.github/workflows/site.yml` whenever `master` changes.
+
+## Releasing
+
+A version number can be used on PyPI **once**. A release can be hidden there
+afterwards, not replaced, so rehearse it first.
+
+**Once, before the first release.** PyPI has to be told that this repository may
+upload. Nothing secret is stored on GitHub.
+
+1. Make an account on [PyPI](https://pypi.org), and a separate one on
+   [TestPyPI](https://test.pypi.org), with two-factor sign-in.
+2. On each, under **Your account › Publishing**, add a *pending publisher* for
+   GitHub:
+
+    | field | PyPI | TestPyPI |
+    |---|---|---|
+    | project name | `circuit-diagram` | `circuit-diagram` |
+    | owner | `patrick-csliu` | `patrick-csliu` |
+    | repository | `circuit-diagram` | `circuit-diagram` |
+    | workflow | `release.yml` | `release.yml` |
+    | environment | `pypi` | `testpypi` |
+
+**For each release:**
+
+1. Set the version in `circuit_diagram/__init__.py`. Give it a date in
+   `CHANGELOG.md`.
+2. For the first release, change the install line in `README.md`,
+   `docs/index.md` and `docs/tutorial.md` to `pip install circuit-diagram`.
+3. Commit, push, and wait for the tests to pass.
+4. **Rehearse.** In the **Actions** tab run the **release** workflow by hand. It
+   uploads to TestPyPI. Then try it in a new environment:
+
+    ```bash
+    pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ circuit-diagram
+    ```
+
+5. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
+   `v` and the version, as `v0.1.0`, copy in the entry from `CHANGELOG.md`, and
+   publish. That uploads to PyPI.
+
+The workflow builds the package, checks it, runs its tests on what was built, and
+stops if the tag is not the version.
 
 ## Project layout
 

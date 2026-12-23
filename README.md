@@ -1,235 +1,157 @@
 # circuit-diagram
 
-![Circuit figures drawn with circuit-diagram](docs/images/banner.svg)
+[![tests](https://github.com/patrick-csliu/circuit-diagram/actions/workflows/tests.yml/badge.svg)](https://github.com/patrick-csliu/circuit-diagram/actions/workflows/tests.yml)
 
-Generate textbook-style circuit schematics as SVG, from a netlist.
+![Circuit figures drawn with circuit-diagram](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/banner.svg)
 
-The netlist is the **authoritative** statement of what the circuit is. Geometry
-is a separate, optional layer that refers back to it by name. Because both are
-stated, the two can be cross-checked: a wire you forgot, or a component placed
-end-for-end, is caught and reported rather than silently drawn. That check is
-the point of the project — a drawing tool with no electrical model cannot make
-it.
+Say what a circuit is, and get a textbook-style drawing of it, as SVG.
 
-The art — palette, proportions, stroke widths, how a lead meets a symbol,
-corner rounding — is measured and fixed in code. It is not configuration.
+- **You list the parts; it works out the layout.** Or place some of them, or all.
+- **It checks the drawing against the circuit.** A missing wire or a part the wrong
+  way round is reported by name, not silently drawn.
+- **It looks like a textbook**, with labels in LaTeX and no fonts to install.
 
-## How it works
-
-A figure moves through a fixed pipeline:
-
-```
-netlist ──► placement ──► validate ──► SVG
-```
-
-1. **The netlist says what the circuit is**: components, the nets they join, and
-   their labels. It is the only thing you must write.
-2. **The placement says where each component sits**, as a segment between two
-   points. You can write all of it, some of it, or none of it — how much you give
-   decides how the rest is found:
-
-   | you give | what happens |
-   |---|---|
-   | nothing | the geometry is worked out from the netlist; every planar circuit of two-pin parts draws, and ladders come out flat |
-   | some components | those are kept as *relations* — which way they run, what sits above what — and the rest is fitted around them |
-   | every component | your coordinates are kept exactly; only missing wires are added |
-
-3. **The drawing is checked against the netlist.** Two nets drawn touching, a net
-   drawn in pieces, a wire leading nowhere — each is reported by name.
-4. **The SVG is rendered** with the fixed art, labels typeset from LaTeX into
-   outlines so no font is needed.
-
-Names are the glue. A component is named once, in the netlist; the placement and
-the annotations refer to it by that name, so moving or relabelling a component
-cannot orphan anything that points at it.
+**[Documentation](https://patrick-csliu.github.io/circuit-diagram/)** ·
+**[Gallery](https://patrick-csliu.github.io/circuit-diagram/gallery/)**, with the
+code for every picture ·
+**[Tutorial](https://patrick-csliu.github.io/circuit-diagram/tutorial/)**
 
 ## Install
 
-Python 3.10+.
+Python 3.10 or newer:
 
 ```bash
-git clone https://github.com/patrick-csliu/circuit-diagram.git
-cd circuit-diagram
-pip install .
+pip install git+https://github.com/patrick-csliu/circuit-diagram.git
 ```
 
-That installs the two runtime dependencies: `matplotlib`, which typesets labels,
-and `networkx`, which the layout engine uses. For development:
-
-```bash
-pip install -e ".[dev]"          # tests and lint
-pip install -e ".[notebook]"     # the example notebooks
-pip install -e ".[docs]"         # the documentation site
-```
-
-## Quickstart
-
-The simplest figure is a netlist and nothing else:
+## A first circuit
 
 ```python
 from circuit_diagram import draw
 
 netlist = [
-    ('V',   'V1', ('in', '0'), r'V_s'),
-    ('R',   'R1', ('in', 'out'), r'R_1'),
-    ('C',   'C1', ('out', '0'), r'C_1'),
-    ('gnd', 'G1', ('0',), None),
+    ('V',   'V1', ('in', '0'),   'V_s'),
+    ('R',   'R1', ('in', 'out'), r'10\,\mathrm{k\Omega}'),
+    ('C',   'C1', ('out', '0'),  'C'),
+    ('gnd', 'G1', ('0',),        None),
 ]
-
-draw(netlist, path="rc.svg", title="An RC low-pass")
+draw(netlist, path="first.svg")
 ```
 
-Leave out `path` to see it without saving it: a notebook draws
-`draw(netlist)` under the cell, and in a script `draw(netlist).show()` opens it
-in the web browser.
+![An RC circuit](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/first.svg)
 
-A netlist row is always `(type, name, nodes, label)`:
+Each line is one part: **what it is**, **its name**, **the nets it joins**, and **its
+label**. Parts that share a net are connected.
 
-- **`type`** — what the component is: `'R'`, `'V'`, `'gnd'`, …
-- **`name`** — unique in the netlist; the placement and annotations refer to it
-- **`nodes`** — a tuple of net names; the first is the component's `+` or
-  reference terminal
-- **`label`** — LaTeX, a tuple of LaTeX lines, or `None` (`''` works too) for
-  no label
+You need not save it to see it. In a notebook, end a cell with `draw(netlist)`; in a
+script, `draw(netlist).show()` opens it in your web browser.
 
-To decide the geometry yourself, add a placement:
+## Put things where you want them
+
+Give each part two points. Name a pin, as `U1.inn`, wherever its number is awkward:
 
 ```python
+from circuit_diagram import OpAmp, draw
+
 netlist = [
-    ('V', 'V1', ('a', 'b'), r'12\,\mathrm{V}'),
-    ('R', 'R1', ('a', 'b'), r'2\,\mathrm{k\Omega}'),
+    ('tap',   'T1', ('in',),         'v_i'),
+    ('R',     'R1', ('in', 'n'),     'R_1'),
+    ('R',     'Rf', ('n', 'o'),      'R_f'),
+    ('opamp', 'U1', ('0', 'n', 'o'), None),
+    ('gnd',   'G1', ('0',),          None),
+    ('tap',   'T2', ('o',),          'v_o'),
 ]
-
-placement = {                # one grid cell = 3 units
-    'V1': '(0,0)-(0,3)',      # the first endpoint is the first pin: V1's +
-    'R1': '(3,0)-(3,3)',
-    'W1': '(0,0)-(3,0)',      # names not in the netlist are wires
-    'W2': '(0,3)-(3,3)',
+placement = {
+    'U1': OpAmp(at='(4,2)', flip=True, inp='(2.8,3)', out='(5.5,2)'),
+    'T1': '(0,U1.inn)',
+    'R1': '(0,U1.inn)-(2,U1.inn)',
+    'W1': '(2,U1.inn)-U1.inn',
+    'W2': '(2,U1.inn)-(2,0.5)',
+    'Rf': '(2,0.5)-(5.5,0.5)',
+    'W3': '(5.5,0.5)-(5.5,2)',
+    'W4': '(5.5,2)-(6.5,2)',
+    'T2': '(6.5,2)',
+    'G1': '(2.8,3)',
 }
-
-draw(netlist, placement, "loop.svg", title="A source and a resistor")
+draw(netlist, placement, "amplifier.svg", label_sides={'T1': 'left'})
 ```
 
-`y` grows downward, as in SVG, so the first pin sits at the top of an upright
-branch.
+![An inverting amplifier](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/amplifier.svg)
 
-**New here? Read the [tutorial](docs/tutorial.md) next.** It goes from this
-example to advanced use one step at a time, pointing to the page to read for each
-new idea.
+Names that are not in the netlist are wires. Give every part and leave the wires out,
+and they are added for you.
 
-## The three layers
+## It checks what you draw
 
-| layer | required? | authoritative for |
-|---|---|---|
-| **netlist** | yes | topology, component names, labels |
-| **placement** | no — worked out if you leave it off, or completed if partial | geometry |
-| **annotations** | no | voltages and everything drawn alongside |
-
-Leave the placement off and it is worked out for you, and **every planar
-circuit of two-pin parts draws** — measured over 336 generated ones, all 336.
-The [limits](#limits) are below.
-
-With the source-and-resistor netlist above:
+Here `R1` is drawn the wrong way round:
 
 ```python
 from circuit_diagram import Diagram
 
-draw(netlist, path="figure.svg")                 # no placement: geometry worked out
-Diagram(netlist, {'R1': '(3,0)-(3,3)'})          # pin some: the rest fits around it
-Diagram(netlist, {'V1': '(0,0)-(0,3)',
-                  'R1': '(4,0)-(4,3)'})          # every component, no wires: wires added
+figure = Diagram([
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('b', '0'), 'R_2'),
+], {
+    'V1': '(0,0)-(0,3)', 'R1': '(3,0)-(0,0)', 'R2': '(3,0)-(3,3)',
+    'W1': '(0,3)-(3,3)',
+})
+for problem in figure.problems():
+    print(problem)
 ```
 
-A partial placement is read as *relations* — which way a component runs, which
-of its nets is uppermost, how the pinned ones sit left to right — so a pinned
-component keeps its arrangement but may move. Name every component and its
-coordinates are authoritative: nothing moves, and any missing wires are filled
-in.
+```text
+nets 'a' and 'b' are drawn joined, but the netlist keeps them separate (a: R1.p, V1.p; b: R1.n, R2.p)
+```
+
+`draw` raises that as an error rather than write a wrong picture.
+
+## Make your own parts
+
+A part that is not built in is a name, its pins and a shape, given here or in an SVG
+file:
+
+```python
+from circuit_diagram import Part, draw
+
+diode = Part('diode', pins={'p': (0, 5), 'n': (10, 5)},
+             path="M 0,0 L 10,5 L 0,10 Z  M 10,0 V 10")
+
+netlist = [
+    ('V',     'V1', ('in', '0'),   'V_s'),
+    ('diode', 'D1', ('in', 'out'), 'D_1'),
+    ('C',     'C1', ('out', '0'),  'C'),
+    ('R',     'R1', ('out', '0'),  'R'),
+]
+draw(netlist, path="rectifier.svg", parts=[diode])
+```
+
+![A rectifier](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/rectifier.svg)
+
+## What is there
+
+| | |
+|---|---|
+| **Parts** | resistors, capacitors, coils, coupled coils, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
+| **Marks** | voltages, currents, mesh currents, notes, polarity dots |
+| **Output** | SVG, a file that keeps the circuit and its layout, and a view with a grid and every name |
 
 ## Limits
 
-Working out the geometry for you has limits that placing it yourself does not:
-
-| | worked out for you | placed by hand |
+| | laid out for you | placed by hand |
 |---|---|---|
-| wires that have to cross | refused, naming the components | allowed; wires that only cross are not joined |
-| op-amps, two-way switches, three-pin parts | refused | place the whole figure |
-| some components placed | works for many circuits, not all | — |
+| parts with two pins | every circuit that can be drawn without crossing wires | yes |
+| wires that have to cross | no | yes |
+| op-amps, two-way switches, parts with three pins | no | yes, with the whole figure placed |
 
-[When something goes wrong](docs/troubleshooting.md) says what to do about each.
+With only some parts placed, the rest is worked out around them. That works for many
+circuits, not all.
 
-## Two outputs
+## More
 
-A figure can come out as the drawing, as a file, or both:
+[Examples and notebooks](https://github.com/patrick-csliu/circuit-diagram/tree/master/examples) ·
+[When something goes wrong](https://patrick-csliu.github.io/circuit-diagram/troubleshooting/) ·
+[Contributing](https://github.com/patrick-csliu/circuit-diagram/blob/master/CONTRIBUTING.md) ·
+[Changes](https://github.com/patrick-csliu/circuit-diagram/blob/master/CHANGELOG.md)
 
-```python
-draw(netlist, path="fig.svg")                              # the figure
-draw(netlist, schematic_path="fig.json")                   # the file
-draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
-```
-
-The file is a **schematic**: the circuit *and* its geometry, so it draws on its
-own, and a worked-out placement can be kept, edited and drawn again rather than
-recomputed. A *placement* is only the geometry, and cannot draw a circuit by
-itself — what makes `R1` a resistor is the netlist.
-
-```python
-from circuit_diagram import draw_schematic
-
-draw_schematic("fig.json", "fig.svg")                     # the circuit
-draw_schematic("fig.json", "placement.svg", sketch=True)  # the placement view
-```
-
-Its `placement` key is exactly the mapping you would pass in Python, so a mapping
-and a file are interchangeable — and anywhere a placement is accepted, a file
-may be named instead.
-
-## Examples
-
-| example | shows |
-|---|---|
-| [`examples/draw_example.py`](examples/draw_example.py) | a circuit with a dependent source and voltage marks, drawn with one call to `draw` |
-| [`examples/diagram_example.py`](examples/diagram_example.py) | the same circuit with the `Diagram` class: check it, then write each output |
-| [`examples/wheatstone.ipynb`](examples/wheatstone.ipynb) | a Wheatstone bridge from netlist only to your own placement, label sides, voltage annotations, schematic files, the placement diagram, and errors |
-| [`examples/netlist_and_components.ipynb`](examples/netlist_and_components.ipynb) | the netlist row, labels, pin order, every component type, terminals, and netlist errors |
-| [`examples/annotations.ipynb`](examples/annotations.ipynb) | `Voltage`, `Current`, `Mesh`, `Note` and each of their arguments side by side; label placement and text styles |
-| [`examples/placement.ipynb`](examples/placement.ipynb) | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale`, and a wrong placement |
-| [`examples/own_parts.ipynb`](examples/own_parts.ipynb) | components of your own: from a shape, from an SVG file, replacing a built-in one, and a transistor |
-| [`examples/draw_and_diagram.ipynb`](examples/draw_and_diagram.ipynb) | every argument of `draw`, every attribute and method of `Diagram`, schematic files and errors |
-
-There are parts to copy in [`examples/parts/`](examples/parts/): a diode, an LED,
-a transistor and others.
-
-They import the installed package (`pip install -e .`) and write into an `out/`
-folder in the directory you run them from.
-
-## Documentation
-
-This README introduces the project. Everything else — the full API, the input
-format, how placement works, every component, the art — is in
-**[the documentation](docs/index.md)**. To read it as a site, with a gallery of
-diagrams and the code for each: `pip install -e ".[docs]"`, then `mkdocs serve`.
-The pages below are written for that site: read as plain files here, they have
-no pictures.
-
-| page | covers |
-|---|---|
-| [docs/tutorial.md](docs/tutorial.md) | **the path through it all** — step by step from a first diagram to advanced use |
-| [docs/gallery/](docs/gallery/index.md) | **many diagrams, each with the short code that draws it** — run `mkdocs serve` to see the pictures |
-| [docs/architecture.md](docs/architecture.md) | the pipeline, the three placement paths, and a guide to every module |
-| [docs/api.md](docs/api.md) | API reference: every public function, class, attribute and error |
-| [docs/input.md](docs/input.md) | netlist rows, placement strings and annotations, in full |
-| [docs/components.md](docs/components.md) | every component type, its pins and pin order |
-| [docs/placement.md](docs/placement.md) | the layout engine, its conventions, pinning, wire filling |
-| [docs/schematic.md](docs/schematic.md) | the schematic file format |
-| [docs/validation.md](docs/validation.md) | how a drawing is checked, and what each issue means |
-| [docs/parts.md](docs/parts.md) | component types of your own, from an SVG drawing |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | a refused circuit, a label that will not set, PNG and PDF |
-| [docs/settings.md](docs/settings.md) | every figure setting, side by side: scale, background, grid |
-| [docs/annotations.md](docs/annotations.md) | labels, the five annotations (voltage, current, mesh, coupling, note), text styles |
-| [docs/art.md](docs/art.md) | the fixed art and where each value came from |
-| [docs/development.md](docs/development.md) | tests, the figure gallery, examples, re-syncing the layout engine |
-
-## License
-
-[MIT](LICENSE).
+[MIT license](https://github.com/patrick-csliu/circuit-diagram/blob/master/LICENSE).
