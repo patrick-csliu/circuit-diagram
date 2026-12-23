@@ -60,8 +60,14 @@ class Diagram:
             raise ValueError(
                 f"component_scale must be positive, got {component_scale!r}")
         from .box import split
-        placement, self.boxes = split(placement)
+        from .pinref import names_pins, resolved
+        #: The placement as written, and the entries in it that name a pin:
+        #: those are looked up again at each scale, and saved as written.
+        self._entries = dict(placement or {})
+        self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
+        placement, self.boxes = split(resolved(placement))
         self.circuit: Circuit = parse_netlist(netlist)
+        self._filled: set[str] = set()
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
         if self.boxes and (missing or not placement):
@@ -93,6 +99,7 @@ class Diagram:
             self.placements: dict[str, Placement] = parse_placement(
                 placement, self.circuit)
             extra = complete(self.circuit, self.placements)
+            self._filled = set(extra)
             if extra:
                 self.placements = parse_placement(
                     dict(placement) | extra, self.circuit)
@@ -163,14 +170,30 @@ class Diagram:
         """
         dress = {"text": self.text, "label_styles": self.label_styles,
                  "label_offsets": self.label_offsets, "boxes": self.boxes}
+        from .pinref import Resolver
         k = self.component_scale
-        if k == 1.0:
-            return self.placements, self.annotations, dress
-        from .place import scaled
         f = 1.0 / k
-        placements = scaled(self.placements, self.circuit, f)
-        annotations = tuple(_scaled_note(a, f) for a in self.annotations)
-        dress["boxes"] = {n: b.scaled(f) for n, b in self.boxes.items()}
+        names = Resolver(self._entries, f)
+        annotations = tuple(_scaled_note(a, f, names)
+                            for a in self.annotations)
+        if k == 1.0:
+            return self.placements, annotations, dress
+        from .place import scaled
+        named = {n: names.entry(v, n) for n, v in self._named.items()}
+        placed = self.placements
+        # Wires that were filled in to reach an op-amp or a switch are filled
+        # in again, since the pins they reach do not move with the grid.
+        refill = self._filled and any(p.spec is not None
+                                      for p in placed.values())
+        if refill:
+            placed = {n: p for n, p in placed.items() if n not in self._filled}
+        placements = scaled(placed, self.circuit, f, named)
+        if refill:
+            from .wires import complete
+            placements |= parse_placement(
+                complete(self.circuit, placements), self.circuit)
+        dress["boxes"] = {n: named.get(n) or b.scaled(f)
+                          for n, b in self.boxes.items()}
         return placements, annotations, dress
 
     def svg(self, *, scale: float | None = None,
@@ -258,18 +281,23 @@ class Diagram:
                 f"{len(self.placements)} placed>")
 
 
-def _scaled_note(note, f: float):
-    """An annotation with every grid position it carries multiplied by ``f``.
+def _scaled_note(note, f: float, names):
+    """An annotation with every grid position it carries multiplied by ``f``,
+    and any pin its point names looked up.
 
     A mesh centre, a note's point and a voltage column's ``offset`` are places
     on the grid, so they move with it; everything else is art, or a name.
     """
     from dataclasses import replace
 
-    if hasattr(note, "centre"):
-        return replace(note, centre=(note.centre[0] * f, note.centre[1] * f))
-    if isinstance(getattr(note, "at", None), tuple):
-        return replace(note, at=(note.at[0] * f, note.at[1] * f))
+    from .annotate import Mesh, Note
+    from .place import parse_point
+
+    for kind, field in ((Mesh, "centre"), (Note, "at")):
+        if isinstance(note, kind):
+            where = f"{kind.__name__}.{field}"
+            p = parse_point(names.entry(getattr(note, field), where), where)
+            return replace(note, **{field: (p.x, p.y)})
     if getattr(note, "offset", None) is not None:
         return replace(note, offset=note.offset * f)
     return note

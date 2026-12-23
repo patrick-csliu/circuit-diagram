@@ -168,7 +168,10 @@ def test_component_scale_keeps_the_leads_on_the_contacts():
 
 def test_component_scale_refuses_a_wire_drawn_to_a_contact():
     """That contact keeps its place in the art, so the wire would miss it."""
-    figure = chooser(b=None, scale=1.5)
+    place = dict(AROUND, S1=Switch(at='(3,0)', p='(0,0)', a='(9,3)'),
+                 W2='(3.35,0.3)-(6,0.3)', W3='(6,0.3)-(6,3)')
+    assert Diagram(NET, place).problems() == []
+    figure = Diagram(NET, place, component_scale=1.5)
     with pytest.raises(PlacementError, match='S1.b'):
         figure.build()
 

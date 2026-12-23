@@ -209,18 +209,28 @@ def to_schematic(figure) -> dict:
     # lead wires that were generated from it -- those come back when the file is read.
     generated = {n.split("~")[0] for n in figure.placements if "~" in n}
     out["placement"] = {}
+    # Wires filled in to reach one are left out too: written as numbers they
+    # could not follow its pins at another scale. Reading fills them in again.
+    if any(p.spec is not None for p in figure.placements.values()):
+        generated |= figure._filled
     for name, p in figure.placements.items():
+        if name in figure._filled and name in generated:
+            continue
         if "~" in name and name.split("~")[0] in generated:
             continue
+        written = figure._named.get(name)       # one that names a pin
         if p.spec is not None:
             out["placement"][name] = {
-                figure.circuit[name].type.name: p.spec.as_dict()}
+                figure.circuit[name].type.name: (written or p.spec).as_dict()}
+        elif written is not None:
+            out["placement"][name] = _json(written)
         elif p.is_point:
             out["placement"][name] = _point(p.start)
         else:
             out["placement"][name] = f"{_point(p.start)}-{_point(p.end)}"
     for name, box in getattr(figure, "boxes", {}).items():
-        out["placement"][name] = {"box": box.as_dict()}
+        written = figure._named.get(name, box)
+        out["placement"][name] = {"box": written.as_dict()}
     if getattr(figure, "component_scale", 1.0) != 1.0:
         out["component_scale"] = figure.component_scale
     if figure.label_sides:

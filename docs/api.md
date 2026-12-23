@@ -460,6 +460,10 @@ OpAmp(at, inp=None, inn=None, out=None, cc=None, ee=None,
 Goes in the placement in place of a segment: an op-amp's five pins do not fit on
 two endpoints. Every point is `"(x,y)"` or `(x, y)`.
 
+Its pins can be named wherever a placement takes a coordinate: `"(0,U1.inn)"`
+is level with a pin and `"U1.inn"` is the pin, for an `OpAmp` or a `Switch`
+alike. See [input.md](input.md#naming-a-pin-instead-of-a-number).
+
 | argument | default | meaning |
 |---|---|---|
 | `at` | — | the triangle's centre |

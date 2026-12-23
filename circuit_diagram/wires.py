@@ -171,5 +171,7 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
             + ", ".join(f"{a} over {b}" for a, b in fresh)
             + ". Add them in `place` yourself.")
 
-    return {n: f"({s[0]:g},{s[1]:g})-({s[2]:g},{s[3]:g})"
+    # repr, not six figures: an op-amp's pin is rarely a round number, and a
+    # wire rounded short of it would not be joined to it.
+    return {n: f"({s[0]!r},{s[1]!r})-({s[2]!r},{s[3]!r})"
             for n, s in added.items()}

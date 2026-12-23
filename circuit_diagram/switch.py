@@ -17,6 +17,7 @@ A two-pin switch (SPST) fits on a segment and is still placed along one.
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
+from typing import ClassVar
 
 from .place import EPS, PlacementError, Point, parse_point
 from .style import SWITCH_HALF, SWITCH_LIFT
@@ -50,6 +51,9 @@ class Switch:
     to: str = "a"
     #: Which way the throws point: ``"right"``, ``"left"``, ``"up"``, ``"down"``.
     facing: str = "right"
+
+    #: The fields that hold a point, which may name a pin (``pinref``).
+    POINTS: ClassVar[tuple[str, ...]] = ("at", *PINS)
 
     def centre(self, name: str = "switch") -> Point:
         return parse_point(self.at, f"{name}.at")

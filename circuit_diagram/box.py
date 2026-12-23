@@ -21,6 +21,7 @@ be placed in full, wires included.
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
+from typing import ClassVar
 
 from .place import Placement, PlacementError, Point, parse_segment
 from .style import BOX_DEPTH, BOX_MARGIN
@@ -47,6 +48,9 @@ class Box:
     fill: str | None = None
     #: How far a one-port box stands off its port, in place of ``BOX_DEPTH``.
     depth: float | None = None
+
+    #: The fields that hold points, which may name a pin (``pinref``).
+    POINTS: ClassVar[tuple[str, ...]] = SIDES
 
     def ports(self, name: str = "box") -> dict[str, tuple[Point, Point]]:
         """Each port's two terminals, by side, checked for orientation."""

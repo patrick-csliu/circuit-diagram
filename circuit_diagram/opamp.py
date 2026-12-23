@@ -19,6 +19,7 @@ goes, so a figure with one has to be placed in full.
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from typing import ClassVar
 
 from .place import EPS, PlacementError, Point, parse_point
 from .style import (OPAMP_GLYPH_INSET, OPAMP_GLYPH_OFFSET,
@@ -54,6 +55,9 @@ class OpAmp:
     #: Which side the output is on: ``"right"`` (default) or ``"left"``.
     facing: str = "right"
 
+    #: The fields that hold a point, which may name a pin (``pinref``).
+    POINTS: ClassVar[tuple[str, ...]] = ("at", *PINS)
+
     def centre(self, name: str = "opamp") -> Point:
         return parse_point(self.at, f"{name}.at")
 
@@ -86,7 +90,7 @@ class OpAmp:
             if text is None:
                 return None
             p = parse_point(text, "opamp")
-            return f"({p.x * factor:g},{p.y * factor:g})"
+            return (p.x * factor, p.y * factor)
 
         return replace(self, at=move(self.at),
                        **{pin: move(getattr(self, pin)) for pin in PINS})

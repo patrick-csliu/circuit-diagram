@@ -345,11 +345,61 @@ place = {
   side the output is on.
 - **The whole figure must be placed**, as for a network box.
 
-- **With `component_scale`**, give each pin that has a wire its point. The
-  triangle keeps its size while the grid shrinks, so a wire written to a pin's
-  own coordinates would miss it, and is refused.
+- **For a wire that runs straight into a pin**, name the pin; see
+  [below](#naming-a-pin-instead-of-a-number). With `component_scale` a wire
+  written to a pin's coordinates as numbers would miss it, and is refused.
 
 The fields are listed in [components.md](components.md#opamp).
+
+### Naming a pin instead of a number
+
+An op-amp's pins sit where its art puts them, which is rarely a round number:
+with the triangle at `(9,6)`, its upper input is at `y = 5.570688`. So that you
+never need that number, **a pin's name stands in for it anywhere a placement
+takes a coordinate**:
+
+| you write | it means |
+|---|---|
+| `(0,U1.inn)` | `x = 0`, level with the pin |
+| `(U1.cc,0)` | above or below the pin, at `y = 0` |
+| `U1.inn` | the pin itself |
+
+```python
+netlist = [
+    ('V',     'V1', ('in', '0'),     r'V_s'),
+    ('R',     'R1', ('in', 'n'),     r'R_1'),
+    ('R',     'Rf', ('n', 'o'),      r'R_f'),
+    ('opamp', 'U1', ('0', 'n', 'o'), None),
+    ('gnd',   'G1', ('0',),          None),
+]
+place = {
+    'U1': OpAmp(at='(9,6)', flip=True, inp='(7.5,9)', out='(12,6)'),
+    'V1': '(0,U1.inn)-(0,9)',
+    'R1': '(0,U1.inn)-(3,U1.inn)',     # level with the - input
+    'W1': '(3,U1.inn)-U1.inn',         # straight into it
+    'W2': '(6,U1.inn)-(6,3)',          # the feedback, up ...
+    'Rf': '(6,3)-(12,3)',
+    'W3': '(12,3)-(12,6)',             # ... and down to the output
+    'W4': '(0,9)-(7.5,9)',
+    'G1': '(7.5,9)-(7.5,9.8)',
+}
+```
+
+- **An op-amp's own wires may use it too:** `inp='(0,U1.inp)'` runs the `+`
+  input's wire dead level to `x = 0`.
+- **The pins** are `inp`, `inn`, `out`, `cc` and `ee` on an op-amp, and `p`, `a`
+  and `b` on a two-way switch. No other component has pins to name.
+- **It holds at any `component_scale`.** The name is looked up again after the
+  grid has shrunk, so a wire level with a pin stays level with it.
+- **A `Note` or a `Mesh` may use it**, as `Note('V_{CC}', at='(U1.cc,0)')`, and
+  so may a `Box`'s ports.
+- **A schematic file keeps the name**, not the number.
+
+[`figures/opamps.py`](../figures/opamps.py) has ten circuits written this way.
+
+They are also examples of a **compact** figure: about 2 units for a component
+and its leads, and 1 to 1.5 between parallel wires. To tighten a figure already
+written on the 3-unit grid, `component_scale=1.5` or `2` does it in one step.
 
 ### Two-way switches
 
@@ -376,8 +426,7 @@ place = {
 ```
 
 - **A throw sits 0.3 off the switch's centre line.** To run its wire straight
-  along a rail, shift the switch by that much: at `(6,0.3)`, throw `a` is level
-  with a rail at `y = 0`.
+  into a part, put that part level with it: `'R1': '(6,S1.a)-(9,S1.a)'`.
 - **For a current, name the wire:** `Current('S1~p', 'i')` marks the common
   contact's wire, `S1~a` and `S1~b` the throws'. A wire that turns has a second
   part, `S1~a1`. An op-amp's wires are named the same way, `U1~out`.

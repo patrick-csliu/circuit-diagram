@@ -38,7 +38,7 @@ Then `place.py` (parses `"(x0,y0)-(x1,y1)"` segments / `"(x,y)"` taps; names not
 Key conventions spanning modules:
 - Netlist row is `(type, name, nodes, label)`; first node is the `+`/reference pin, and the first endpoint of a placement segment is the first pin. `y` grows downward.
 - Component types live in the `components.py` registry (pins, optional trailing pins, colour, `relation`, `open_terminal`); each type has a symbol builder in `symbols.py` with a `lead_stop` that makes joints line up. Adding a type touches the registry, `symbols.py`, `style.py` for its measurements, and `docs/components.md`.
-- Placement-only objects (not netlist components): `Box` (`box.py`, network boxes), `OpAmp` (`opamp.py`) and `Switch` (`switch.py`, the three-pin switch) -- the last two are placed by where each pin's wire runs, and their leads are emitted as ordinary wires; `place.spec_parts()` lists them. Figures containing any of these must be placed in full.
+- Placement-only objects (not netlist components): `Box` (`box.py`, network boxes), `OpAmp` (`opamp.py`) and `Switch` (`switch.py`, the three-pin switch) -- the last two are placed by where each pin's wire runs, and their leads are emitted as ordinary wires; `place.spec_parts()` lists them. Any placement coordinate may name one of their pins (`U1.inn`); `pinref.py` turns names into numbers before parsing, and again at each `component_scale`. Figures containing any of these must be placed in full.
 - Labels are LaTeX typeset to SVG outlines via matplotlib (`text.py`) — no fonts in output.
 - `schematic.py` saves/loads a figure (netlist + placement) as JSON; its `placement` key is the same mapping accepted in Python.
 - Crossings are not implemented: non-planar circuits are refused, naming the components.

@@ -62,7 +62,8 @@ Entries in `placement` whose names are not in the netlist are **wires** — see
 and a network box is an object, `{"box": {"left": "(4,0)-(4,3)", ...}}`, holding
 the same fields as `Box`. An `OpAmp` and a `Switch` are objects too,
 `{"opamp": {...}}` and `{"switch": {...}}`; the wires they draw for themselves
-are not written. Fields left at their default are not written, so a
+are not written. A coordinate that names a pin, `"(0,U1.inn)-(3,U1.inn)"`, is
+kept as the name. Fields left at their default are not written, so a
 file carries only what was said.
 
 Rows are written one per line, so a diff shows one changed line per changed

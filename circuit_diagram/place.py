@@ -81,7 +81,7 @@ class Placement:
         return self.start.key() == self.end.key()
 
 
-_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)"
+_NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 _SEG = re.compile(
     rf"^\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*-\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*$"
 )
@@ -147,8 +147,12 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     component that may appear here and nowhere else. An op-amp is written as an
     :class:`~circuit_diagram.opamp.OpAmp` and a two-way switch as a
     :class:`~circuit_diagram.switch.Switch` instead of a segment, and each
-    brings its own lead wires with it.
+    brings its own lead wires with it. Any coordinate may name one of their
+    pins, as ``U1.inn`` (:mod:`circuit_diagram.pinref`).
     """
+    from .pinref import resolved
+
+    entries = resolved(entries)
     parts = spec_parts()
 
     placements: dict[str, Placement] = {}
@@ -258,7 +262,7 @@ def _check_length(comp: Component, start: Point, end: Point) -> None:
 
 
 def scaled(placements: dict[str, Placement], circuit: Circuit,
-           factor: float) -> dict[str, Placement]:
+           factor: float, named: dict | None = None) -> dict[str, Placement]:
     """Every placement with its coordinates multiplied by ``factor``.
 
     How ``component_scale`` is drawn: the grid shrinks while the art does not,
@@ -267,30 +271,37 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
     A part placed by an object keeps its size too, so its pins do not move with
     the grid: its leads are worked out again rather than scaled, and a wire
     drawn straight to a pin's own coordinates cannot follow it and is refused.
+    ``named`` holds the entries that name such a pin instead, already looked up
+    at this scale.
     """
     out: dict[str, Placement] = {}
+    named = named or {}
     parts = {n: p.spec for n, p in placements.items() if p.spec is not None}
     pins = {point.key(): f"{n}.{pin}" for n, spec in parts.items()
             for pin, point in pin_points(circuit[n], placements[n]).items()}
     for name, p in placements.items():
         if p.spec is not None:
-            out.update(_part_placements(name, p.spec.scaled(factor),
-                                        circuit[name]))
+            spec = named.get(name) or p.spec.scaled(factor)
+            out.update(_part_placements(name, spec, circuit[name]))
             continue
         if p.virtual and "~" in name and name.split("~")[0] in parts:
             continue                        # a lead: worked out again above
-        if factor != 1.0:
+        if factor != 1.0 and name not in named:
             for point in p.endpoints():
                 if point.key() in pins:
                     pin = pins[point.key()]
                     raise PlacementError(
                         f"{name} ends on {pin}'s own coordinates, which do "
                         f"not move with the grid, so component_scale="
-                        f"{1 / factor:g} would pull them apart. Give "
-                        f"{pin.replace('.', ': ', 1)}=... the point its wire "
-                        f"runs to instead.")
-        start = Point(p.start.x * factor, p.start.y * factor)
-        end = Point(p.end.x * factor, p.end.y * factor)
+                        f"{1 / factor:g} would pull them apart. Write {pin} "
+                        f"in place of the numbers, so that it follows the pin.")
+        if name not in named:
+            start = Point(p.start.x * factor, p.start.y * factor)
+            end = Point(p.end.x * factor, p.end.y * factor)
+        elif p.is_point:
+            start = end = parse_point(named[name], name)
+        else:
+            start, end = parse_segment(named[name], name)
         comp = circuit.components.get(name)
         if comp is not None and not p.virtual:
             try:

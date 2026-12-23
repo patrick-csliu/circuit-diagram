@@ -71,7 +71,8 @@ place = {'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',         # and the placement
 | `facing` | `'right'` (default) or `'left'`: which side the output is on |
 
 The pins' own coordinates are never written: the triangle is fixed art, so they
-follow from `at`. Each lead is an ordinary wire from its pin to the point given
+follow from `at`. To put something level with a pin, or run a wire into it, name
+it: `(0,U1.inn)`, `U1.inn` ([how](input.md#naming-a-pin-instead-of-a-number)). Each lead is an ordinary wire from its pin to the point given
 — straight where it can be, with one bend where it cannot — so validation,
 junction dots and corner rounding treat it like any other wire.
 

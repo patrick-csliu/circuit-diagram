@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from figures import (annotations, book, components,   # noqa: E402
-                     octilinear, topologies)
+                     octilinear, opamps, topologies)
 
 
 def build(out: Path) -> dict:
@@ -29,6 +29,7 @@ def build(out: Path) -> dict:
     made = {
         "components": components.build(out / "components"),
         "annotations": annotations.build(out / "annotations"),
+        "opamps": opamps.build(out / "opamps"),
         "book": book.build(out / "book"),
         "topologies": topologies.build(out / "topologies"),
         "octilinear": octilinear.build(out / "octilinear"),
@@ -138,6 +139,14 @@ every spot it can take, mesh loops turning both ways, labels on several lines,
 the open terminals with the grey run-out that reaches one, text styles, network
 boxes, a two-way switch facing each way, and one circuit drawn at two component scales.</p>
 <div class="grid">{_tiles("annotations", made["annotations"])}</div>
+
+<h2>Op-amp circuits</h2>
+<p class="note">Placed by hand and drawn tight, naming a pin
+&mdash; <code>U1.inn</code> &mdash; wherever a wire has to be level with one.
+Every wire should run straight into its pin, with no small step on the way; the
+last two are one placement at two component scales. The sources are in
+<code>figures/opamps.py</code>.</p>
+<div class="grid">{_tiles("opamps", made["opamps"], opamps.captions())}</div>
 
 <h2>Book figures</h2>
 <p class="note">The reference book's circuits, redrawn from
