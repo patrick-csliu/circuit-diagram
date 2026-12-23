@@ -4,6 +4,8 @@
 #   mkdocs serve          # http://127.0.0.1:8000, redrawn as you edit
 #   mkdocs build          # writes site/
 site_name: circuit-diagram
+site_url: https://patrick-csliu.github.io/circuit-diagram/
+repo_url: https://github.com/patrick-csliu/circuit-diagram
 site_description: Circuit schematics as SVG, from a netlist
 docs_dir: docs
 site_dir: site

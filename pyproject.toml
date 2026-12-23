@@ -33,6 +33,10 @@ dependencies = [
     "networkx>=3.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/patrick-csliu/circuit-diagram"
+Issues = "https://github.com/patrick-csliu/circuit-diagram/issues"
+
 [project.optional-dependencies]
 # Unit tests and linting.
 dev = ["pytest>=7", "pyflakes>=3"]

@@ -35,10 +35,11 @@ More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
 
 ## Install
 
-Python 3.10 or newer. Download or clone the project, open a terminal in its
-folder, and run:
+Python 3.10 or newer.
 
 ```bash
+git clone https://github.com/patrick-csliu/circuit-diagram.git
+cd circuit-diagram
 pip install .
 ```
 

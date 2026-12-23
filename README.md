@@ -45,10 +45,11 @@ cannot orphan anything that points at it.
 
 ## Install
 
-Python 3.10+. Download or clone this repository, open a terminal in its folder,
-and run:
+Python 3.10+.
 
 ```bash
+git clone https://github.com/patrick-csliu/circuit-diagram.git
+cd circuit-diagram
 pip install .
 ```
 
