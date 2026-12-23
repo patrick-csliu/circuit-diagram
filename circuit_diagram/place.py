@@ -279,6 +279,8 @@ def _check_length(comp: Component, start: Point, end: Point) -> None:
             f"shorter than the {comp.type.body:g}-unit body of a "
             f"{comp.type.name}. Body length is fixed by the art; leads absorb "
             f"slack, so a segment cannot be shorter than its body."
+            + (" If its drawing is in pixels or millimetres, load it with "
+               "width=10 or so." if comp.type.art is not None else "")
         )
 
 

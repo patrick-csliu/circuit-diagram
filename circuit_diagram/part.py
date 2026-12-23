@@ -25,6 +25,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
+from os import PathLike
 
 from . import outline
 from .components import TYPES, ComponentType
@@ -106,6 +107,51 @@ class Part:
         self._check_pins()
         self._check_like()
         self._check_shape()
+
+    # --- from a drawing, and back to one -------------------------------------
+
+    @classmethod
+    def load(cls, file, *, name: str | None = None, like: str | None = None,
+             color: str | None = None, width: float | None = None,
+             replace: bool | None = None) -> "Part":
+        """A part drawn in an SVG file, named after the file unless ``name`` is
+        given. :meth:`template` writes a file to start from.
+
+        A small shape whose id is ``pin1-p`` marks the first pin, called ``p``.
+        One unit of the drawing is one unit of the part; for a file in pixels or
+        millimetres give the ``width`` it should have, and its height follows.
+        """
+        from .part_svg import load
+        return load(file, name=name, like=like, color=color, width=width,
+                    replace=replace)
+
+    @classmethod
+    def from_svg(cls, name: str, svg: str, *, like: str | None = None,
+                 color: str | None = None, width: float | None = None,
+                 replace: bool | None = None) -> "Part":
+        """The same, from SVG code rather than a file."""
+        from .part_svg import from_svg
+        return from_svg(name, svg, like=like, color=color, width=width,
+                        replace=replace)
+
+    @staticmethod
+    def template(file, pins: int = 2, width: float = SIZE,
+                 height: float = SIZE):
+        """Write an SVG file to draw a part in: its page, its pins, and a
+        resistor and a voltage source at real size to draw next to. Returns the
+        path. A file that is there already is left alone, with an error."""
+        from .part_svg import template
+        return template(file, pins, width, height)
+
+    def _repr_svg_(self) -> str:
+        from .part_svg import preview
+        return preview(self)
+
+    def show(self) -> None:
+        """Show the part with its pins marked, next to our own symbols at the
+        same scale: under a notebook cell, or in the web browser."""
+        from .screen import show
+        show(self._repr_svg_(), self.name)
 
     # --- the rules ----------------------------------------------------------
 
@@ -352,18 +398,30 @@ def _pt(at) -> str:
     return f"({at[0]:.4g},{at[1]:.4g})"
 
 
+def _loaded(given) -> list:
+    if not isinstance(given, (str, PathLike)):
+        return [given]
+    from pathlib import Path
+
+    from .part_svg import load, load_folder
+    path = Path(given)
+    return load_folder(path) if path.is_dir() else [load(path)]
+
+
 def types_of(parts) -> dict[str, ComponentType]:
     """The types a figure's ``parts=`` adds, by name.
 
-    Takes parts in any iterable, one on its own, or a mapping of types that was
-    already worked out.
+    Takes parts in any iterable, or one on its own. A part may also be the path
+    of its SVG file, or of a folder of them. A mapping of types that was already
+    worked out is passed through.
     """
     if parts is None:
         return {}
     if isinstance(parts, Mapping):
         return dict(parts)
-    if isinstance(parts, Part):
+    if isinstance(parts, (Part, str, PathLike)):
         parts = [parts]
+    parts = [p for given in parts for p in _loaded(given)]
     out: dict[str, ComponentType] = {}
     seen: dict[str, str] = {}
     for part in parts:

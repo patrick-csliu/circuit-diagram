@@ -110,7 +110,7 @@ def test_parts_of_one_figure_need_names_of_their_own():
     with pytest.raises(PartError, match='capitals'):
         draw([], parts=[DIODE, Part('Diode', TWO, path=BOX)])
     with pytest.raises(PartError, match='takes Part objects'):
-        draw([], parts=['diode.svg', 3])
+        draw([], parts=[DIODE, 3])
 
 
 def test_an_unknown_type_says_how_to_add_one():
