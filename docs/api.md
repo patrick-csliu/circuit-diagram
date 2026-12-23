@@ -696,6 +696,8 @@ Content — `title`, `label_sides`, `annotations`, text styles, label offsets an
 `component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
 `validate` — belongs on `svg()` and `save()`.
 
+Each is shown side by side in [settings.md](settings.md).
+
 Nothing else is a parameter. Palette, proportions, stroke widths, where a lead
 meets a body and corner rounding are fixed art — see [art.md](art.md). Text is
 the exception, because figures differ in how they set it.

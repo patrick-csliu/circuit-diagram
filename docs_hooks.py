@@ -1,0 +1,300 @@
+"""MkDocs hooks: draw the pictures from the code that is shown.
+
+A code block whose fence says ``draw`` is run when the site is built, and the
+figure it writes is put above it::
+
+    ```python draw
+    from circuit_diagram import draw
+    ...
+    draw(netlist, path="divider.svg")
+    ```
+
+So a picture cannot fall out of step with its code, and an example that stops
+working stops the build. A ``row`` block holds a single netlist row and is drawn
+as one component.
+
+To show what an option does, a ``base`` block (a ``draw`` block that names its
+``netlist`` and ``placement``) is followed by ``compare`` blocks. Each line of
+one is drawn on the base circuit, side by side with the others::
+
+    ```python compare
+    Voltage('R1', 'v', side='above')
+    Voltage('R1', 'v', side='below')
+    ```
+
+A line holds annotations; settings of ``draw``; a netlist row, which replaces the
+base's row of that name or is added; or a mapping of names to places, which does
+the same to the placement. Options longer than a line are parted by blank lines.
+
+``step`` blocks are one session, run in order down the page as a reader would.
+Each shows the figures it writes, if any, and what it prints.
+
+``<!-- gallery -->`` becomes a card for every figure on the
+gallery pages.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import re
+import tempfile
+from dataclasses import dataclass
+from html import escape
+from pathlib import Path
+
+#: Pages whose figures make up the gallery's front page, in order.
+GALLERY = ("basic", "placing", "labels", "opamps", "switches", "coupling",
+           "sources")
+
+_FENCE = re.compile(r"^```python (draw|row|base|compare|step)\n(.*?)^```$", re.S | re.M)
+_HEADING = re.compile(r"^##+ (.+)$", re.M)
+
+
+@dataclass(frozen=True)
+class Example:
+    """One drawn code block on one page."""
+
+    page: str                   # "gallery/basic"
+    title: str                  # the heading it stands under
+    name: str                   # "divider.svg"
+    code: str
+    svg: str
+
+    @property
+    def uri(self) -> str:
+        return f"figures/{self.page.replace('/', '-')}-{self.name}"
+
+
+@dataclass(frozen=True)
+class Block:
+    """One fenced block that is run: its figures, and what it printed."""
+
+    kind: str
+    code: str
+    figures: tuple[Example, ...]
+    printed: str = ""
+
+
+def run(code: str) -> tuple[str, str, dict]:
+    """Run an example as a reader would.
+
+    Returns the figure's name, its SVG and the names the example defined.
+    """
+    names = {"__name__": "__main__"}
+    with tempfile.TemporaryDirectory() as folder:
+        written, _printed = run_step(code, names, Path(folder))
+    if len(written) != 1:
+        raise ValueError(f"an example must write one figure, not "
+                         f"{len(written)}:\n{code}")
+    return *written[0], names
+
+
+def run_step(code: str, names: dict, folder: Path):
+    """Run one block in `folder`, with and into `names`.
+
+    Returns the figures it wrote, as (file name, SVG) in the order the code
+    names them, and what it printed.
+    """
+    for old in folder.glob("*.svg"):
+        old.unlink()
+    home, printed = os.getcwd(), io.StringIO()
+    os.chdir(folder)                    # an example writes where it is run
+    try:
+        with contextlib.redirect_stdout(printed):
+            exec(compile(code, "<example>", "exec"), names)
+    finally:
+        os.chdir(home)
+    written = sorted(folder.glob("*.svg"), key=lambda f: code.find(f.name))
+    return ([(f.name, f.read_text(encoding="utf-8")) for f in written],
+            printed.getvalue())
+
+
+def run_row(code: str) -> tuple[str, str]:
+    """Draw one netlist row on its own."""
+    from circuit_diagram import Diagram
+    row = eval(code)                            # our own docs, not input
+    points = 1 if len(row[2]) == 1 else 2
+    figure = Diagram([row], {row[1]: "(0,0)" if points == 1 else "(0,0)-(2,0)"})
+    # `V` and `v` are different parts and the same file name on Windows.
+    kind = row[0] if row[0].islower() else row[0] + "-upper"
+    return f"{kind}.svg", figure.svg()
+
+
+def options(code: str) -> list[str]:
+    """A ``compare`` block's options: its lines, or its paragraphs if it has any."""
+    code = code.strip("\n")
+    return re.split(r"\n\n+", code) if "\n\n" in code else code.split("\n")
+
+
+def run_option(base: dict, option: str) -> str:
+    """Draw one option of a ``compare`` block on the base circuit."""
+    import circuit_diagram
+    from circuit_diagram.style import BOX_GREY
+
+    def figure(*given, **settings):
+        rows = {row[1]: row for row in given if isinstance(row, tuple)}
+        netlist = [rows.pop(row[1], row) for row in base["netlist"]]
+        placement = base.get("placement")
+        for places in given:
+            if isinstance(places, dict):
+                placement = {**(placement or {}), **places}
+        settings.setdefault("placement", placement)
+        settings["label_sides"] = {**base.get("label_sides", {}),
+                                   **settings.get("label_sides", {})}
+        output = {name: settings.pop(name) for name in
+                  ("scale", "background", "grid", "validate") if name in settings}
+        return circuit_diagram.Diagram(
+            netlist + list(rows.values()),
+            annotations=[g for g in given if not isinstance(g, (tuple, dict))],
+            **settings).svg(**output)
+
+    return eval(f"_figure({option}\n)", {**vars(circuit_diagram),
+                                       "BOX_GREY": BOX_GREY,
+                                       "_figure": figure})
+
+
+def blocks(page: str, markdown: str) -> list[Block]:
+    """Run every block on a page, in order."""
+    out, base, session, count = [], None, {"__name__": "__main__"}, 0
+    with tempfile.TemporaryDirectory() as folder:
+        for match in _FENCE.finditer(markdown):
+            kind, code = match.groups()
+            above = _HEADING.findall(markdown[:match.start()])
+            title, printed = above[-1] if above else page, ""
+            if kind == "compare":
+                if base is None:
+                    raise ValueError(f"{page}: a compare block needs a base first")
+                drawn = [(f"option-{count + i}.svg", option, run_option(base, option))
+                         for i, option in enumerate(options(code))]
+            elif kind == "step":
+                written, printed = run_step(code, session, Path(folder))
+                drawn = [(f"{len(out)}-{name}", name, svg) for name, svg in written]
+            elif kind == "row":
+                name, svg = run_row(code)
+                drawn = [(name, title, svg)]
+            else:
+                name, svg, names = run(code)
+                drawn = [(name, title, svg)]
+                if kind == "base":
+                    base = names
+            count += len(drawn)
+            out.append(Block(kind, code, tuple(
+                Example(page, label, name, code, svg)
+                for name, label, svg in drawn), printed))
+    names = [e.name for block in out for e in block.figures]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{page}: two examples write the same file name")
+    return out
+
+
+def examples(page: str, markdown: str) -> list[Example]:
+    """Every figure drawn on a page, in order."""
+    return [e for block in blocks(page, markdown) for e in block.figures]
+
+
+# --- MkDocs -----------------------------------------------------------------
+
+_drawn: dict[str, list[Block]] = {}
+
+
+def on_files(files, config):
+    """Draw everything first, so that the front page can show it all."""
+    from mkdocs.structure.files import File
+
+    _drawn.clear()
+    for file in list(files.documentation_pages()):
+        page = os.path.splitext(file.src_uri)[0]
+        found = blocks(page, Path(file.abs_src_path).read_text(encoding="utf-8"))
+        if found:
+            _drawn[page] = found
+        for example in (e for block in found for e in block.figures):
+            files.append(File.generated(config, example.uri, content=example.svg))
+    return files
+
+
+def on_page_markdown(markdown, page, config, files):
+    here = os.path.splitext(page.file.src_uri)[0]
+    up = "../" * here.count("/")
+
+    # In the repository these pages link to code; the site does not carry it.
+    markdown = re.sub(r"^\[← documentation index\]\(index\.md\)\n", "",
+                      markdown, flags=re.M)
+    markdown = markdown.replace("(../README.md)", "(index.md)")
+    markdown = re.sub(r"\[([^\]]+)\]\(\.\./(?:figures|examples)/[^)]*\)", r"\1",
+                      markdown)
+
+    # A link written as its file name reads better as the page's title.
+    def titled(match):
+        path = Path(config["docs_dir"], *here.split("/")[:-1], match.group(1))
+        if not path.is_file():
+            return match.group(0)
+        title = path.read_text(encoding="utf-8").split("\n", 1)[0].lstrip("# ")
+        return f"[{title}]({match.group(1)}"
+
+    markdown = re.sub(r"\[([\w-]+\.md)\]\(\1", titled, markdown)
+
+    drawn = iter(_drawn.get(here, ()))
+
+    def picture(match):
+        block = next(drawn)
+        if block.kind == "compare":
+            return _side_by_side(block.figures, up, "python")
+        code = f"```python\n{block.code}```"
+        if block.kind == "step":                # the result follows the code
+            if block.printed:
+                code += f"\n\nIt prints:\n\n``` {{ .text .printed }}\n{block.printed.rstrip()}\n```"
+            if len(block.figures) > 1:
+                return f"{code}\n\n{_side_by_side(block.figures, up, 'text')}"
+            return "\n\n".join([code, *(_image(e, up) for e in block.figures)])
+        shown = f"{_image(block.figures[0], up)}\n\n{code}"
+        if block.kind == "row":                 # picture and line side by side
+            return f'<div class="part" markdown>\n\n{shown}\n\n</div>'
+        return shown
+
+    markdown = _FENCE.sub(picture, markdown)
+    return markdown.replace("<!-- gallery -->", _cards(up))
+
+
+def _image(example: Example, up: str, style: str = "") -> str:
+    alt = "" if style else example.title
+    return f"![{alt}]({up}{example.uri}){{ .figure{style} }}"
+
+
+def _side_by_side(figures, up: str, language: str) -> str:
+    """Figures in a row, each over its title, all drawn at one scale."""
+    sizes = [tuple(map(float, re.search(r'viewBox="0 0 (\S+) (\S+)"', e.svg)
+                       .groups())) for e in figures]
+    # A card's picture is 10.5rem high and at least as wide.
+    largest = max(max(size) for size in sizes)
+    cards = "\n\n".join(
+        f'<div class="option{" clear" if "background=None" in e.title else ""}"'
+        " markdown>\n\n"
+        + _image(e, up, f' style="width: {10.5 * width / largest:.2f}rem"')
+        + f"\n\n```{language}\n{e.title}\n```\n\n</div>"
+        for e, (width, _height) in zip(figures, sizes))
+    return f'<div class="options" markdown>\n\n{cards}\n\n</div>'
+
+
+def _cards(up: str) -> str:
+    """A thumbnail for every figure, linked to its code."""
+    from markdown.extensions.toc import slugify
+
+    out = []
+    for name in GALLERY:
+        found = [e for block in _drawn.get(f"gallery/{name}", ())
+                 for e in block.figures]
+        cards = "".join(
+            f'<a class="card" href="{name}/#{slugify(_plain(e.title), "-")}">'
+            f'<img src="{up}{e.uri}" alt="" loading="lazy">'
+            f'<span>{escape(_plain(e.title))}</span></a>' for e in found)
+        title = {"opamps": "Op-amps", "basic": "Basic circuits",
+                 "placing": "Placing parts", "labels": "Labels and marks",
+                 "coupling": "Mutual inductance",
+                 "sources": "Sources and boxes"}.get(name, name.capitalize())
+        out.append(f'## [{title}]({name}.md)\n\n<div class="cards">{cards}</div>\n')
+    return "\n".join(out)
+
+
+def _plain(title: str) -> str:
+    return title.replace("`", "")

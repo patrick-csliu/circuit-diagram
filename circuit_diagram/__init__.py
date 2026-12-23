@@ -20,7 +20,7 @@ Everything a caller needs is importable from this package directly, whichever
 module it happens to live in -- see ``__all__`` below. The art (palette,
 proportions, joints, corner rounding) is fixed in code and is never a
 parameter; see docs/art.md. README.md is the introduction; docs/index.md is
-the map of the documentation, and docs/api.md the full API reference.
+the front page of the documentation, and docs/api.md the full API reference.
 """
 from .components import TYPES as COMPONENT_TYPES
 from .annotate import Coupling, Current, Mesh, Note, Voltage

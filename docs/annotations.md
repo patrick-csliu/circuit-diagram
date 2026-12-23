@@ -10,6 +10,46 @@ This is the thing the previous project could not do: its labels held raw grid
 positions like `('t','$R_2$',48,12,-1,0,7)`, so moving an element silently
 orphaned its label.
 
+## The circuit used below
+
+The pictures on this page start from this circuit, apart from those of
+[`Coupling`](#coupling--mutual-inductance):
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('in', '0'),   'V_s'),
+    ('R', 'R1', ('in', 'out'), 'R_1'),
+    ('R', 'R2', ('out', '0'),  'R_2'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'R1': '(0,0)-(3,0)',
+    'R2': '(3,0)-(3,3)',
+    'W1': '(0,3)-(3,3)',
+}
+label_sides = {'V1': 'left'}
+draw(netlist, placement, "circuit.svg", label_sides=label_sides)
+```
+
+Under each picture is the only thing that changed:
+
+- `Voltage(...)`, `Current(...)` and the like go in the `annotations` list, and
+  are imported from `circuit_diagram`.
+- `label_sides={...}` and other settings are given to `draw`. Mappings are added
+  to the ones above.
+- A netlist row takes the place of the row with that name.
+
+So the first picture under [`side`](#side) is:
+
+```python
+from circuit_diagram import Voltage, draw
+
+draw(netlist, placement, "voltage.svg", label_sides=label_sides,
+     annotations=[Voltage('R1', 'v', side='below')])
+```
+
 ## Component labels
 
 A component's own label comes from the netlist's fourth slot, not from here:
@@ -27,9 +67,9 @@ Set units upright with `\mathrm` and leave variables sloped. That is what the
 book does — `k\Omega` and `mA` upright, the *V* of `2V_x` sloped — and it is the
 standard convention:
 
-```python
-r'1\,\mathrm{k\Omega}'     # correct
-r'1\,k\Omega'              # k and Omega come out italic
+```python compare
+('R', 'R1', ('in', 'out'), r'1\,\mathrm{k\Omega}')
+('R', 'R1', ('in', 'out'), r'1\,k\Omega')
 ```
 
 ### More than one line
@@ -40,6 +80,12 @@ test2 sets it. Write it either way:
 ```python
 ('R', 'R1', ('a', 'b'), '10\\,\\mathrm{k\\Omega}\nP = 3.6\\,\\mathrm{mW}')
 ('R', 'R1', ('a', 'b'), (r'10\,\mathrm{k\Omega}', r'P = 3.6\,\mathrm{mW}'))
+```
+
+```python compare
+('R', 'R1', ('in', 'out'), 'R_1')
+('R', 'R1', ('in', 'out'), ('R_1', r'10\,\mathrm{k\Omega}'))
+('R', 'R1', ('in', 'out'), None)
 ```
 
 mathtext has no line break of its own, so each line is typeset separately and
@@ -56,8 +102,9 @@ several lines too, and a `square`'s box text shrinks to fit as it always did.
 By default a label goes beside a vertical component and above a horizontal one.
 Override per component with `label_sides`:
 
-```python
-label_sides = {'R3': 'below', 'I1': 'left'}
+```python compare
+label_sides={'R1': 'above', 'R2': 'right'}
+label_sides={'R1': 'below', 'R2': 'left'}
 ```
 
 Sides are `left`, `right`, `above`, `below`, in figure coordinates. Labels never
@@ -73,6 +120,12 @@ loop, a voltage mark, a current arrow), a network box or a neighbouring symbol
 one, left or right a flat one. That is what the book does when a mesh is
 crowded. The smallest shift that clears wins; a label that already hits
 nothing is never moved, so a figure without collisions draws exactly as it did.
+Here `R_2` moves down when a mesh loop comes near:
+
+```python compare
+label_sides={'R2': 'left'}
+Mesh((1.8, 1.5), 'I'), label_sides={'R2': 'left'}
+```
 
 To place a label by hand instead, give it an offset `(dx, dy)` in grid units.
 An offset turns the slide off for that label. The key is the label's name, as
@@ -85,8 +138,10 @@ the SVG ids show:
 | `"W1-i"` | the `Current` on `W1` |
 | `"mesh-2"`, `"note-5"` | an annotation with no component, numbered by its place in the list |
 
-```python
-label_offsets = {'R1': (0, -0.4), 'R1-v': (0.1, 0)}
+```python compare
+label_offsets={'R1': (0, 0)}
+label_offsets={'R1': (1, 0)}
+label_offsets={'R2': (0, -1)}
 ```
 
 ### Font, size, colour
@@ -100,6 +155,15 @@ Every piece of text takes a `TextStyle`:
 | `color` | any SVG colour |
 | `italic` | `False` sets variables upright |
 
+```python compare
+text=TextStyle(font='stix')
+text=TextStyle(font='stixsans')
+text=TextStyle(font='cm')
+text=TextStyle(size=0.6)
+text=TextStyle(color='red')
+text=TextStyle(italic=False)
+```
+
 A field left `None` inherits. The layers, each over the one before:
 
 1. the default;
@@ -112,6 +176,14 @@ draw(netlist, placement, "f.svg",
      text=TextStyle(font='cm'),
      label_styles={'R1': TextStyle(color='#c00000')},
      annotations=[Voltage('R1', 'v', style=TextStyle(size=0.3))])
+```
+
+One label, one annotation, or everything:
+
+```python compare
+label_styles={'R1': TextStyle(color='red')}
+Voltage('R1', 'v', side='below', style=TextStyle(color='red'))
+text=TextStyle(color='red')
 ```
 
 ## Voltage across a component
@@ -147,6 +219,16 @@ book draws them.
 | upright | `"left"`, `"right"` |
 | flat | `"above"`, `"below"` |
 
+```python compare
+Voltage('R1', 'v', side='below')
+Voltage('R1', 'v', side='above'), label_sides={'R1': 'below'}
+```
+
+```python compare
+Voltage('R2', 'v', side='left')
+Voltage('R2', 'v', side='right'), label_sides={'R2': 'left'}
+```
+
 The wrong kind is an error rather than a silently odd drawing. Put the voltage
 on the side opposite the component's own label.
 
@@ -162,8 +244,9 @@ the marks cannot contradict the topology: reverse the component in `place` and
 the `+` follows. To mark the voltage the other way round without touching the
 netlist:
 
-```python
-Voltage('R1', 'V_x', side='left', plus='n')
+```python compare
+Voltage('R2', 'v', side='left', plus='p')
+Voltage('R2', 'v', side='left', plus='n')
 ```
 
 ### `span` — how far apart the marks sit
@@ -176,8 +259,9 @@ Voltage('R1', 'V_x', side='left', plus='n')
 On a segment too short for the two to differ, `"ends"` never pulls the marks
 closer than `"body"` would.
 
-```python
-Voltage('P1', 'V_S', side='right', span='ends')
+```python compare
+Voltage('R2', 'v', side='left', span='body')
+Voltage('R2', 'v', side='left', span='ends')
 ```
 
 ### Where the column stands
@@ -191,6 +275,11 @@ centreline:
 | a port (`port`, `gport`) | 0: the `+`, the label and the `−` on the line through its rings, as the book sets test12's `V_S` and test15's `V_o` |
 | anything else | clear of the component's own ink by the gap a component's label gets, so a mark on a source stands off its circle |
 
+```python compare
+Voltage('R2', 'v', side='left')
+Voltage('R2', 'v', side='left', offset=1.5)
+```
+
 `offset` puts the column anywhere. test10 sets `V_b` in the middle of the square
 its two branches make:
 
@@ -203,10 +292,10 @@ everything else.
 
 ## `Mesh` — a mesh current
 
-```python
-Mesh((1.5, 1.5), 'I_1')                        # clockwise, the measured size
-Mesh((4.5, 3.0), 'I_3', direction='ccw')
-Mesh((4.5, 3.0), 'I_3', radius=0.4)
+```python compare
+Mesh((1.5, 1.5), 'I_1')
+Mesh((1.5, 1.5), 'I_1', direction='ccw')
+Mesh((1.5, 1.5), 'I_1', radius=0.4)
 ```
 
 A circular arrow with its label inside.
@@ -261,6 +350,27 @@ drawing; `'p'` and `'n'` are pins:
 | `'p'` | **refused**: a wire has no pins | centred on the `p` lead |
 | `'n'` | **refused** | centred on the `n` lead |
 
+On a wire, then on a component:
+
+```python compare
+Current('W1', 'i', at=1)
+Current('W1', 'i', at=2)
+Current('W1', 'i', at=3)
+```
+
+```python compare
+Current('R2', 'i', at='p')
+Current('R2', 'i', at='n')
+```
+
+The other way, and the label moved:
+
+```python compare
+Current('W1', 'i')
+Current('W1', 'i', toward='p')
+Current('W1', 'i', side='above')
+```
+
 Which end is "upper or left", whichever way round the segment was written:
 
 - **upright** — the upper end;
@@ -272,6 +382,37 @@ Left unset it is the midpoint of a wire, or, on a component, the lead the arrow
 points at — so an arrow never points back into the body it has just left. The
 lead's extent comes from `symbols.lead_stop`, the same value that decides where
 a lead ends and a body begins, so this stays right for every type.
+
+## `Note` — free text at a point
+
+```python
+Note('x', at=(3, 0), side='above')      # a point
+Note('x', at='R1.n', side='above')      # the same point, by the pin's name
+```
+
+Only the text is drawn.
+
+| argument | default | meaning |
+|---|---|---|
+| `label` | — | LaTeX; a tuple for several lines |
+| `at` | — | a grid point; it moves with `component_scale` |
+| `side` | `"center"` | where the text sits against the point — see below |
+| `style` | `None` | a `TextStyle` |
+
+| `side` | the text sits |
+|---|---|
+| `"center"` | centred on the point |
+| `"above"`, `"below"`, `"left"`, `"right"` | on that side, a small gap (`NOTE_GAP`) off the point so it clears the wire or dot there |
+
+```python compare
+Note('x', at='R1.n', side='above')
+Note('x', at='R1.n', side='right')
+Note('x', at=(1.5, 1.5))
+```
+
+Like a mesh, a note takes a point rather than a name, because what it names
+need not be a component. Component labels slide clear of a note like any
+annotation's text.
 
 ## `Coupling` — mutual inductance
 
@@ -295,6 +436,38 @@ Coupling('M1', dots=('p', 'n'), mark='arc', side='above')      # to say more
 | `label` | `None` | overrides the `K` row's own label |
 | `style` | `None` | a `TextStyle` for the label |
 
+These pictures start from two coupled coils:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'),   'V_s'),
+    ('L', 'L1', ('a', '0'),   'L_1'),
+    ('L', 'L2', ('b', 'c'),   'L_2'),
+    ('R', 'R1', ('b', 'c'),   'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',  'L1': '(2,0)-(2,3)',
+    'L2': '(3.5,0)-(3.5,3)', 'R1': '(5.5,0)-(5.5,3)',
+    'W1': '(0,0)-(2,0)',  'W2': '(0,3)-(2,3)',
+    'W3': '(3.5,0)-(5.5,0)', 'W4': '(3.5,3)-(5.5,3)',
+}
+label_sides = {'V1': 'left'}
+draw(netlist, placement, "coils.svg", label_sides=label_sides)
+```
+
+```python compare
+Coupling('M1', dots=('p', 'p'))
+Coupling('M1', dots=('p', 'n'))
+```
+
+```python compare
+Coupling('M1', mark='arrows')
+Coupling('M1', side='below')
+```
+
 The two coils are always drawn with their bumps turned toward each other,
 whichever way round each segment is written: a coil whose bumps would face away
 from its partner is mirrored across its own axis. That moves no pin, so `dots`
@@ -312,28 +485,3 @@ resonant link.
 
 The label stands `COUPLING_LABEL_GAP` clear of the arc's crest, so it never
 sits on the stroke.
-
-## `Note` — free text at a point
-
-```python
-Note('x', at=(4.5, 0), side='above')      # a node's name, as test10 writes x
-Note('z', at=(4.5, 6), side='below')      # under the middle of a wire
-```
-
-Only the text is drawn.
-
-| argument | default | meaning |
-|---|---|---|
-| `label` | — | LaTeX; a tuple for several lines |
-| `at` | — | a grid point; it moves with `component_scale` |
-| `side` | `"center"` | where the text sits against the point — see below |
-| `style` | `None` | a `TextStyle` |
-
-| `side` | the text sits |
-|---|---|
-| `"center"` | centred on the point |
-| `"above"`, `"below"`, `"left"`, `"right"` | on that side, a small gap (`NOTE_GAP`) off the point so it clears the wire or dot there |
-
-Like a mesh, a note takes a point rather than a name, because what it names
-need not be a component. Component labels slide clear of a note like any
-annotation's text.

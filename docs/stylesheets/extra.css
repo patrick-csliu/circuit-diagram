@@ -1,0 +1,74 @@
+/* The system font at Material's thin heading weight is hard to read. */
+.md-typeset h1, .md-typeset h2 { font-weight: 600; color: var(--md-default-fg-color); }
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) {
+  color: var(--md-default-fg-color);
+}
+
+/* Figures are black on white, so they keep a white card in either theme. */
+.md-typeset img.figure {
+  display: block;
+  max-height: 20rem;
+  margin: 1rem 0 0;
+  padding: .4rem;
+  background: #fff;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .3rem;
+}
+.part {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+.md-typeset .part img.figure { height: 5rem; width: 100%; object-fit: contain; margin: 0; padding: 0; }
+.md-typeset .part p { margin: .3rem 0; }
+
+.md-typeset .printed pre > code { white-space: pre-wrap; }   /* long messages */
+
+/* One option, drawn several ways. */
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: .7rem;
+  margin: 1rem 0;
+}
+.option {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .3rem;
+  overflow: hidden;
+}
+.md-typeset .option p {
+  display: flex; align-items: center; justify-content: center;
+  height: 10.5rem; margin: 0; background: #fff;
+}
+.md-typeset .option img.figure { max-width: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; }
+.md-typeset .option.clear img.figure {      /* a transparent page, made visible */
+  background: repeating-conic-gradient(#d8d8d8 0 25%, #fff 0 50%) 0 0 / 1rem 1rem;
+}
+.md-typeset .option .highlight { margin: 0; flex: 1; background: var(--md-code-bg-color); }
+.md-typeset .option pre { margin: 0; }
+.option .md-code__nav, .option .md-clipboard { display: none; }   /* it covers the code */
+.md-typeset .option pre > code { white-space: pre-wrap; padding: .5rem .6rem; font-size: .62rem; }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: .7rem;
+}
+.md-typeset .card {
+  display: flex;
+  flex-direction: column;
+  color: var(--md-default-fg-color);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .3rem;
+  overflow: hidden;
+  transition: border-color .15s, box-shadow .15s;
+}
+.md-typeset .card:hover, .md-typeset .card:focus {
+  border-color: var(--md-accent-fg-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.card img { height: 8rem; object-fit: contain; background: #fff; padding: .4rem; }
+.card span { padding: .35rem .6rem; font-size: .68rem; text-align: center; }

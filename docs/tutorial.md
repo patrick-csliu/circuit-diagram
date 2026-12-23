@@ -27,7 +27,7 @@ for the extras used by the tests and the example notebooks.
 A circuit is a **netlist**: one row per component. This is an RC low-pass — a
 source, a resistor and a capacitor — and nothing else:
 
-```python
+```python step
 from circuit_diagram import draw
 
 netlist = [
@@ -72,7 +72,7 @@ means.
 Labels are LaTeX. Set units in `\mathrm{}` so they stay upright, the way a
 textbook prints them:
 
-```python
+```python step
 netlist = [
     ('V',   'V1', ('in', '0'),  r'10\,\mathrm{V}'),
     ('R',   'R1', ('in', 'out'), r'1\,\mathrm{k\Omega}'),
@@ -89,7 +89,7 @@ shapes, not text, so the SVG looks the same everywhere with no font installed.
 A label on **several lines** is a tuple, one string per line. The lines are
 centred on each other and read as one block:
 
-```python
+```python step
 draw([
     ('V',   'V1', ('in', '0'),   r'V_s'),
     ('R',   'R1', ('in', 'out'), (r'R_1', r'1\,\mathrm{k\Omega}')),
@@ -105,7 +105,7 @@ draw([
 To decide where things go, add a **placement**: each component name mapped to a
 segment between two points.
 
-```python
+```python step
 placement = {
     'V1': '(0,0)-(0,3)',
     'R1': '(0,0)-(3,0)',
@@ -145,7 +145,7 @@ where `R1` ends. See
 You can also place just the components you care about. The rest are fitted
 around them:
 
-```python
+```python step
 draw(netlist, {'C1': '(3,0)-(3,3)'}, "rc_pinned.svg")
 ```
 
@@ -157,7 +157,7 @@ ground, but it is not kept at `x = 3`.
 If you place **every** component but leave out the wires, the coordinates are
 kept exactly and only the wires are added:
 
-```python
+```python step
 from circuit_diagram import Diagram
 
 figure = Diagram(netlist, {
@@ -175,7 +175,7 @@ placement does.
 A placement can disagree with its netlist — a wire in the wrong place joins nets
 that should stay apart. That is caught, not drawn:
 
-```python
+```python step
 wrong = dict(placement, W2='(3,0)-(3,3)')    # a wire straight across C1
 
 figure = Diagram(netlist, wrong)
@@ -190,7 +190,7 @@ draws anyway.
 To find the mistake, draw the **layout** — components as boxes on a numbered grid,
 every pin, wire and net named, the problems written underneath:
 
-```python
+```python step
 figure.sketch("rc_wrong_placement.svg")
 ```
 
@@ -201,13 +201,13 @@ figure.sketch("rc_wrong_placement.svg")
 A worked-out layout can be saved and drawn again later, instead of recomputed.
 The file is a **schematic**: the circuit and its geometry together, as JSON.
 
-```python
+```python step
 from circuit_diagram import draw_schematic
 
-draw(netlist, path="rc.svg", schematic_path="rc.schematic.json")   # both at once
+draw(netlist, path="rc.svg", schematic_path="rc.schematic.json")   # both
 
-draw_schematic("rc.schematic.json", "rc_again.svg")                  # later
-draw_schematic("rc.schematic.json", "rc_layout.svg", sketch=True)    # its placement
+draw_schematic("rc.schematic.json", "rc_again.svg")                # later
+draw_schematic("rc.schematic.json", "rc_layout.svg", sketch=True)  # layout
 ```
 
 The schematic's `placement` is the same kind of dictionary you wrote in step 5,
@@ -221,7 +221,7 @@ accepted, a schematic file can be given instead.
 `draw` is a shortcut for `Diagram`. Use the class when you want to look at a
 figure before writing it:
 
-```python
+```python step
 figure = Diagram(netlist, placement, title="RC low-pass")
 
 print("worked out:", figure.auto)
@@ -246,7 +246,7 @@ one. Move it with `label_sides`, mapping a component name to a side:
 | `"left"`, `"right"` | any component; the default for an upright one is `"right"` |
 | `"above"`, `"below"` | any component; the default for a flat one is `"above"` |
 
-```python
+```python step
 draw(netlist, placement, "rc_sides.svg",
      label_sides={'V1': 'left', 'C1': 'right'})
 ```
@@ -267,7 +267,7 @@ alongside the circuit rather than being part of it. There are four: `Voltage`,
 
 A `+` and a `−` at its two ends, and a label between them.
 
-```python
+```python step
 from circuit_diagram import Voltage
 
 annotations = [
@@ -306,7 +306,7 @@ Three more options change the marks:
   Left unset it is worked out. Here it is the middle of the loop, 1.5 to the
   left of `C1`:
 
-```python
+```python step
 draw(netlist, placement, "rc_voltage_offset.svg",
      label_sides={'V1': 'left', 'C1': 'right'},
      annotations=[Voltage('C1', r'v_C', side='left', offset=1.5, span='ends')])
@@ -317,7 +317,7 @@ terminals, as a textbook draws it (step 12).
 
 ### Currents, mesh loops and notes
 
-```python
+```python step
 from circuit_diagram import Current, Mesh, Note
 
 draw(netlist, placement, "rc_currents.svg",
@@ -332,10 +332,10 @@ draw(netlist, placement, "rc_currents.svg",
 - **`Current(segment, label)`** is a small triangle on a wire or a component,
   pointing from its first pin to its second (`toward='p'` turns it round).
   `at` picks where it sits:
-  - `1`, `2`, `3` — near the upper (or left) end, the middle, near the lower
-    (or right) end, however the segment was written. On a diagonal the upper
-    end is first: from top-right to bottom-left, `1` is the top-right;
-  - `'p'`, `'n'` — on a component's lead, by pin.
+    - `1`, `2`, `3` — near the upper (or left) end, the middle, near the lower
+      (or right) end, however the segment was written. On a diagonal the upper
+      end is first: from top-right to bottom-left, `1` is the top-right;
+    - `'p'`, `'n'` — on a component's lead, by pin.
 - **`Mesh(centre, label)`** is a circular arrow at a point, turning clockwise
   (`direction='ccw'` for the other way). It takes a point, not a name, because
   a mesh belongs to a face of the drawing rather than to any one component.
@@ -350,7 +350,7 @@ files along with everything else. Pass as many as you like in the list.
 A label that would land on an annotation or on another label slides along its
 component until it is clear. To place one yourself, give `label_offsets`:
 
-```python
+```python step
 draw(netlist, placement, "rc_nudged.svg",
      label_offsets={'C1': (0, -0.4)})
 ```
@@ -373,7 +373,7 @@ drawn over it.
 A port is placed like any two-pin part. **A tap is placed at a single point**,
 not a segment; draw a wire to it and it sits on the wire's end:
 
-```python
+```python step
 divider = [
     ('V',     'V1', ('in', '0'),  r'V_s'),
     ('R',     'R1', ('in', 'out'), r'R_1'),
@@ -404,7 +404,7 @@ two-port — is a labelled rectangle, a `Box`. It joins no nets, so like a wire 
 is written only in the placement. Each side you give is one port: the segment
 between its two terminals.
 
-```python
+```python step
 from circuit_diagram import Box
 
 source_and_load = [
@@ -432,7 +432,7 @@ The figure itself is fixed; only the output is adjustable, through
 - **`scale`** — SVG units per grid unit, which sets the pixel size (default 54);
 - **`background`** — the page colour; `None` makes it transparent.
 
-```python
+```python step
 figure = Diagram(netlist, placement)
 with open("rc_large.svg", "w") as f:
     f.write(figure.svg(scale=90, background=None))
@@ -447,10 +447,11 @@ Three settings change the drawing itself:
   `italic`.
 - **`label_styles`** — a `TextStyle` per component name, laid over `text`.
 
-```python
+```python step
 from circuit_diagram import TextStyle
 
-draw(netlist, placement, "rc_styled.svg", component_scale=2,
+draw(netlist, placement, "rc_styled.svg", component_scale=1.5,
+     label_sides={'V1': 'left'},
      text=TextStyle(font='cm'),
      label_styles={'R1': TextStyle(color='#c00000')})
 ```
@@ -458,7 +459,7 @@ draw(netlist, placement, "rc_styled.svg", component_scale=2,
 Nothing else is a setting — colours, stroke widths and symbol proportions are
 fixed art.
 
-*More:* [api.md](api.md#what-you-can-and-cannot-set).
+*More:* [settings.md](settings.md) — every setting, with pictures.
 
 ## 15. Diagonals
 
@@ -472,7 +473,7 @@ A component or wire can run at 45°. A diagonal spans **one grid cell each way**
 so it is √2 times longer than a straight edge, while the symbol stays exactly the
 same size:
 
-```python
+```python step
 triangle = {
     'V1': '(0,0)-(0,3)',
     'R1': '(0,0)-(3,3)',      # diagonal: one cell right, one cell down
@@ -480,7 +481,8 @@ triangle = {
     'G1': '(0,3)',
 }
 
-draw(netlist, triangle, "rc_diagonal.svg")
+draw(netlist, triangle, "rc_diagonal.svg",
+     label_sides={'V1': 'left', 'C1': 'below'})
 ```
 
 **A diagonal is only kept when you place every component.** In a partial
@@ -488,9 +490,10 @@ placement (step 6) a pin is read as a relation — upright or flat — and the
 layout is worked out orthogonally around it, so a diagonal you pin comes back
 straight:
 
-```python
+```python step
 partial = Diagram(netlist, {'R1': '(0,0)-(3,3)'})
-print(partial.placements['R1'])      # upright now, not diagonal
+r1 = partial.placements['R1']
+print(r1.start, r1.end)              # upright now, not diagonal
 ```
 
 So for a diagonal drawing, give the whole placement, as in `triangle` above.
@@ -510,7 +513,7 @@ Two things behave differently on a diagonal:
 Mistakes in the input are raised when the figure is built, each with a message
 naming what is wrong:
 
-```python
+```python step
 from circuit_diagram import NetlistError, PlacementError
 
 try:
@@ -519,7 +522,7 @@ except NetlistError as error:
     print(error)
 
 try:
-    Diagram(netlist, dict(placement, R1='(0,0)-(0.5,0)'))   # shorter than a resistor
+    Diagram(netlist, dict(placement, R1='(0,0)-(0.5,0)'))   # too short
 except PlacementError as error:
     print(error)
 ```

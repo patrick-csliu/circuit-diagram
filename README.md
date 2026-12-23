@@ -185,19 +185,21 @@ folder in the directory you run them from.
 
 This README introduces the project. Everything else — the full API, the input
 format, how placement works, every component, the art — is in
-**[the documentation](docs/index.md)**, which starts with a map of the whole
-project and what each module does.
+**[the documentation](docs/index.md)**. To read it as a site, with a gallery of
+diagrams and the code for each: `pip install -e ".[docs]"`, then `mkdocs serve`.
 
 | page | covers |
 |---|---|
 | [docs/tutorial.md](docs/tutorial.md) | **the path through it all** — step by step from a first diagram to advanced use |
-| [docs/index.md](docs/index.md) | **start here** — the pipeline, the three placement paths, and a guide to every module |
+| [docs/gallery/](docs/gallery/index.md) | **many diagrams, each with the short code that draws it** — run `mkdocs serve` to see the pictures |
+| [docs/architecture.md](docs/architecture.md) | the pipeline, the three placement paths, and a guide to every module |
 | [docs/api.md](docs/api.md) | API reference: every public function, class, attribute and error |
 | [docs/input.md](docs/input.md) | netlist rows, placement strings and annotations, in full |
 | [docs/components.md](docs/components.md) | every component type, its pins and pin order |
 | [docs/placement.md](docs/placement.md) | the layout engine, its conventions, pinning, wire filling |
 | [docs/schematic.md](docs/schematic.md) | the schematic file format |
 | [docs/validation.md](docs/validation.md) | how a drawing is checked, and what each issue means |
+| [docs/settings.md](docs/settings.md) | every figure setting, side by side: scale, background, grid |
 | [docs/annotations.md](docs/annotations.md) | labels, the four annotations (voltage, current, mesh, note), text styles |
 | [docs/art.md](docs/art.md) | the fixed art and where each value came from |
 | [docs/development.md](docs/development.md) | tests, the figure gallery, examples, re-syncing the layout engine |

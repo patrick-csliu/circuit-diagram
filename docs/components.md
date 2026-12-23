@@ -27,6 +27,30 @@ default current-arrow directions derive from.
 | `xbox` | `p`, `n` | `#000000` | block with a cross inside; generic element |
 | `amp` | `in`, `out` | `#257eb8` | triangle pointing at `out`, corners rounded by `stroke-linejoin`. Its two leads stop differently — see [art.md](art.md#the-joint-contract) |
 
+Each one, on the same two points:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [('R', 'X1', ('a', 'b'), 'R')]
+placement = {'X1': '(0,0)-(0,3)'}
+draw(netlist, placement, "part.svg")
+```
+
+```python compare
+('R', 'X1', ('a', 'b'), 'R')
+('L', 'X1', ('a', 'b'), 'L')
+('C', 'X1', ('a', 'b'), 'C')
+('Cpol', 'X1', ('a', 'b'), 'C')
+('V', 'X1', ('a', 'b'), 'V')
+('v', 'X1', ('a', 'b'), 'V')
+('I', 'X1', ('a', 'b'), 'I')
+('i', 'X1', ('a', 'b'), 'I')
+('square', 'X1', ('a', 'b'), 'Z')
+('xbox', 'X1', ('a', 'b'), 'X')
+('amp', 'X1', ('a', 'b'), 'A')
+```
+
 ### Sources split by quantity, not by dependence
 
 Voltage sources are red whether independent or dependent; current sources are
@@ -54,11 +78,15 @@ Five pins do not fit on a segment's two ends, so an op-amp is **placed by an
 `OpAmp`**, which says where the triangle goes and, for each pin, the point that
 pin's wire runs to:
 
-```python
-netlist = [('opamp', 'U1', ('p', 'm', 'o'), None)]          # the netlist row
+```python base
+from circuit_diagram import OpAmp, draw
 
-place = {'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',         # and the placement
-                     inn='(4.5,4.5)', out='(10.5,3)')}
+netlist = [('opamp', 'U1', ('p', 'm', 'o'), None)]          # the netlist row
+placement = {
+    'U1': OpAmp(at='(2,1)', inp='(0,U1.inp)',               # and the placement
+                inn='(0,U1.inn)', out='(4,1)'),
+}
+draw(netlist, placement, "opamp.svg")
 ```
 
 | field | meaning |
@@ -69,6 +97,28 @@ place = {'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',         # and the placement
 | `cc`, `ee` | the same for the supply rails; left out, the stub is still drawn and ends where the art puts it |
 | `flip` | `False` (default) puts `+` on top, `True` puts `−` on top |
 | `facing` | `'right'` (default) or `'left'`: which side the output is on |
+
+The other way up, facing left, and with both supply rails:
+
+```python compare
+{'U1': OpAmp(
+    flip=True,
+    at='(2,1)',
+    inp='(0,U1.inp)',
+    inn='(0,U1.inn)',
+    out='(4,1)')}
+
+{'U1': OpAmp(
+    facing='left',
+    at='(2,1)',
+    inp='(4,U1.inp)',
+    inn='(4,U1.inn)',
+    out='(0,1)')}
+
+('opamp', 'U1',
+ ('p', 'm', 'o',
+  'cc', 'ee'), None)
+```
 
 The pins' own coordinates are never written: the triangle is fixed art, so they
 follow from `at`. To put something level with a pin, or run a wire into it, name
@@ -94,11 +144,15 @@ A switch with its third pin, `b`, joins the common contact `p` to one of two
 throws. Three pins do not fit on a segment either, so it is **placed by a
 `Switch`**, which works the same way as an `OpAmp`:
 
-```python
-netlist = [('switch', 'S1', ('in', 'a', 'b'), 'S_1')]       # the netlist row
+```python base
+from circuit_diagram import Switch, draw
 
-place = {'S1': Switch(at='(3,0)', p='(0,0)',                # and the placement
-                      a='(9,3)', b='(6,3)', to='a')}
+netlist = [('switch', 'S1', ('in', 'a', 'b'), 'S_1')]       # the netlist row
+placement = {
+    'S1': Switch(at='(2,0)', p='(0,0)',                     # and the placement
+                 a='(4,S1.a)', b='(4,S1.b)', to='a'),
+}
+draw(netlist, placement, "switch.svg")
 ```
 
 | field | meaning |
@@ -108,6 +162,28 @@ place = {'S1': Switch(at='(3,0)', p='(0,0)',                # and the placement
 | `a`, `b` | where each throw's wire runs to |
 | `to` | `'a'` (default) or `'b'`: the throw the blade rests on |
 | `facing` | `'right'` (default), `'left'`, `'up'` or `'down'`: which way the throws point |
+
+Thrown the other way, and facing left and down:
+
+```python compare
+{'S1': Switch(
+    to='b',
+    at='(2,0)', p='(0,0)',
+    a='(4,S1.a)',
+    b='(4,S1.b)')}
+
+{'S1': Switch(
+    facing='left',
+    at='(2,0)', p='(4,0)',
+    a='(0,S1.a)',
+    b='(0,S1.b)')}
+
+{'S1': Switch(
+    facing='down',
+    at='(0,2)', p='(0,0)',
+    a='(S1.a,4)',
+    b='(S1.b,4)')}
+```
 
 `a` is the upper throw, or the left one when the switch faces up or down. To
 have them the other way about, swap the two nets in the netlist row.
@@ -137,11 +213,33 @@ would short the thing it stands for.
 A tap is half a port: one terminal and its label — the `a` and `b` of a
 two-terminal network.
 
-```python
-('port',  'P1', ('out', '0'), None)     # two dots
-('gport', 'P2', ('out', '0'), None)     # two grey rings
-('tap',   'Ta', ('a',),       'a')      # one dot, labelled a
-('gtap',  'Tb', ('b',),       'b')      # one grey ring
+Each is added here to this circuit, whose wires run on past `R1`:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', '0'), 'R'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'R1': '(3,0)-(3,3)',
+    'W1': '(0,0)-(5,0)',
+    'W2': '(0,3)-(5,3)',
+}
+label_sides = {'V1': 'left', 'R1': 'left', 'T1': 'right'}
+draw(netlist, placement, "ends.svg", label_sides=label_sides)
+```
+
+```python compare
+('port', 'P1', ('a', '0'), None), {'P1': '(5,0)-(5,3)'}
+('gport', 'P1', ('a', '0'), None), {'P1': '(5,0)-(5,3)'}
+```
+
+```python compare
+('tap', 'T1', ('a',), 'a'), {'T1': '(5,0)'}
+('gtap', 'T1', ('a',), 'a'), {'T1': '(5,0)'}
 ```
 
 ### Placing them

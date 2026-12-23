@@ -28,6 +28,31 @@ Names are assigned in the netlist and nowhere else. The other two layers refer
 back to them and never restate them, so moving or relabelling a component cannot
 orphan anything that points at it.
 
+The small pictures on this page all start from this circuit:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('V',   'V1', ('in', '0'),   'V_s'),
+    ('R',   'R1', ('in', 'out'), 'R'),
+    ('C',   'C1', ('out', '0'),  'C'),
+    ('gnd', 'G1', ('0',),        None),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'R1': '(0,0)-(3,0)',
+    'C1': '(3,0)-(3,3)',
+    'W1': '(0,3)-(3,3)',
+    'G1': '(1.5,3)',
+}
+label_sides = {'V1': 'left'}
+draw(netlist, placement, "circuit.svg", label_sides=label_sides)
+```
+
+Under each picture is what changed: a netlist row or a place takes over the one
+of that name, or is added; anything written `name=...` is given to `draw`.
+
 ## 1. Netlist
 
 A list of uniform 4-slot tuples:
@@ -44,6 +69,20 @@ A list of uniform 4-slot tuples:
   for no label. An empty string `''` is the same as `None`. For a `square` the
   label is written inside the box, so it has no side and `label_sides` ignores
   it.
+
+The type, then the label:
+
+```python compare
+('C', 'C1', ('out', '0'), 'C')
+('L', 'C1', ('out', '0'), 'L')
+('square', 'C1', ('out', '0'), 'Z')
+```
+
+```python compare
+('R', 'R1', ('in', 'out'), r'2\,\mathrm{k\Omega}')
+('R', 'R1', ('in', 'out'), ('R', r'2\,\mathrm{k\Omega}'))
+('R', 'R1', ('in', 'out'), None)
+```
 
 ```python
 netlist = [
@@ -151,7 +190,13 @@ form it needs.
 
 **The first endpoint is the first-listed pin** — `p` on a two-terminal part,
 which is also the `+` terminal. That single convention replaces the old project's
-opaque `0..7` direction codes.
+opaque `0..7` direction codes. To turn a source over, swap its nodes and its
+segment both:
+
+```python compare
+('V', 'V1', ('in', '0'), 'V_s'), {'V1': '(0,0)-(0,3)'}
+('V', 'V1', ('0', 'in'), 'V_s'), {'V1': '(0,3)-(0,0)'}
+```
 
 **`y` grows downward**, as in SVG. So on a normal upright loop each component's
 `p` pin sits at the *top*. Getting this backwards flips a component end-for-end,
@@ -209,13 +254,21 @@ the art is drawn for.
 
 `component_scale=k` divides every coordinate by `k` when the figure is drawn.
 The grid and so every wire shrink; symbols, labels, strokes and mesh loops keep
-their size. For a resistor on one 3-unit cell:
+their size. To size the whole picture instead, use
+[`scale`](settings.md#component_scale-and-scale). For a resistor on one 3-unit
+cell:
 
 | `k` | a cell is drawn | wire each side |
 |---|---|---|
 | `1` (default) | 3 | 1.11 |
 | `1.5` | 2 | 0.61 |
 | `2` | 1.5 | 0.36 |
+
+```python compare
+component_scale=1
+component_scale=1.5
+component_scale=2
+```
 
 - **Your coordinates stay as written**: validation, `sketch()` and a saved
   schematic all use them; only the drawing is scaled.
@@ -234,13 +287,20 @@ The netlist gives nets, but a drawn net has corners: a simple loop has two nets
 and four corners. Corners come from `wire` components that exist only in `place`.
 The netlist is untouched, because a wire is a short.
 
-```python
-place = {
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', '0'), 'R'),
+]
+placement = {
     'V1': '(0,0)-(0,3)',
     'R1': '(4,0)-(4,3)',
-    'W1': '(0,0)-(4,0)',    # top
-    'W2': '(0,3)-(4,3)',    # bottom
+    'W1': '(0,0)-(4,0)',        # top
+    'W2': '(0,3)-(4,3)',        # bottom
 }
+draw(netlist, placement, "corners.svg")
 ```
 
 ### T-junctions
@@ -248,13 +308,50 @@ place = {
 A point landing on a wire's **interior** is a T-junction and connects. One rail
 therefore serves any number of branches without being split at each one:
 
-```python
-'W_top': '(0,0)-(9,0)',     # three branch tops at x = 0, 3, 6 all connect
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+    ('R', 'R2', ('a', '0'), 'R_2'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'R1': '(3,0)-(3,3)',
+    'R2': '(6,0)-(6,3)',
+    'W1': '(0,0)-(6,0)',        # R1 meets the middle of it, and connects
+    'W2': '(0,3)-(6,3)',
+}
+draw(netlist, placement, "rail.svg")
 ```
 
 Two segments merely **crossing** are not joined. Only an endpoint meeting a
 wire's interior counts, so an X crossing stays unconnected, as schematic
 convention requires. To connect at a crossing, end a wire there.
+
+### Grounds
+
+A ground is placed at **the point it connects to**, and hangs straight down from
+it:
+
+```python
+'G1': '(3,3)'          # a point on the net
+'G1': 'C1.n'           # or a pin
+```
+
+The stem is part of the symbol, so its length is not yours to give: it is
+`GROUND_STEM` (0.8) long, at every `component_scale`. For a longer one, or a
+ground that points another way, write a segment instead, from the point it
+connects to:
+
+```python compare
+{'G1': '(1.5,3)'}
+{'G1': '(1.5,3)-(1.5,5)'}
+{'G1': '(3,3)-(4,3)'}
+```
+
+A stem written that way is ordinary wire, and shortens with the grid.
 
 ### Network boxes
 
@@ -263,14 +360,24 @@ does not draw — "the rest of the circuit", an unknown two-port. It is not a
 component: it has no netlist row and joins no nets, so, like a wire, it is
 written only here, under a name that is not in the netlist.
 
-```python
-from circuit_diagram import Box
+```python base
+from circuit_diagram import Box, draw
 
-place = {
-    'V1': '(0,0)-(0,3)', 'W_t': '(0,0)-(4,0)', 'W_b': '(0,3)-(4,3)',
-    'N': Box(left='(4,0)-(4,3)', right='(6,0)-(6,3)', label='N'),
-    'W_t2': '(6,0)-(9,0)', 'RL': '(9,0)-(9,3)', 'W_b2': '(6,3)-(9,3)',
+netlist = [
+    ('V', 'V1', ('a', 'b'), 'V_s'),
+    ('R', 'RL', ('c', 'd'), 'R_L'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'W1': '(0,0)-(3,0)',
+    'W2': '(0,3)-(3,3)',
+    'N': Box(left='(3,0)-(3,3)', right='(5,0)-(5,3)', label='N'),
+    'W3': '(5,0)-(7,0)',
+    'W4': '(5,3)-(7,3)',
+    'RL': '(7,0)-(7,3)',
 }
+label_sides = {'V1': 'left'}
+draw(netlist, placement, "box.svg", label_sides=label_sides)
 ```
 
 Its fields:
@@ -283,6 +390,25 @@ Its fields:
 | `style` | `None` | a `TextStyle` for the label |
 | `fill` | `None` | the fill colour; `None` is white, `style.BOX_GREY` is the book's grey |
 | `depth` | `None` | how far the box stands off a port with no opposite port; `None` is `BOX_DEPTH` (1.5) |
+
+```python compare
+{'N': Box(
+    left='(3,0)-(3,3)',
+    right='(5,0)-(5,3)')}
+
+{'N': Box(
+    label=('A', 'B'),
+    left='(3,0)-(3,3)',
+    right='(5,0)-(5,3)')}
+
+{'N': Box(
+    label='N',
+    fill=BOX_GREY,
+    left='(3,0)-(3,3)',
+    right='(5,0)-(5,3)')}
+```
+
+`BOX_GREY` comes from `circuit_diagram.style`.
 
 How the box is sized, from its ports:
 
@@ -307,35 +433,23 @@ The rules:
 A **one-port** box has a single port and stands `depth` off it — here a grey
 block labelled on two lines:
 
-```python
-'N': Box(left='(4,0)-(4,3)', label=(r'\mathrm{ac}', r'\mathrm{circuit}'),
-         fill=BOX_GREY, depth=4)
+```python draw
+from circuit_diagram import Box, draw
+from circuit_diagram.style import BOX_GREY
+
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'W1': '(0,0)-(3,0)',
+    'W2': '(0,3)-(3,3)',
+    'N': Box(left='(3,0)-(3,3)', fill=BOX_GREY, depth=3,
+             label=(r'\mathrm{ac}', r'\mathrm{circuit}')),
+}
+draw([('V', 'V1', ('a', 'b'), 'V_s')], placement, "one-port.svg",
+     label_sides={'V1': 'left'})
 ```
 
 A box survives a schematic file as `{"box": {...}}` holding the fields that are
 set.
-
-### Grounds
-
-A ground is placed at **the point it connects to**, and hangs straight down from
-it:
-
-```python
-'G1': '(3,3)'          # a point on the net
-'G1': 'C1.n'           # or a pin
-```
-
-The stem is part of the symbol, so its length is not yours to give: it is
-`GROUND_STEM` (0.8) long, at every `component_scale`. For a longer one, or a
-ground that points another way, write a segment instead, from the point it
-connects to:
-
-```python
-'G1': '(3,3)-(3,5)'    # a longer stem
-'G1': '(3,3)-(4,3)'    # lying to the right
-```
-
-A stem written that way is ordinary wire, and shortens with the grid.
 
 ### Op-amps
 
@@ -343,22 +457,32 @@ An op-amp has five pins, which a segment's two ends cannot carry, so it is
 placed by an `OpAmp`: where the triangle goes, and the point each of its wires
 runs to.
 
-```python
-from circuit_diagram import OpAmp
+```python draw
+from circuit_diagram import OpAmp, draw
 
-place = {
-    'V1': '(0,1.5)-(0,7.5)', 'W_in': '(0,1.5)-(1.5,1.5)',
-    'U1': OpAmp(at='(7.5,3)', inp='(1.5,1.5)',     # the + input's wire
-                inn='(4.5,4.5)',                   # the feedback corner
-                out='(10.5,3)'),
-    'W_fb': '(4.5,4.5)-(10.5,4.5)', 'W_o': '(10.5,4.5)-(10.5,3)',
-    'W_l': '(10.5,3)-(12,3)', 'RL': '(12,3)-(12,7.5)',
-    'W_g': '(0,7.5)-(12,7.5)', 'G1': '(6,7.5)',
+netlist = [
+    ('V',     'V1', ('in', '0'),      'V_s'),
+    ('opamp', 'U1', ('in', 'o', 'o'), None),        # +, -, output
+    ('R',     'RL', ('o', '0'),       'R_L'),
+    ('gnd',   'G1', ('0',),           None),
+]
+placement = {
+    'V1': '(0,U1.inp)-(0,5)',                       # its top level with +
+    'U1': OpAmp(at='(3,2)', inp='(0,U1.inp)',       # the + input's wire
+                inn='(1.5,3.5)',                    # the feedback corner
+                out='(5,2)'),
+    'W1': '(1.5,3.5)-(5,3.5)',
+    'W2': '(5,3.5)-(5,2)',
+    'W3': '(5,2)-(7,2)',
+    'RL': '(7,2)-(7,5)',
+    'W4': '(0,5)-(7,5)',
+    'G1': '(3,5)',
 }
+draw(netlist, placement, "follower.svg", label_sides={'V1': 'left'})
 ```
 
 - **You never write a pin's coordinates.** The triangle is fixed art, so they
-  follow from `at`.
+  follow from `at`; `U1.inp` [names the pin](#naming-a-pin-instead-of-a-number).
 - **Each lead is drawn for you**, from its pin to the point you gave: straight
   when they line up, otherwise with a single bend.
 - **A supply pin left out** still draws its stub, as the book does where it
@@ -387,20 +511,23 @@ component and every wire:
 
 So a circuit can be laid out from one part to the next:
 
-```python
+```python draw
+from circuit_diagram import draw
+
 netlist = [
-    ('V',   'V1', ('in', '0'),   r'V_s'),
-    ('R',   'R1', ('in', 'out'), r'R'),
-    ('C',   'C1', ('out', '0'),  r'C'),
+    ('V',   'V1', ('in', '0'),   'V_s'),
+    ('R',   'R1', ('in', 'out'), 'R'),
+    ('C',   'C1', ('out', '0'),  'C'),
     ('gnd', 'G1', ('0',),        None),
 ]
-place = {
+placement = {
     'V1': '(0,0)-(0,3)',
     'R1': 'V1.p-(3,V1.p)',         # from V1's + pin, level with it
     'C1': 'R1.n-(R1.n,V1.n)',      # from R1's end, down level with V1's -
     'W1': 'V1.n-C1.n',
     'G1': 'C1.n',
 }
+draw(netlist, placement, "named.svg", label_sides={'V1': 'left'})
 ```
 
 Move `V1` and everything placed from it follows.
@@ -422,7 +549,9 @@ Here names are more than a convenience. An op-amp's pins sit where its art puts
 them, which is rarely a round number: with the triangle at `(9,6)`, its upper
 input is at `y = 5.570688`. Naming the pin means never needing that number:
 
-```python
+```python draw
+from circuit_diagram import OpAmp, draw
+
 netlist = [
     ('V',     'V1', ('in', '0'),     r'V_s'),
     ('R',     'R1', ('in', 'n'),     r'R_1'),
@@ -430,7 +559,7 @@ netlist = [
     ('opamp', 'U1', ('0', 'n', 'o'), None),
     ('gnd',   'G1', ('0',),          None),
 ]
-place = {
+placement = {
     'U1': OpAmp(at='(9,6)', flip=True, inp='(7.5,9)', out='(12,6)'),
     'V1': '(0,U1.inn)-(0,9)',
     'R1': '(0,U1.inn)-(3,U1.inn)',     # level with the - input
@@ -441,6 +570,8 @@ place = {
     'W4': '(0,9)-(7.5,9)',
     'G1': '(7.5,9)',
 }
+draw(netlist, placement, "inverting.svg", component_scale=1.5,
+     label_sides={'V1': 'left'})
 ```
 
 - **An op-amp's own wires may use it too:** `inp='(0,U1.inp)'` runs the `+`
@@ -469,8 +600,8 @@ written on the 3-unit grid, `component_scale=1.5` or `2` does it in one step.
 A switch with a second throw has three pins, and is placed the same way, by a
 `Switch`. Here a source feeds either `R1` or `R2`:
 
-```python
-from circuit_diagram import Switch
+```python draw
+from circuit_diagram import Switch, draw
 
 netlist = [
     ('V',      'V1', ('in', '0'),      r'V_s'),
@@ -478,7 +609,7 @@ netlist = [
     ('R',      'R1', ('a', '0'),       r'R_1'),
     ('R',      'R2', ('b', '0'),       r'R_2'),
 ]
-place = {
+placement = {
     'V1': '(0,0)-(0,6)',
     'S1': Switch(at='(3,0)', p='(0,0)',            # the common contact's wire
                  a='(9,3)', b='(6,3)',             # and each throw's
@@ -486,6 +617,7 @@ place = {
     'R1': '(9,3)-(9,6)', 'R2': '(6,3)-(6,6)',
     'W1': '(0,6)-(9,6)',
 }
+draw(netlist, placement, "switch.svg", label_sides={'V1': 'left'})
 ```
 
 - **A throw sits 0.3 off the switch's centre line.** To run its wire straight
@@ -511,6 +643,18 @@ A netlist may hold more than one circuit; they are drawn side by side.
   a lone source on the left — and the results are set one cell apart.
 - **Placed by hand**, give each circuit its own region; `Note` captions them.
 
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+    ('I', 'I2', ('c', 'd'), 'I_s'),
+    ('R', 'R2', ('c', 'd'), 'R_2'),
+]
+draw(netlist, path="two-circuits.svg", label_sides={'V1': 'left', 'I2': 'left'})
+```
+
 ### Validation
 
 Because topology is stated and geometry is optional, the two cross-check. The
@@ -534,7 +678,25 @@ A component placed end-for-end is a common slip and usually surfaces as a
 
 ```
 nets 'a' and 'b' are drawn joined, but the netlist keeps them separate
-  (a: R1.p, V1.n; b: R1.n, V1.p)
+  (a: R1.p, V1.p; b: R1.n, V1.n)
+```
+
+Such a figure is not drawn. `sketch` still shows it, with the message underneath:
+
+```python draw
+from circuit_diagram import Diagram
+
+netlist = [
+    ('V', 'V1', ('a', 'b'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R'),
+]
+placement = {
+    'V1': '(0,3)-(0,0)',        # upside down
+    'R1': '(3,0)-(3,3)',
+    'W1': '(0,0)-(3,0)',
+    'W2': '(0,3)-(3,3)',
+}
+Diagram(netlist, placement).sketch("short.svg")
 ```
 
 This is the class of error the previous project could not detect, because it had

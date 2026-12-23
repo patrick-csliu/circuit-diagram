@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `circuit_diagram`: a Python (3.10+) package that draws Irwin & Nelms style circuit schematics as SVG from a netlist. The netlist is authoritative; geometry (placement) is an optional separate layer referring to components by name, and the drawing is cross-checked against the netlist. The art (palette, proportions, strokes, joints, corner rounding) is fixed in code (`style.py`), never a user parameter — don't add style options.
 
-Full docs: `docs/index.md` (pipeline + module guide), `docs/development.md` (tests, gallery, engine re-sync), `docs/api.md`.
+Full docs: `docs/architecture.md` (pipeline + module guide), `docs/development.md` (tests, gallery, engine re-sync), `docs/api.md`.
 
 ## Commands
 
@@ -16,6 +16,7 @@ python -m pytest                                         # unit tests (testpaths
 python -m pytest tests/test_place.py::test_name          # single test
 python -m pyflakes circuit_diagram/*.py tests figures    # lint (excludes vendored _engine)
 python figures/build.py                                  # visual gallery -> out/, open out/index.html
+mkdocs serve                                             # docs site (needs .[docs]); runs every ```python draw block
 python figures/banner.py                                 # regenerate docs/images/banner.svg after art changes
 ```
 
@@ -52,4 +53,4 @@ Key conventions spanning modules:
 - `tests/sample_circuits.py`: shared real circuits (data only) used by pipeline tests.
 - `figures/book.py`: reference-book figures as data; `test_book.py` requires each agrees with its netlist and has no overlapping labels.
 - `examples/`: scripts and notebooks (need `.[notebook]`), writing to `out/` where run.
-- Docs are kept in step with code: when behaviour or API changes, update the matching `docs/*.md` page (and the `docs/index.md` module table for new modules).
+- Docs are kept in step with code: when behaviour or API changes, update the matching `docs/*.md` page (and the `docs/architecture.md` module table for new modules).

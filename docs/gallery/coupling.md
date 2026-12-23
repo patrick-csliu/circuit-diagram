@@ -1,0 +1,123 @@
+# Mutual inductance
+
+A `K` line couples two coils. It names the **coils**, not nets.
+Its options, drawn side by side:
+[Annotations](../annotations.md#coupling--mutual-inductance).
+
+## Coupled coils
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', '0'), 'L_1'),
+    ('L', 'L2', ('b', 'c'), 'L_2'),
+    ('R', 'R1', ('b', 'c'), 'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+draw(netlist, path="coupled.svg")
+```
+
+## Polarity dots
+
+`dots` says which pin of each coil has the dot: `'p'` for the first, `'n'` for the
+second.
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', '0'), 'L_1'),
+    ('L', 'L2', ('b', 'c'), 'L_2'),
+    ('R', 'R1', ('b', 'c'), 'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+marks = [Coupling('M1', dots=('p', 'n'))]
+draw(netlist, path="dots.svg", annotations=marks)
+```
+
+## Coils in series
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', 'b'), 'L_1'),
+    ('L', 'L2', ('b', 'c'), 'L_2'),
+    ('R', 'R1', ('c', '0'), 'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'L1': '(0,0)-(2,0)',
+    'L2': '(2,0)-(4,0)',
+    'R1': '(4,0)-(4,3)',
+    'W1': '(0,3)-(4,3)',
+}
+marks = [Coupling('M1', dots=('p', 'p'))]
+draw(netlist, placement, "series.svg", annotations=marks)
+```
+
+## Autotransformer
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', 'b'), 'L_1'),
+    ('L', 'L2', ('b', '0'), 'L_2'),
+    ('R', 'R1', ('b', '0'), 'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+placement = {
+    'V1': '(0,0)-(0,4)',
+    'W1': '(0,0)-(3,0)',
+    'L1': '(3,0)-(3,2)',
+    'L2': '(3,2)-(3,4)',
+    'W2': '(3,2)-(5,2)',
+    'R1': '(5,2)-(5,4)',
+    'W3': '(0,4)-(5,4)',
+}
+marks = [Coupling('M1', dots=('p', 'p'))]
+draw(netlist, placement, "autotransformer.svg", annotations=marks,
+     label_sides={'V1': 'left'})
+```
+
+## Two secondaries
+
+`side` puts one mark above the coils and the other below.
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', 'b'), 'V_s'),
+    ('L', 'L1', ('a', 'b'), 'L_1'),
+    ('L', 'L2', ('c', 'd'), 'L_2'),
+    ('L', 'L3', ('d', 'e'), 'L_3'),
+    ('R', 'R1', ('c', 'd'), 'R_1'),
+    ('R', 'R2', ('d', 'e'), 'R_2'),
+    ('K', 'M1', ('L1', 'L2'), 'M_1'),
+    ('K', 'M2', ('L1', 'L3'), 'M_2'),
+]
+placement = {
+    'V1': '(0,0)-(0,4)',
+    'L1': '(2,0)-(2,4)',
+    'L2': '(4,0)-(4,2)',
+    'L3': '(4,2)-(4,4)',
+    'R1': '(6,0)-(6,2)',
+    'R2': '(6,2)-(6,4)',
+    'W1': 'V1.p-L1.p',
+    'W2': 'V1.n-L1.n',
+    'W3': 'L2.p-R1.p',
+    'W4': 'L2.n-R1.n',
+    'W5': 'L3.n-R2.n',
+}
+marks = [Coupling('M1', side='above'), Coupling('M2', side='below')]
+draw(netlist, placement, "centre-tap.svg", annotations=marks,
+     label_sides={'V1': 'left'})
+```

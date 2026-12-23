@@ -22,6 +22,38 @@ How much geometry you supply picks which engine runs:
 | some components | `autoplace.py` — rails and branches | honours your pins, or says why it cannot |
 | every component | `wires.py` | nothing moves; only wire is added |
 
+The pictures on this page start from this netlist, with nothing placed:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('V',   'V1', ('a', '0'), 'V_s'),
+    ('R',   'R1', ('a', 'b'), 'R_1'),
+    ('R',   'R2', ('b', '0'), 'R_2'),
+    ('C',   'C1', ('b', '0'), 'C'),
+    ('gnd', 'G1', ('0',),     None),
+]
+draw(netlist, path="nothing.svg")
+```
+
+The same netlist, given nothing, some components and every component:
+
+```python compare
+placement=None
+
+placement={
+    'R1': '(0,0)-(0,3)',
+    'R2': '(0,3)-(0,6)'}
+
+placement={
+    'V1': '(0,0)-(0,3)',
+    'R1': '(0,0)-(4,0)',
+    'R2': '(4,0)-(4,3)',
+    'C1': '(6,0)-(6,3)',
+    'G1': '(4,3)'}
+```
+
 To keep a worked-out placement instead of recomputing it, write it to a file —
 see [schematic.md](schematic.md).
 
@@ -123,6 +155,13 @@ outranks every convention.
   else. Which way that points on the page is the layout's to choose — a grounded
   source comes out `+` upward, a floating one may not.
 
+A source goes to the left, unless a port wants that border:
+
+```python compare
+placement=None
+('port', 'P1', ('b', '0'), None)
+```
+
 A pinned *net* only guarantees that **some** component of it reaches the border,
 which is not the same as the port getting there. So the port's column is checked
 after the fact, and the component order is rotated and laid out again until the
@@ -202,9 +241,22 @@ Diagram(netlist, {
 })
 ```
 
+On this page's circuit: `R1` flat, then upright above `R2`; and `R2` and `C1` in
+either order:
+
+```python compare
+placement={'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)'}
+placement={'R1': '(0,0)-(0,3)', 'R2': '(0,3)-(0,6)'}
+```
+
+```python compare
+placement={'R2': '(3,0)-(3,3)', 'C1': '(6,0)-(6,3)'}
+placement={'C1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}
+```
+
 A pinned component keeps its **arrangement**, not its coordinates: it may well
 move. Name every component and nothing is solved — see *Filling in the wires*
-above.
+below.
 
 ### What an ordering pin can and cannot do
 
@@ -238,11 +290,22 @@ Give every component's coordinates and leave the wiring out, and the wires are
 worked out. **Nothing moves** — the coordinates you wrote are authoritative, and
 only wire is added:
 
-```python
-Diagram(netlist, {                  # no W_* entries
-    'P1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)', 'C1': '(3,0)-(6,0)',
-    'Lj1': '(6,0)-(6,3)', 'C2': '(9,0)-(9,3)',
-})
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('b', '0'), 'R_2'),
+    ('C', 'C1', ('b', '0'), 'C'),
+]
+placement = {                   # no wires
+    'V1': '(0,0)-(0,3)',
+    'R1': '(0,0)-(3,0)',
+    'R2': '(3,0)-(3,3)',
+    'C1': '(6,0)-(6,3)',
+}
+draw(netlist, placement, "wires-added.svg")
 ```
 
 What gets routed, per net:
@@ -287,6 +350,23 @@ There are two ways to see the coordinates:
 |---|---|
 | `figure.sketch("layout.svg")` | the **layout**: components as boxes, and every pin, wire and net by name, on a numbered grid |
 | `figure.save("figure.svg", grid=True)` | the **finished figure**, with only a numbered grid behind it |
+
+```python step
+from circuit_diagram import Diagram
+
+netlist = [
+    ('V',   'V1', ('in', '0'),   'V_s'),
+    ('R',   'R1', ('in', 'out'), 'R'),
+    ('C',   'C1', ('out', '0'),  'C'),
+    ('gnd', 'G1', ('0',),        None),
+]
+figure = Diagram(netlist, {
+    'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
+    'C1': '(3,0)-(3,3)', 'G1': '(0,3)',
+})
+figure.sketch("layout.svg")
+figure.save("figure.svg", grid=True)
+```
 
 `sketch` is the one for working on a placement: `(3,0)-(3,3)` reads straight off
 it, loose ends are ringed in red, and validation messages are captioned

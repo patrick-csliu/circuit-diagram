@@ -26,6 +26,8 @@ dependencies = [
 dev = ["pytest>=7", "pyflakes>=3"]
 # Running and re-executing the example notebook.
 notebook = ["jupyter", "nbformat>=5", "nbclient>=0.7", "ipython>=8"]
+# The documentation site. matplotlib 3.11 slants the digits in labels.
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5", "matplotlib<3.11"]
 # The art calibration scripts, which measure reference figures (kept outside
 # the repository; see docs/development.md#tools).
 tools = ["numpy", "pillow", "scipy"]

@@ -1,0 +1,84 @@
+# The documentation site.
+#
+#   pip install -e ".[docs]"
+#   mkdocs serve          # http://127.0.0.1:8000, redrawn as you edit
+#   mkdocs build          # writes site/
+site_name: circuit-diagram
+site_description: Circuit schematics as SVG, from a netlist
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  font: false                       # no web fonts: the site works offline
+  icon:
+    logo: material/sine-wave
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: blue
+      toggle: {icon: material/weather-night, name: Dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: blue
+      toggle: {icon: material/weather-sunny, name: Light}
+  features:
+    - content.code.copy
+    - navigation.tabs
+    - navigation.top
+    - navigation.indexes
+    - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
+
+# Draws every ```python draw block, so a picture is always made by the code
+# under it.
+hooks:
+  - docs_hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      # Heading links named as GitHub names them, so they work in both places.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  links:
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Gallery:
+      - gallery/index.md
+      - Basic circuits: gallery/basic.md
+      - Placing parts: gallery/placing.md
+      - Labels and marks: gallery/labels.md
+      - Op-amps: gallery/opamps.md
+      - Switches: gallery/switches.md
+      - Mutual inductance: gallery/coupling.md
+      - Sources and boxes: gallery/sources.md
+      - Every component: gallery/components.md
+  - Tutorial: tutorial.md
+  - Guide:
+      - What you write: input.md
+      - Components: components.md
+      - Placement: placement.md
+      - Annotations: annotations.md
+      - Figure settings: settings.md
+      - Schematic files: schematic.md
+      - Checking a drawing: validation.md
+  - Reference:
+      - API: api.md
+      - The art: art.md
+  - Development:
+      - Working on it: development.md
+      - How it is built: architecture.md

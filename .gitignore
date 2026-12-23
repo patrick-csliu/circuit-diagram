@@ -1,3 +1,6 @@
+# The built documentation site
+site/
+
 # Generated output (the figure gallery, and wherever an example is run)
 out/
 
