@@ -45,6 +45,11 @@ class Diagram:
     ``label_sides`` moves individual labels off their default side;
     ``annotations`` are anchored by component name, never by coordinate.
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
+
+    ``prefer`` matters when the geometry is worked out for you: what a smaller
+    figure is worth. ``"shape"`` keeps rows of parts as they are laid out,
+    ``"compact"`` makes the figure as small as it can, and ``"balanced"``, the
+    default, gives up a straight wire only for more room than the bend takes.
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
@@ -52,7 +57,8 @@ class Diagram:
                  annotations=(), text=None,
                  label_styles: dict | None = None,
                  label_offsets: dict | None = None,
-                 component_scale: float = 1.0, parts=None) -> None:
+                 component_scale: float = 1.0, parts=None,
+                 prefer: str = "balanced") -> None:
         if placement is not None and not hasattr(placement, "keys"):
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
@@ -69,7 +75,9 @@ class Diagram:
                 f"component_scale must be a positive number, got "
                 f"{component_scale!r}")
         from .at import bind
+        from .autoplace import check_preference
         from .box import split
+        check_preference(prefer)
         from .pinref import names_pins, resolved
         #: The placement as written, and the entries in it that name a pin:
         #: those are looked up again at each scale, and saved as written.
@@ -120,14 +128,14 @@ class Diagram:
             # orientation, which net is above, left-to-right order -- and the
             # rest is worked out around them.
             from .autoplace import solve
-            self._take_solved(solve(self.circuit, placement))
+            self._take_solved(solve(self.circuit, placement, prefer))
         else:
             # Nothing placed: the netlist is the whole input. This goes to
             # the vendored layout engine, which draws every planar topology
             # without exception -- see network_layout. A circuit that needs a
             # crossing raises, because crossings are not implemented.
             from .network_layout import solve
-            self._take_solved(solve(self.circuit))
+            self._take_solved(solve(self.circuit, prefer=prefer))
         self.title = title
         self.label_sides = label_sides
         self.annotations = tuple(annotations)
@@ -135,6 +143,7 @@ class Diagram:
         self.label_styles = label_styles
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
+        self.prefer = prefer
         self._drawing: Drawing | None = None
         self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
@@ -373,7 +382,8 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
          label_sides: dict[str, str] | None = None, annotations=(),
          text=None, label_styles: dict | None = None,
          label_offsets: dict | None = None, component_scale: float = 1.0,
-         parts=None, schematic_path=None, scale: float | None = None,
+         parts=None, prefer: str = "balanced", schematic_path=None,
+         scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
          grid: bool = False) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
@@ -403,7 +413,8 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       label_sides=label_sides, annotations=annotations,
                       text=text, label_styles=label_styles,
                       label_offsets=label_offsets,
-                      component_scale=component_scale, parts=parts)
+                      component_scale=component_scale, parts=parts,
+                      prefer=prefer)
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
     if path is not None:

@@ -42,6 +42,16 @@ PITCH = 3.0
 GND_STUB = GROUND_STEM
 
 
+#: What a smaller figure is worth: the choices ``Diagram(prefer=...)`` takes.
+PREFERENCES = ("shape", "balanced", "compact")
+
+
+def check_preference(prefer: str) -> None:
+    if prefer not in PREFERENCES:
+        raise ValueError(f"prefer={prefer!r} must be one of "
+                         f"{', '.join(map(repr, PREFERENCES))}")
+
+
 class LayoutError(TopologyError):
     """The circuit is planar, but this layout cannot draw it yet."""
 
@@ -662,7 +672,8 @@ def _segment(a: tuple[float, float], b: tuple[float, float]) -> str:
     return f"({a[0]:g},{a[1]:g})-({b[0]:g},{b[1]:g})"
 
 
-def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
+def solve(circuit: Circuit, placement: dict | None = None,
+          prefer: str = "balanced") -> dict[str, str]:
     """A placement for ``circuit``, in the form ``parse_placement`` takes.
 
     ``placement`` may name only some of the components. Those are read as
@@ -683,7 +694,7 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
 
     pins = read_pins(circuit, placement) if placement else Pins()
     if len(network_layout.pieces(circuit)) > 1:
-        return network_layout.solve(circuit, placement)
+        return network_layout.solve(circuit, placement, prefer)
     orig = {name: (u, v) for name, u, v in graph.edges}
     grounds = {n for _, n in graph.pendants}
     inside = _choose_inside(graph, grounds, pins)

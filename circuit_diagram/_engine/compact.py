@@ -77,6 +77,10 @@ LEVELS = {
     "thorough": (6000, 3, 8),
 }
 
+#: What a bend costs, in grid points, by what the caller prefers. "shape" asks
+#: for more than a price can say - see `compact`.
+PREFER = {"shape": 100, "balanced": 1, "compact": 0}
+
 #: Grids larger than this are left as the construction drew them: the search
 #: space grows faster than a budget of moves can follow.
 MAX_POINTS = 150
@@ -476,24 +480,42 @@ def _could_fit(n, need, degree, width, height):
     return True
 
 
-def _targets(width, height, cost, failed, symmetric, fits):
+def _allowance(cost, area, weight):
+    """The bends a drawing on `area` points may have and still cost less than
+    `cost`, a bend costing `weight` points. None when bends are free."""
+    if not weight:
+        return None
+    return (cost - 1 - area) // weight
+
+
+def _targets(width, height, cost, failed, symmetric, fits, weight=1, within=None):
     """Smaller grids that could hold a drawing costing less than `cost` - its
     points plus its bends - the likeliest first: one row or column less, then
     the others from the largest down.
 
-    A grid of w x h points leaves cost - 1 - w * h for bends. One that failed
-    rules out every grid no larger that allows no more bends."""
+    What a grid leaves for bends is `_allowance`. One that failed rules out
+    every grid no larger that allows no more bends. `within` is a width and a
+    height no grid may pass."""
+    def no_more(allow, than):
+        return than is None or (allow is not None and allow <= than)
+
     out = []
-    for w in range(1, cost):
-        for h in range(1, cost // w + 1):
-            if w * h >= min(cost, width * height) or not fits(w, h):
+    area = width * height
+    for w in range(1, area):
+        for h in range(1, area // w + 1):
+            if w * h >= area or not fits(w, h):
+                continue
+            if within and (w > within[0] or h > within[1]):
                 continue
             if symmetric and (h, w) in out:
                 continue
-            allow = cost - 1 - w * h
-            if any(w <= fw and h <= fh and allow <= fa for fw, fh, fa in failed):
+            allow = _allowance(cost, w * h, weight)
+            if allow is not None and allow < 0:
                 continue
-            if symmetric and any(h <= fw and w <= fh and allow <= fa
+            if any(w <= fw and h <= fh and no_more(allow, fa)
+                   for fw, fh, fa in failed):
+                continue
+            if symmetric and any(h <= fw and w <= fh and no_more(allow, fa)
                                  for fw, fh, fa in failed):
                 continue
             out.append((w, h))
@@ -524,7 +546,7 @@ def _starts(rows, width, height):
 # the search
 # --------------------------------------------------------------------------
 
-def _squeeze(n, need, cons, border, rows, level, seed):
+def _squeeze(n, need, cons, border, rows, level, seed, prefer="balanced"):
     """The smallest right drawing found, as rows of owners, starting from the
     right drawing `rows`. Returns `rows` itself if nothing smaller turned up."""
     per_point, fresh_starts, patience = LEVELS[level]
@@ -532,7 +554,10 @@ def _squeeze(n, need, cons, border, rows, level, seed):
     for (u, v), k in need.items():
         degree[u] += k
         degree[v] += k
-    symmetric = cons.is_empty() and not border
+    weight = PREFER[prefer]
+    # Shape first: the figure is never made wider or taller to save points.
+    within = (len(rows[0]), len(rows)) if prefer == "shape" else None
+    symmetric = cons.is_empty() and not border and within is None
 
     def fits(w, h):
         return _could_fit(n, need, degree, w, h)
@@ -540,14 +565,15 @@ def _squeeze(n, need, cons, border, rows, level, seed):
     failed = []
     while True:
         width, height = len(rows[0]), len(rows)
-        cost = width * height + _bends(rows)
+        cost = width * height + weight * _bends(rows)
         found, failures = None, 0           # patience starts again after a success
-        for w, h in _targets(width, height, cost, failed, symmetric, fits):
-            allow = cost - 1 - w * h
+        for w, h in _targets(width, height, cost, failed, symmetric, fits,
+                             weight, within):
+            allow = _allowance(cost, w * h, weight)
             found = _fill(n, need, cons, border, rows, w, h, per_point,
                           fresh_starts,
                           random.Random(seed * 1000003 + w * 1009 + h + cost * 7),
-                          allow)
+                          allow, symmetric)
             if found is not None:
                 break
             failed.append((w, h, allow))
@@ -576,12 +602,13 @@ def _bends(rows):
 
 
 def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
-          rng, allow=None):
+          rng, allow=None, turn=False):
     """A right drawing on a width x height grid with at most `allow` bends, or
-    None. One that is found is then polished: fewer bends, less wire."""
+    None. One that is found is then polished: fewer bends, less wire. `turn`
+    says the drawing may also be started from on its side."""
     moves = per_point * width * height
     sources = [rows]
-    if cons.is_empty() and not border and len(rows) != len(rows[0]):
+    if turn and len(rows) != len(rows[0]):
         sources.append([list(col) for col in zip(*rows)])      # and on its side
 
     warm = []
@@ -688,7 +715,7 @@ def _drawing(n, edges, cons, rows, sides=None):
     return Grid(width=width, height=height), blobs, routed, report
 
 
-def _key(cons, rows, report, border=()):
+def _key(cons, rows, report, border=(), weight=1):
     """How good a drawing is: pins, then whether the bottom node keeps to its
     row, then size plus bends, then wire. A component that should stand on a
     border and does not counts as a pin missed.
@@ -701,7 +728,8 @@ def _key(cons, rows, report, border=()):
         unmet += not _on_border(rows, 0 if side == "left" else len(rows[0]) - 1, pair)
     astray = cons.bottom is not None and any(
         v == cons.bottom for row in rows[:-1] for v in row)
-    return (unmet, int(astray), len(rows) * len(rows[0]) + _bends(rows),
+    bends = _bends(rows)
+    return (unmet, int(astray), len(rows) * len(rows[0]) + weight * bends, bends,
             sum(v >= 0 for row in rows for v in row))
 
 
@@ -712,10 +740,32 @@ def _seed(n, edges):
     return seed
 
 
-def compact(n, edges, constraints, drawing, border=None):
+def _trimmed(n, edges, need, cons, pairs, sides, rows, drawing, key, start_key):
+    """`drawing` with every point it does not need given up, nothing moved and
+    no bend added: a component that hung from a long wire is pulled in to the
+    rail. `drawing` itself when there is nothing to give up."""
+    state = _State(n, dict(need), len(rows[0]), len(rows), cons, pairs)
+    if not _load(state, rows, n, need) or state.wrong():
+        return drawing
+    points = state.points
+    _tidy(state)
+    if state.points >= points:
+        return drawing
+    found = _drawing(n, edges, cons, _grid_of(state), sides)
+    if (key(_grid_of(state), found[3])[:2] > start_key[:2]
+            or verify_drawing(n, edges, found[0], found[1], found[2])):
+        return drawing
+    found[3]["trimmed"] = points - state.points
+    return found
+
+
+def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
     """`drawing` squeezed. Returns a (Grid, blobs, routed, report) that is
-    better by `_key`, or `drawing` itself. `border` is as for
+    better by `_key`, or `drawing` itself. `border` and `prefer` are as for
     build_compact_layout."""
+    if prefer not in PREFER:
+        raise ValueError(f"unknown preference {prefer!r}; expected one of "
+                         f"{', '.join(PREFER)}")
     grid, blobs, routed, report = drawing
     cons = constraints or Constraints()
     need = Counter((min(e.u, e.v), max(e.u, e.v)) for e in edges if e.u != e.v)
@@ -728,9 +778,10 @@ def compact(n, edges, constraints, drawing, border=None):
              for side, ids in sorted(sides.items()) for i in ids]
 
     def key(rows, report):
-        return _key(cons, rows, report, pairs)
+        return _key(cons, rows, report, pairs, PREFER[prefer])
 
     rows = _rows_of(grid, blobs, routed, cons.bottom)
+    given = rows
     level = getattr(visibility, "SEARCH_LEVEL", "thorough")
     start_key = key(rows, report)
     if start_key[:2] != (0, 0):
@@ -758,8 +809,10 @@ def compact(n, edges, constraints, drawing, border=None):
                 rows = found
                 break
     if key(rows, _drawing(n, edges, cons, rows)[3])[:2] == (0, 0):
-        rows = _squeeze(n, dict(need), cons, pairs, rows, level, _seed(n, edges))
-    if cons.is_empty() and not pairs and len(rows) > len(rows[0]):
+        rows = _squeeze(n, dict(need), cons, pairs, rows, level, _seed(n, edges),
+                        prefer)
+    if (cons.is_empty() and not pairs and prefer != "shape"
+            and len(rows) > len(rows[0])):
         rows = [list(col) for col in zip(*rows)]        # wider than tall
 
     found = _drawing(n, edges, cons, rows, sides)
@@ -769,14 +822,17 @@ def compact(n, edges, constraints, drawing, border=None):
         # No better - or only tidier at the same size, and the construction's
         # drawing has an order to it that counting bends does not see: its
         # chains run along rows. It is given up for room, not for tidiness.
-        return drawing
+        # What it can still lose is wire: points no component needs.
+        return _trimmed(n, edges, need, cons, pairs, sides, given, drawing,
+                        key, start_key)
     if verify_drawing(n, edges, found[0], found[1], found[2]):
         return drawing                          # never believed unchecked
     found[3]["compact"] = (grid.width * grid.height, found[0].width * found[0].height)
     return found
 
 
-def build_compact_layout(n, edges, constraints=None, border=None):
+def build_compact_layout(n, edges, constraints=None, border=None,
+                         prefer="balanced"):
     """The orthogonal drawing, squeezed. Same arguments and return shape as
     build_orthogonal_layout; call it only after check_planar_topology.
 
@@ -790,6 +846,15 @@ def build_compact_layout(n, edges, constraints=None, border=None):
     a port or a source does at the edge of a circuit. Pinning their nodes
     only brings each node to the border somewhere. It ranks with the pins.
 
+    `prefer` says what a smaller drawing is worth:
+
+        "shape"     nothing that changes how the figure reads: it gets no
+                    wider, no taller, and no node gains a bend
+        "balanced"  a bend costs a grid point
+        "compact"   size comes first and bends are free
+
+    Pins rank first whichever it is.
+
     report["compact"] is (area before, area after) when the search found
     something better, and absent when the orthogonal drawing stands.
     report["border"] is [(side, edge id, met)] when `border` was given and the
@@ -800,6 +865,9 @@ def build_compact_layout(n, edges, constraints=None, border=None):
     pairs = [(side, (min(by_id[i].u, by_id[i].v), max(by_id[i].u, by_id[i].v)))
              for side, ids in sorted((border or {}).items()) for i in ids]
     candidates = orthogonal_candidates(n, edges, constraints)
+    if prefer not in PREFER:
+        raise ValueError(f"unknown preference {prefer!r}; expected one of "
+                         f"{', '.join(PREFER)}")
     start = min(candidates, key=lambda d: _key(
-        cons, _rows_of(*d[:3], cons.bottom), d[3], pairs))
-    return compact(n, edges, constraints, start, border)
+        cons, _rows_of(*d[:3], cons.bottom), d[3], pairs, PREFER[prefer]))
+    return compact(n, edges, constraints, start, border, prefer)

@@ -145,10 +145,49 @@ and not only a bar. What it finds replaces the construction's drawing only if:
 - it keeps every convention below. The ground stays a rail along the bottom,
   which is what keeps a ladder a ladder.
 
-A drawing the same size is never swapped for a tidier one. On random circuits of
+A drawing the same size is never swapped for a tidier one. It is only trimmed:
+a wire longer than it needs to be is shortened, so a part hanging from the top
+of the figure is pulled down beside the rail it joins. On random circuits of
 five to eleven parts the figures come out about a fifth smaller. Like the rest,
 the search is a count of steps and not a clock: a netlist always draws the same
 figure.
+
+### Choosing shape or size
+
+`prefer` says what a smaller figure is worth. It matters only where the layout
+is worked out for you.
+
+| `prefer=` | what it does |
+|---|---|
+| `"shape"` | keeps the figure as the construction drew it: never wider, never taller, no wire bent that was straight. It is squeezed only where that costs nothing |
+| `"balanced"` | the default: a bend is taken only when it saves more than one grid square |
+| `"compact"` | the smallest figure, whatever it does to the wires |
+
+Eight parts in parallel are a row of nine. `"shape"` keeps the row:
+
+```python draw
+from circuit_diagram import draw
+
+bank = [('V', 'V1', ('a', 'b'), 'V_s')] + [
+    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 9)]
+
+draw(bank, path="shape.svg", prefer="shape")
+```
+
+The default runs a rail through the middle and hangs four on each side, which
+is smaller:
+
+```python draw
+from circuit_diagram import draw
+
+bank = [('V', 'V1', ('a', 'b'), 'V_s')] + [
+    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 9)]
+
+draw(bank, path="balanced.svg")
+```
+
+The conventions below come first whichever you choose: with a ground, a ladder
+stays a ladder even under `"compact"`.
 
 ## Conventions
 

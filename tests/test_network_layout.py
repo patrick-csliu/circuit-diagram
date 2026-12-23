@@ -453,3 +453,38 @@ def test_parts_in_parallel_stay_side_by_side():
     _circuit, placed = _placed(netlist)
     assert _rows(placed) == [0.0, 3.0]
     assert all(p.start.x == p.end.x for n, p in placed.items() if n[0] in 'VR')
+
+
+# --- what a smaller figure is worth -----------------------------------------
+
+BANK = [('V', 'V1', ('a', 'b'), None)] + [
+    ('R', f'R{k}', ('a', 'b'), None) for k in range(8)]
+
+
+def _cells(figure):
+    xs = [v for p in figure.placements.values() for v in (p.start.x, p.end.x)]
+    ys = [v for p in figure.placements.values() for v in (p.start.y, p.end.y)]
+    return (max(xs) - min(xs)) / 3 + 1, (max(ys) - min(ys)) / 3 + 1
+
+
+def test_prefer_says_what_a_smaller_figure_is_worth():
+    """Eight parts in parallel are a row of nine. `shape` keeps the row;
+    the default folds it round a middle rail, which is smaller."""
+    shape, balanced, compact = (Diagram(BANK, prefer=p)
+                                for p in ("shape", "balanced", "compact"))
+    for figure in (shape, balanced, compact):
+        assert figure.problems() == []
+    assert _cells(shape) == (9, 2)
+    area = lambda f: _cells(f)[0] * _cells(f)[1]
+    assert area(compact) <= area(balanced) < area(shape)
+    assert Diagram(BANK).placements.keys() == balanced.placements.keys()
+
+
+def test_prefer_is_checked_even_where_it_is_not_used():
+    with pytest.raises(ValueError, match="'shape', 'balanced', 'compact'"):
+        Diagram(BANK, prefer="tidy")
+    placed = {'V1': '(0,0)-(0,3)', **{f'R{k}': f'({3 * k + 3},0)-({3 * k + 3},3)'
+                                      for k in range(8)}}
+    with pytest.raises(ValueError, match="prefer"):
+        Diagram(BANK, placed, prefer="tidy")
+    assert Diagram(BANK, placed, prefer="compact").problems() == []

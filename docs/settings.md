@@ -17,6 +17,7 @@ With a `Diagram`, the first group is given to `Diagram(...)` and the second to
 | setting | default | does |
 |---|---|---|
 | `placement` | worked out | where the parts go: [pictures](placement.md) |
+| `prefer` | `"balanced"` | for an automatic layout, keep the shape or make it small: [pictures](placement.md#choosing-shape-or-size) |
 | `component_scale` | `1` | shorter wires, same symbols: [below](#component_scale-and-scale) |
 | `label_sides` | right or above | which side a label sits on: [pictures](annotations.md#where-a-label-sits) |
 | `label_offsets` | none | moves a label by hand: [pictures](annotations.md#when-a-label-would-land-on-something) |

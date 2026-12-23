@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from ._engine import (Constraints, build_compact_layout,
                       check_planar_topology, set_search_level,
                       verify_drawing)
-from .autoplace import GND_STUB, PITCH, LayoutError
+from .autoplace import GND_STUB, PITCH, LayoutError, check_preference
 from .model import Circuit
 from .place import ends, fresh
 from .topology import NetGraph, PlanarityError, net_graph
@@ -413,7 +413,7 @@ class _Drawn:
     routed: list
 
 
-def _draw(circuit: Circuit) -> _Drawn:
+def _draw(circuit: Circuit, prefer: str = "balanced") -> _Drawn:
     """The layout, chosen and transcribed. See :func:`solve`."""
     graph = net_graph(circuit)          # also refuses anything over two pins
     refuse_self_loops(graph)
@@ -446,7 +446,7 @@ def _draw(circuit: Circuit) -> _Drawn:
         at = {graph.edges[j][0]: i for i, j in enumerate(order)}
         border = dict(zip(("left", "right"), ([at[name]] for name in wanted)))
         grid, blobs, routed, report = build_compact_layout(
-            len(nets), edges, cons, border)
+            len(nets), edges, cons, border, prefer)
         columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
                    for e in routed}
         score = (_unmet(wanted, columns, grid) + len(report.get("warnings", ())),
@@ -700,7 +700,8 @@ def _as_placed(pieces: list[list[str]], placement: dict) -> list[list[str]]:
     return out
 
 
-def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
+def solve(circuit: Circuit, placement: dict | None = None,
+          prefer: str = "balanced") -> dict[str, str]:
     """Place every component in ``circuit`` from its topology alone.
 
     Returns the mapping :func:`circuit_diagram.parse_placement` wants, with
@@ -719,11 +720,16 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
     ``placement`` holds what a caller placed by hand in a figure of several
     circuits: a circuit with something in it is worked out around that, by
     :mod:`circuit_diagram.autoplace`, and is not turned.
+
+    ``prefer`` says what the compact search may give up for a smaller figure:
+    ``"shape"`` nothing -- no wider, no taller, no wire bent that was straight;
+    ``"balanced"`` a bend for more than a cell; ``"compact"`` anything.
     """
+    check_preference(prefer)
     parts = pieces(circuit)
     placement = placement or {}
     if len(parts) < 2:
-        return _draw(circuit).placement
+        return _draw(circuit, prefer).placement
     if placement:
         parts = _as_placed(parts, placement)
 
@@ -736,7 +742,7 @@ def solve(circuit: Circuit, placement: dict | None = None) -> dict[str, str]:
             from .autoplace import solve as around
             drawn, facing = around(sub, given), False
         else:
-            drawn = _draw(sub).placement
+            drawn = _draw(sub, prefer).placement
             drawn, facing = _facing_partner(circuit, names, drawn, set(out))
         if right is None:
             left = 0.0

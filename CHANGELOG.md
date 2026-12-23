@@ -8,6 +8,8 @@ What changed for someone who uses the package. New entries go on top.
   searched for a tighter arrangement after it is laid out. Circuits with no
   regular pattern come out about a fifth smaller; ladders, grids and parts in
   parallel keep their shape. A figure may be arranged differently from before.
+- **`prefer`**: `draw(netlist, prefer="shape")` keeps rows of parts as they
+  are laid out, and `prefer="compact"` makes the figure as small as it can.
 
 ## 0.1.0 — 2026-12-23
 
