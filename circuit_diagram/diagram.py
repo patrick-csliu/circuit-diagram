@@ -42,6 +42,7 @@ class Diagram:
 
     ``label_sides`` moves individual labels off their default side;
     ``annotations`` are anchored by component name, never by coordinate.
+    ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
@@ -49,7 +50,7 @@ class Diagram:
                  annotations=(), text=None,
                  label_styles: dict | None = None,
                  label_offsets: dict | None = None,
-                 component_scale: float = 1.0) -> None:
+                 component_scale: float = 1.0, parts=None) -> None:
         if placement is not None and not hasattr(placement, "keys"):
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
@@ -65,7 +66,7 @@ class Diagram:
         #: those are looked up again at each scale, and saved as written.
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
-        self.circuit: Circuit = parse_netlist(netlist)
+        self.circuit: Circuit = parse_netlist(netlist, parts)
         placement, self.boxes = split(resolved(placement, self.circuit))
         self._filled: set[str] = set()
         named = set(placement or ())
@@ -136,7 +137,7 @@ class Diagram:
         point instead, as one placed by hand is, so the stem stays full length
         at any scale and a saved file holds only the point."""
         solved = {n: text.split(")-(")[0] + ")"
-                  if n in self.circuit.components
+                  if ")-(" in text and n in self.circuit.components
                   and self.circuit[n].type.hang else text
                   for n, text in solved.items()}
         self.placements = parse_placement(solved, self.circuit)
@@ -344,7 +345,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
          label_sides: dict[str, str] | None = None, annotations=(),
          text=None, label_styles: dict | None = None,
          label_offsets: dict | None = None, component_scale: float = 1.0,
-         schematic_path=None, scale: float | None = None,
+         parts=None, schematic_path=None, scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
          grid: bool = False) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
@@ -374,7 +375,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       label_sides=label_sides, annotations=annotations,
                       text=text, label_styles=label_styles,
                       label_offsets=label_offsets,
-                      component_scale=component_scale)
+                      component_scale=component_scale, parts=parts)
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
     if path is not None:

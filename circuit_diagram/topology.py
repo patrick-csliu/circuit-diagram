@@ -69,6 +69,29 @@ class NetGraph:
         return out
 
 
+def _check_room(comp) -> None:
+    """Refuse a user's own part that the solvers' grid has no room for.
+
+    Both put parts on a grid of ``autoplace.PITCH``: one lies along a single
+    cell, with another possibly one cell to its side. Every built-in symbol fits.
+    """
+    from .autoplace import PITCH
+
+    if comp.type.art is None or len(comp.type.pins) > 2:
+        return
+    # A one-pin part stands in the cell its net borders, clear of the far side.
+    along = PITCH if len(comp.type.pins) == 2 else PITCH - 0.5
+    across = PITCH - 0.5
+    for what, size, room in (("long", comp.type.body, along),
+                             ("across", 2 * comp.type.across, across)):
+        if size > room + 1e-6:
+            raise TopologyError(
+                f"{comp.name}: a {comp.type.name} is {size:.3g} grid units "
+                f"{what}, and automatic placement has room for {room:g}. Place "
+                f"the whole circuit by hand, with more space around it, or make "
+                f"the part smaller.")
+
+
 def net_graph(circuit: Circuit) -> NetGraph:
     """Build the graph the planarity test and the layout both work on.
 
@@ -77,6 +100,7 @@ def net_graph(circuit: Circuit) -> NetGraph:
     """
     graph = NetGraph(vertices=list(circuit.nets))
     for comp in circuit.placeable:
+        _check_room(comp)
         nodes = [n for n in comp.nodes if n is not None]
         if len(nodes) == 1:
             graph.pendants.append((comp.name, nodes[0]))

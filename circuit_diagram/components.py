@@ -98,6 +98,8 @@ class ComponentType:
     body: float = BODY_LENGTH
     #: For a one-pin symbol placed at a point: where its far end is from there.
     hang: tuple[float, float] | None = None
+    #: The user's own shape, a ``part.Part``, where the type has one.
+    art: object = field(default=None, compare=False)
 
     @property
     def required_pins(self) -> tuple[str, ...]:
@@ -209,12 +211,21 @@ TYPES: dict[str, ComponentType] = {
 PLACE_ONLY = frozenset({"wire"})
 
 
-def get(type_name: str) -> ComponentType:
-    """Look up a component type, raising a helpful error if unknown."""
+def get(type_name: str,
+        own: dict[str, ComponentType] | None = None) -> ComponentType:
+    """Look up a component type, raising a helpful error if unknown.
+
+    ``own`` are the types a figure's ``parts=`` added. They are looked up first,
+    which is how a part takes over a built-in type's shape.
+    """
+    own = own or {}
+    if type_name in own:
+        return own[type_name]
     try:
         return TYPES[type_name]
     except KeyError:
-        known = ", ".join(sorted(t for t in TYPES if t not in PLACE_ONLY))
+        known = ", ".join(sorted({*own, *TYPES} - PLACE_ONLY))
         raise KeyError(
-            f"unknown component type {type_name!r}; known types: {known}"
+            f"unknown component type {type_name!r}; known types: {known}. "
+            f"To use one of your own, give it to the figure with parts=[...]"
         ) from None

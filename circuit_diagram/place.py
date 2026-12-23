@@ -268,8 +268,9 @@ def _spec_placements(name: str, spec, comp: Component) -> dict[str, Placement]:
 def _check_length(comp: Component, start: Point, end: Point) -> None:
     """A segment must be long enough to hold the symbol's fixed-length body."""
     # A one-pin marker -- a ground, a tap -- hangs off a single point, so its
-    # segment is a stub whose length says only which way the symbol faces.
-    if len(comp.type.pins) == 1:
+    # segment is a stub whose length says only which way the symbol faces. One
+    # of the user's own is drawn whole at the far end of it.
+    if len(comp.type.pins) == 1 and comp.type.art is None:
         return
     length = start.distance(end)
     if length + EPS < comp.type.body:

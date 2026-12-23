@@ -97,6 +97,8 @@ class Circuit:
 
     components: dict[str, Component] = field(default_factory=dict)
     nets: dict[str, Net] = field(default_factory=dict)
+    #: The types this figure's ``parts=`` added, by name.
+    types: dict[str, ComponentType] = field(default_factory=dict)
 
     @property
     def relations(self) -> list[Component]:
@@ -206,12 +208,17 @@ def _check_nodes(
     return nodes
 
 
-def parse_netlist(rows) -> Circuit:
+def parse_netlist(rows, parts=None) -> Circuit:
     """Build a :class:`Circuit` from netlist tuples.
+
+    ``parts`` are component types of the user's own, as
+    :class:`~circuit_diagram.part.Part` objects.
 
     Raises :class:`NetlistError` with a message naming the offending row.
     """
-    circuit = Circuit()
+    from .part import types_of
+
+    circuit = Circuit(types=types_of(parts))
 
     for index, row in enumerate(rows, start=1):
         type_name, name, raw_nodes, label = _check_row(row, index)
@@ -223,7 +230,7 @@ def parse_netlist(rows) -> Circuit:
                 f"without changing topology."
             )
         try:
-            ctype = components.get(type_name)
+            ctype = components.get(type_name, circuit.types)
         except KeyError as exc:
             raise NetlistError(f"netlist row {index}: {exc.args[0]}") from None
 

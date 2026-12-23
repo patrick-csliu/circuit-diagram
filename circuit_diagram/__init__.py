@@ -26,6 +26,7 @@ from .components import TYPES as COMPONENT_TYPES
 from .annotate import Coupling, Current, Mesh, Note, Voltage
 from .box import Box
 from .opamp import OpAmp
+from .part import Part, PartError
 from .autoplace import LayoutError
 from .diagram import Diagram, draw
 from .layout import Drawing
@@ -48,6 +49,8 @@ __all__ = [
     # annotations
     "Voltage", "Mesh", "Current", "Note", "Coupling",
     "OpAmp", "Switch",
+    # component types of your own
+    "Part",
     # dressing and layout
     "TextStyle", "Box",
     # debugging a placement
@@ -61,6 +64,7 @@ __all__ = [
     # errors
     "NetlistError", "PlacementError", "ValidationError", "SchematicError",
     "TopologyError", "PlanarityError", "LayoutError", "RoutingError",
+    "PartError",
     # reference
     "COMPONENT_TYPES",
 ]

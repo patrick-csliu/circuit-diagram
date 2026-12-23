@@ -126,13 +126,19 @@ def junction_points(circuit: Circuit,
     return [rep[k] for k, n in counts.items() if n >= 3]
 
 
-def default_side(placement: Placement) -> str:
+def default_side(placement: Placement, comp: Component | None = None) -> str:
     """Where a label sits when the caller does not say.
 
     Vertical components take a label beside them, horizontal ones above -- which
-    is what the book does wherever nothing else is competing for the space.
+    is what the book does wherever nothing else is competing for the space. A
+    one-pin part of the user's own has nothing beyond it, so its label goes on
+    the way it points: over a supply arrow.
     """
     dx, dy = placement.end - placement.start
+    if comp is not None and comp.type.art is not None and comp.type.hang:
+        if abs(dy) >= abs(dx):
+            return "above" if dy < 0 else "below"
+        return "left" if dx < 0 else "right"
     return "right" if abs(dy) >= abs(dx) else "above"
 
 
@@ -209,6 +215,12 @@ def place_label(comp: Component, placement: Placement, side: str,
     cx = (placement.start.x + placement.end.x) / 2.0
     cy = (placement.start.y + placement.end.y) / 2.0
     clear = across_half(comp) + gap
+    if comp.type.art is not None:
+        # Its size along the axis is its own too, and may be the larger.
+        along, across = _along_half(comp, placement), across_half(comp)
+        ux, uy = abs(math.cos(placement.angle)), abs(math.sin(placement.angle))
+        clear = gap + (ux * along + uy * across if side in ("left", "right")
+                       else uy * along + ux * across)
 
     if side == "right":
         ax, ay = cx + clear, cy
@@ -410,10 +422,18 @@ def _hits(a: Box_, b: Box_, eps: float = 1e-6) -> bool:
             and a[1] < b[3] - eps and b[1] < a[3] - eps)
 
 
+def _along_half(comp: Component, placement: Placement) -> float:
+    """Half a symbol's extent along its axis, leads excluded. A symbol hanging
+    from a point is measured with its stem, which is all there is to it."""
+    if comp.type.art is not None:
+        return (placement.length if comp.type.hang else comp.type.body) / 2.0
+    stops = lead_stop(comp)
+    return max(stops) if stops and any(stops) else across_half(comp)
+
+
 def _body_box(comp: Component, placement: Placement) -> Box_:
     """An upright box around a component's symbol, leads excluded."""
-    stops = lead_stop(comp)
-    along = max(stops) if stops and any(stops) else across_half(comp)
+    along = _along_half(comp, placement)
     across = across_half(comp)
     ux = math.cos(placement.angle)
     uy = math.sin(placement.angle)
@@ -550,7 +570,9 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             if name in run_out:
                 prims = [replace(p, stroke=run_out[name]) for p in prims]
         else:
-            builder = symbols.BUILDERS.get(comp.type.name)
+            # A type of the user's own, or a built-in one they gave a new shape.
+            builder = (comp.type.art.draw if comp.type.art is not None
+                       else symbols.BUILDERS.get(comp.type.name))
             if builder is None:
                 drawing.skipped.append(f"{name} ({comp.type.name})")
                 continue
@@ -581,7 +603,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 fixed = True
             else:
                 side = label_sides.get(
-                    name, coil_sides.get(name, default_side(placement)))
+                    name, coil_sides.get(name, default_side(placement, comp)))
                 if name in coil_sides and name not in label_sides:
                     turned[name] = place_label(comp, placement,
                                                _OPPOSITE[side], style)

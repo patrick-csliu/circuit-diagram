@@ -806,29 +806,52 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
     everywhere += [x for rail in span.values() for lo_hi in rail.values()
                    for x in lo_hi]
     centre = (min(everywhere) + max(everywhere)) / 2.0 if everywhere else 0.0
+    taken: set = set()
     for name, net in graph.pendants:
         rail = rails.of[net]
         y = y_of[rail]
-        below = {cols[n] * PITCH for n, (u, v) in orig.items()
-                 if n not in rails.inside and net in (u, v)
-                 and y_of[rails.of[v if u == net else u]] > y}
+        comp = circuit.components[name]
+        own = comp.type.art is not None             # faces a way of its own
+        dx, dy = comp.type.hang if own else (0.0, GND_STUB)
         xs = at[rail][net] or [span[rail][net][0]]
-        spots = [x for x in xs if x not in below] \
-            or [(p + q) / 2.0 for p, q in zip(xs, xs[1:]) if q - p > 1e-9]
+        first, last = order_of[rail][0], order_of[rail][-1]
+        if dx:                                      # out past the rail's end
+            x = xs[-1] if dx > 0 else xs[0]
+            if net != (last if dx > 0 else first) or (x, dx > 0) in taken:
+                raise LayoutError(
+                    f"{name} has nowhere to go: its net has something on that "
+                    f"side already. Place the circuit by hand.")
+            taken.add((x, dx > 0))
+            out[name] = f"({x:g},{y:g})"
+            continue
+        # The columns where something already leaves the way it hangs.
+        side = 1.0 if dy > 0 else -1.0
+        blocked = {cols[n] * PITCH for n, (u, v) in orig.items()
+                   if n not in rails.inside and net in (u, v)
+                   and (y_of[rails.of[v if u == net else u]] - y) * side > 0}
+        blocked |= {x for x, way in taken if way == (net, side)}
+        spots = [x for x in xs if x not in blocked] \
+            or [(p + q) / 2.0 for p, q in zip(xs, xs[1:])
+                if q - p > 1e-9 and (p + q) / 2.0 not in blocked]
         drop = GND_STUB
         if not spots:
-            order = order_of[rail]
-            if net == order[-1]:
+            if net == last:
                 spots = [xs[-1] + PITCH / 2.0]
-            elif net == order[0]:
+            elif net == first:
                 spots = [xs[0] - PITCH / 2.0]
             if spots:
                 out[f"W_{name}_side"] = _segment((xs[0], y), (spots[0], y))
+            elif own:
+                raise LayoutError(
+                    f"{name} has nowhere to go: something already runs the way "
+                    f"it faces. Place the circuit by hand.")
             else:
                 spots, drop = xs, -GND_STUB
         x = min(spots, key=lambda q: (abs(q - centre), -q))
-        comp = circuit.components[name]
-        if comp.type.behaviour == "tap":
+        if own:
+            taken.add((x, (net, side)))
+            out[name] = f"({x:g},{y:g})"
+        elif comp.type.behaviour == "tap":
             # A tap is a point: the ground's drop as a wire, the tap at its end.
             out[f"W_{name}_lead"] = _segment((x, y), (x, y + drop))
             out[name] = f"({x:g},{y + drop:g})"

@@ -252,7 +252,17 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             out[f"{wire}net{nets[node]}_{i}"] = seg(a, b)
 
     centre = (grid.width - 1) / 2.0
+    taken: set = set()
     for name, net in graph.pendants:
+        if circuit.components[name].type.art is not None:
+            dx, dy = circuit.components[name].type.hang
+            way = ((dx > 0) - (dx < 0), (dy > 0) - (dy < 0))
+            (x, y), lead = _spot(name, blobs[index[net]].points, attached[net],
+                                 drawn, centre, way, taken)
+            if lead is not None:
+                out[f"{wire}{name}_side"] = seg(lead, (x, y))
+            out[name] = f"({x * PITCH:g},{y * PITCH:g})"
+            continue
         top, drop = _stub(blobs[index[net]].points, attached[net], drawn,
                           centre)
         if name in taps:
@@ -295,6 +305,53 @@ def _leaves_downward(point, drawn) -> bool:
         if x1 == x2 == x and min(y1, y2) <= y < max(y1, y2):
             return True
     return False
+
+
+def _leaves(point, drawn, way) -> bool:
+    """Does any drawn segment run from ``point``, or through it, that way?"""
+    x, y = point
+    ux, uy = way
+    for a, b in drawn:
+        for (x1, y1), (x2, y2) in ((a, b), (b, a)):
+            along = (x2 - x) * ux + (y2 - y) * uy
+            start = (x1 - x) * ux + (y1 - y) * uy
+            if (along > 0 and start <= 0
+                    and (x2 - x) * uy == (y2 - y) * ux
+                    and (x1 - x) * uy == (y1 - y) * ux):
+                return True
+    return False
+
+
+def _spot(name: str, points, junctions, drawn, centre: float, way, taken):
+    """Where a one-pin part of the user's own goes, facing ``way``.
+
+    The rule :func:`_stub` follows, for any direction: a junction with nothing
+    already running that way, the furthest that way, and of those the nearest
+    the figure's centre. If every junction has something there, midway along a
+    bare stretch of the net's own wire; and failing that, off a short lead to
+    one side. Returns the spot, and the point its lead starts from if it has one.
+    """
+    ux, uy = way
+    bare = {((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+            for a, b in zip(points, points[1:])
+            if (b[0] - a[0]) * ux + (b[1] - a[1]) * uy == 0}
+    for spots in (junctions or set(points), bare):
+        free = [p for p in spots
+                if (p, way) not in taken and not _leaves(p, drawn, way)]
+        if free:
+            spot = min(free, key=lambda p: (-(p[0] * ux + p[1] * uy),
+                                            abs(p[0] - centre), -p[0], p[1]))
+            taken.add((spot, way))
+            return spot, None
+    for aside in ((-uy, -ux), (uy, ux)):
+        for x, y in sorted(set(points)):
+            spot = (x + aside[0] / 2.0, y + aside[1] / 2.0)
+            if (spot, way) not in taken and not _leaves((x, y), drawn, aside):
+                taken.add((spot, way))
+                return spot, (x, y)
+    raise LayoutError(
+        f"{name} has nowhere to go: every place on its net already has "
+        f"something running the way it faces. Place the circuit by hand.")
 
 
 def _stub(points, junctions, drawn, centre: float):
@@ -420,6 +477,10 @@ def _pieces(circuit: Circuit) -> list[list[str]]:
     circuits, one reference", so a net that only holds them together is cut --
     one ``gnd`` to each piece, in netlist order.
     """
+    if circuit.behaving("supply"):
+        apart = _apart_at_marks(circuit)
+        if apart is not None:
+            return apart
     parts = [c for c in circuit.placeable if c.type.behaviour != "ground"]
     grounds = circuit.behaving("ground")
     ground_nets = {n for c in grounds for n in c.nodes if n is not None}
@@ -478,12 +539,49 @@ def _pieces(circuit: Circuit) -> list[list[str]]:
     return settled if settled is not None else whole
 
 
+def _apart_at_marks(circuit: Circuit) -> list[list[str]] | None:
+    """The circuits a netlist with supply symbols falls into, or ``None``.
+
+    A supply is a mark like a ground: several on one net say it is one net with
+    no wire between. So every marked net is cut, and if that leaves separate
+    circuits with exactly one mark for each of them on every net they share,
+    that is what the figure shows.
+    """
+    marks = circuit.behaving("ground", "supply")
+    marked = {n for c in marks for n in c.nodes if n is not None}
+    parts = [c for c in circuit.placeable if c not in marks]
+    pieces: list[tuple[list[str], set[str]]] = []       # names, nets inside
+    for comp in parts:
+        nets = {n for n in comp.nodes if n is not None} - marked
+        joined = [p for p in pieces if p[1] & nets]
+        merged = ([n for p in joined for n in p[0]] + [comp.name],
+                  set().union(nets, *(p[1] for p in joined)))
+        pieces = [p for p in pieces if p not in joined] + [merged]
+    if len(pieces) < 2:
+        return None
+    order = {c.name: i for i, c in enumerate(circuit.placeable)}
+    out = sorted((sorted(names, key=order.get) for names, _ in pieces),
+                 key=lambda names: order[names[0]])
+    for net in marked:
+        here = [names for names in out
+                if any(net in circuit[n].nodes for n in names)]
+        on = [c.name for c in marks if net in c.nodes]
+        if len(here) == 1:
+            here[0].extend(on)
+        elif len(here) == len(on):
+            for names, name in zip(here, on):
+                names.append(name)
+        else:
+            return None
+    return out
+
+
 def _sub_circuit(circuit: Circuit, names: list[str]) -> Circuit:
     from .model import parse_netlist
     chosen = set(names)
     return parse_netlist([[c.type.name, c.name, list(c.nodes), c.label]
                           for c in circuit.components.values()
-                          if c.name in chosen])
+                          if c.name in chosen], circuit.types)
 
 
 def _shift(placement: dict[str, str], dx: float, tag: str,
@@ -549,6 +647,8 @@ def _facing_partner(circuit: Circuit, names: list[str], placement,
     kinds = {circuit[n].type.behaviour for n in names}
     nets = {net for n in names for net in circuit[n].nodes}
     sideways = not kinds & {"source", "port", "grey port"}
+    if any(circuit[n].type.art and circuit[n].type.hang for n in names):
+        return placement, False             # drawn to face one way only
     upside = "ground" not in kinds and not nets & {"0", "gnd", "GND"}
 
     def score(turn) -> tuple:
