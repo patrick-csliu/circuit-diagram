@@ -1,7 +1,7 @@
 # Vendored: `circuitdraw`
 
 A **verbatim copy** of the `circuitdraw` package from `circuit-diagram-network`, a
-separate project by the same author, under the same MIT license as this one. First taken 2026-09-15 and last re-synced 2026-09-17.
+separate project by the same author, under the same MIT license as this one. First taken 2026-09-15 and last re-synced 2026-12-24.
 
 Nothing in this directory is edited — not for style, not to fix
 a bug we hit here. A bug found here is fixed *there*, and then re-synced. That
@@ -18,6 +18,14 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   Wheatstone bridge, the lattice) could never be a ladder and fell back to a 4×4
   staircase. Rows are now also laid out in the direction a pinned member needs.
   Every public name used here is unchanged; the new parameters are optional.
+- **2026-12-24** — `compact.py`, the compact search, and `build_compact_layout`.
+  The construction builds a drawing out of rows; measured against the provably
+  smallest drawing of 160 random topologies it was 29% too large. The search
+  works on the model itself - a node is any connected region - starting from
+  the construction's drawing, and replaces it only with a smaller one that
+  passes the verifier. `visibility.py` gains `SEARCH_LEVEL`, the level's name.
+  This package now calls `build_compact_layout` in place of
+  `build_orthogonal_layout`.
 
 ## Re-sync
 
@@ -49,7 +57,7 @@ Every import inside these modules is relative, so the copy needs no edits at all
 |---|---|
 | `check_planar_topology` | the planarity gate, with a Kuratowski certificate |
 | `Constraints` | ground at the bottom, ports at the borders |
-| `build_orthogonal_layout` | the drawing |
+| `build_compact_layout` | the drawing: the construction's, then squeezed |
 | `set_search_level` | how hard to search for a tight one |
 | `verify_drawing` | an independent check, used by the tests |
 

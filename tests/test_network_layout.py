@@ -410,3 +410,46 @@ def test_a_k4_with_its_source_pinned_left_is_still_a_ladder(build):
             if n in circuit.components and p.start.y == p.end.y]
     assert flat, "at least one component lies flat: a ladder, not a staircase"
     assert max(xs) - min(xs) <= 6 and max(ys) - min(ys) <= 6
+
+
+# --- regions of any shape (the compact search) --------------------------------
+
+def test_a_region_becomes_the_wires_it_is_made_of():
+    """The compact search makes a net any connected shape, and lists its points
+    as a walk that comes back on itself. Each straight stretch is one wire."""
+    from circuit_diagram.network_layout import _region_runs
+    assert _region_runs([(0, 0)]) == []
+    assert _region_runs([(0, 0), (1, 0), (2, 0)]) == [((0, 0), (2, 0))]
+    assert _region_runs([(2, 0), (2, 1), (3, 1)]) == [((2, 1), (3, 1)),
+                                                      ((2, 0), (2, 1))]
+    # A T, walked out along the bar and back to go down the stem.
+    tee = [(0, 0), (1, 0), (2, 0), (1, 0), (1, 1), (1, 2)]
+    assert _region_runs(tee) == [((0, 0), (2, 0)), ((1, 0), (1, 2))]
+    # A cross: wires that only cross are not joined, so the upright one is cut
+    # where the flat one passes through.
+    cross = [(0, 1), (1, 1), (2, 1), (1, 1), (1, 0), (1, 1), (1, 2)]
+    assert _region_runs(cross) == [((0, 1), (2, 1)), ((1, 0), (1, 1)),
+                                   ((1, 1), (1, 2))]
+
+
+def test_an_irregular_circuit_is_drawn_smaller_and_still_right():
+    """Seven nets and ten parts with no pattern to them: the construction's
+    drawing is 7 x 3, and the compact search fits it in 5 x 3."""
+    pairs = [(1, 6), (1, 6), (0, 6), (1, 5), (3, 5), (3, 5), (4, 6), (2, 4),
+             (3, 6), (3, 6)]
+    circuit = parse_netlist(_netlist([(f'n{u}', f'n{v}') for u, v in pairs]))
+    placed = parse_placement(solve(circuit), circuit)
+    assert not problems(circuit, placed)
+    xs = [v for p in placed.values() for v in (p.start.x, p.end.x)]
+    ys = [v for p in placed.values() for v in (p.start.y, p.end.y)]
+    assert (max(xs) - min(xs) + 3) * (max(ys) - min(ys) + 3) <= 15 * 9
+    for name, p in placed.items():
+        assert p.start.x == p.end.x or p.start.y == p.end.y, name
+
+
+def test_parts_in_parallel_stay_side_by_side():
+    netlist = [('V', 'V1', ('a', 'b'), None)] + [
+        ('R', f'R{k}', ('a', 'b'), None) for k in range(4)]
+    _circuit, placed = _placed(netlist)
+    assert _rows(placed) == [0.0, 3.0]
+    assert all(p.start.x == p.end.x for n, p in placed.items() if n[0] in 'VR')

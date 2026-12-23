@@ -170,7 +170,7 @@ before accepting a re-sync:
 1. run the unit tests, which include the 336-circuit corpus;
 2. build the gallery before and after, and look at every figure that changed.
 
-The package calls only public engine names — `build_orthogonal_layout`,
+The package calls only public engine names — `build_compact_layout`,
 `check_planar_topology`, `Constraints`, `set_search_level`, `verify_drawing` —
 so an upstream change that keeps those signatures needs no change here.
 

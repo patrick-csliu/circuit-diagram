@@ -131,6 +131,25 @@ network draws as an R×C grid, by the same rule. The figure gallery shows both �
 `out/topologies/ladder.svg` and the grids beside it, built by
 `python figures/build.py` (see [development.md](development.md#circuit-diagram-tests)).
 
+## Then it is squeezed
+
+The construction builds a figure out of rows, which suits a ladder and wastes
+room on a circuit with no pattern to it: a chain that could turn a corner is
+drawn straight, and the corner stays empty. So the engine then searches for a
+smaller drawing of the same circuit, in which a net may be any connected shape
+and not only a bar. What it finds replaces the construction's drawing only if:
+
+- it passes the same independent check;
+- it is **smaller**, by more than the bends it adds to the wires — so parts in
+  parallel stay side by side, and are not folded into a block to save a cell;
+- it keeps every convention below. The ground stays a rail along the bottom,
+  which is what keeps a ladder a ladder.
+
+A drawing the same size is never swapped for a tidier one. On random circuits of
+five to eleven parts the figures come out about a fifth smaller. Like the rest,
+the search is a count of steps and not a clock: a netlist always draws the same
+figure.
+
 ## Conventions
 
 Each is a *preference*: one that cannot be met is dropped, never fatal. Rule 1

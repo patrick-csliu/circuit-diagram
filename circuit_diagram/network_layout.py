@@ -20,6 +20,11 @@ here is a transcription, not a translation:
     the bottom pin        -> the ground convention
     the left/right pins   -> the port convention
 
+The construction's drawing is then squeezed by the engine's compact search,
+which keeps it unless it finds a smaller one. There a net may be any connected
+shape - an L, a T - so :func:`_region_runs` turns a region into wires, and a
+component may be asked for by name to stand on a border.
+
 **The engine is never modified**, and ``octilinear`` is never called, so no
 segment in a figure is ever diagonal.
 
@@ -31,7 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ._engine import (Constraints, build_orthogonal_layout,
+from ._engine import (Constraints, build_compact_layout,
                       check_planar_topology, set_search_level,
                       verify_drawing)
 from .autoplace import GND_STUB, PITCH, LayoutError
@@ -252,7 +257,7 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
         attached[nets[edge.v]].add(tuple(path[-1]))
 
     for node, blob in blobs.items():
-        for i, (a, b) in enumerate(_straight_runs(blob.points)):
+        for i, (a, b) in enumerate(_region_runs(blob.points)):
             drawn.append((a, b))
             add(f"{wire}net{nets[node]}_{i}", seg(a, b))
 
@@ -298,26 +303,40 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     return out
 
 
-def _straight_runs(points: list[tuple[int, int]]):
-    """A bar, split into the straight segments it is actually made of.
+def _region_runs(points: list[tuple[int, int]]):
+    """A node's region as the straight wires it is made of.
 
-    A bar used to be a single horizontal run, and joining its first point to its
-    last was the same thing. It is not any more: the contraction pass expands a
-    contracted row into sub-bars, and a bar can come back vertical or bent --
-    ``[(2,0), (2,1), (3,1)]`` is an L. Joining first to last would draw that as
-    a *diagonal*, which is not a shape this art has.
+    The engine lists a region's points as a walk: each next to the one before.
+    A bar is a single run. A region may also be an L, a T or a comb -- the
+    compact search makes any connected shape -- and then the walk turns, and
+    comes back through points it has passed. So the walk's steps are taken as a
+    set of unit edges, and those are joined into the longest straight wires:
+    every flat run whole, and every upright run cut where a flat one passes
+    through it. A wire that only *crosses* another is not joined to it, so one
+    of the two has to end there.
     """
-    runs = []
-    start = 0
-    for i in range(1, len(points)):
-        nxt = points[i + 1] if i + 1 < len(points) else None
-        if nxt is not None:
-            a, b, c = points[start], points[i], nxt
-            if (a[0] == b[0] == c[0]) or (a[1] == b[1] == c[1]):
-                continue                       # still going the same way
-        runs.append((points[start], points[i]))
-        start = i
-    return runs
+    steps = {(min(p, q), max(p, q)) for p, q in zip(points, points[1:]) if p != q}
+    flat = sorted((p, q) for p, q in steps if p[1] == q[1])
+    upright = sorted(((p[1], p[0]), (q[1], q[0])) for p, q in steps
+                     if p[0] == q[0])
+
+    def joined(pieces, cut=()):
+        runs = []
+        for a, b in pieces:                     # sorted: a run's pieces follow on
+            if runs and runs[-1][1] == a and a not in cut:
+                runs[-1][1] = b
+            else:
+                runs.append([a, b])
+        return runs
+
+    across = joined(sorted(flat, key=lambda s: (s[0][1], s[0][0])))
+    inside = {(x, a[1]) for a, b in across for x in range(a[0] + 1, b[0])}
+    # Upright pieces are sorted by column then row, as (row, column) pairs
+    # swapped, so that the same joining works on them.
+    down = joined(sorted(upright, key=lambda s: (s[0][1], s[0][0])),
+                  cut={(y, x) for x, y in inside})
+    return ([(tuple(a), tuple(b)) for a, b in across]
+            + [((a[1], a[0]), (b[1], b[0])) for a, b in down])
 
 
 def _leaves(point, drawn, way) -> bool:
@@ -421,8 +440,13 @@ def _draw(circuit: Circuit) -> _Drawn:
     for turn in range(min(len(base), ROTATIONS)):
         order = list(range(turn, len(base))) + list(range(turn))
         edges = [_Edge(i, base[j].u, base[j].v) for i, j in enumerate(order)]
-        grid, blobs, routed, report = build_orthogonal_layout(
-            len(nets), edges, cons)
+        # The engine pins nets, and a border wants a *component*: the port
+        # itself, upright at the edge. The compact search can be asked for
+        # exactly that.
+        at = {graph.edges[j][0]: i for i, j in enumerate(order)}
+        border = dict(zip(("left", "right"), ([at[name]] for name in wanted)))
+        grid, blobs, routed, report = build_compact_layout(
+            len(nets), edges, cons, border)
         columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
                    for e in routed}
         score = (_unmet(wanted, columns, grid) + len(report.get("warnings", ())),

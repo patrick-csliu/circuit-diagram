@@ -2,6 +2,13 @@
 
 What changed for someone who uses the package. New entries go on top.
 
+## Not released yet
+
+- **Smaller automatic layouts.** A circuit drawn from its netlist alone is now
+  searched for a tighter arrangement after it is laid out. Circuits with no
+  regular pattern come out about a fifth smaller; ladders, grids and parts in
+  parallel keep their shape. A figure may be arranged differently from before.
+
 ## 0.1.0 — 2026-12-23
 
 The first version.

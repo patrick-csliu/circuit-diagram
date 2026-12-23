@@ -48,7 +48,7 @@ Key conventions spanning modules:
 
 ## `_engine/` is vendored — do not edit
 
-`circuit_diagram/_engine/` is a verbatim copy of `circuitdraw` from the sibling project `../circuit-diagram-network`. Fix bugs upstream, then re-copy and record the change in `_engine/README.md` (procedure in `docs/development.md#re-syncing-the-layout-engine`). The package uses only `build_orthogonal_layout`, `check_planar_topology`, `Constraints`, `set_search_level`, `verify_drawing`. `set_search_level` rebinds engine globals (process-wide).
+`circuit_diagram/_engine/` is a verbatim copy of `circuitdraw` from the sibling project `../circuit-diagram-network`. Fix bugs upstream, then re-copy and record the change in `_engine/README.md` (procedure in `docs/development.md#re-syncing-the-layout-engine`). The package uses only `build_compact_layout`, `check_planar_topology`, `Constraints`, `set_search_level`, `verify_drawing`. `set_search_level` rebinds engine globals (process-wide).
 
 ## Other layout
 

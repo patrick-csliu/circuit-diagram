@@ -1,0 +1,805 @@
+"""
+Squeeze a finished drawing into a smaller grid.
+
+    build_compact_layout - the orthogonal drawing, then made as small as a
+                           search can make it
+
+The construction in visibility.py draws every planar topology, and
+contracted.py lays its chains flat. Both build a drawing out of rows: a node
+is a horizontal bar, and a drawing is as tall as its longest chain of bars.
+Measured against the provably smallest drawing of 160 random topologies, that
+is the smallest one time in five and 31% too large on average - a chain that
+could turn a corner is drawn straight, and the corner it leaves is empty.
+
+The model never asked for rows. It says a node is a connected *region* of grid
+points and a component is one grid edge where two regions touch. So this
+module searches that model directly:
+
+    a drawing is a grid whose points are each owned by one node or by nobody;
+    it is right when every node's points are connected, and every pair of
+    nodes touches along at least as many grid edges as it has components.
+
+A grid edge between two nodes can only ever serve that pair, so components
+never compete for an edge and there is nothing to route: once the regions
+touch often enough, the components are simply put on the edges.
+
+The search is simulated annealing over who owns each point. One move gives a
+point to the node next to it, or to nobody; a move that would cut a node in
+two or leave it with no point is not made. It is asked whether the topology
+fits a given smaller grid, starting from the drawing it already has with one
+row or column squeezed out, and from scratch. A smaller grid that it fills
+becomes the new drawing and the squeezing goes on from there.
+
+Three things keep it honest:
+
+- **Rule one is untouched.** The orthogonal drawing is built first and is the
+  answer unless something better is found. Everything found is checked by
+  verify.py before it is believed.
+- **It is deterministic.** The budget is a count of moves, never a time, and
+  the random numbers are seeded from the topology, so a topology always draws
+  the same way.
+- **Pins outrank size**, as everywhere else. A pin is met as visibility.py
+  measures it. For the bottom pin the search asks for more than that: the
+  node is drawn on the bottom row and nowhere else. "Touches the bottom row"
+  is enough for a construction whose bottom node is always a bar down there,
+  but a free search will meet it with a ladder folded round a rail that
+  reaches the bottom at one point. The pin says where the rail is: along the
+  bottom. Other nodes may stand on that row beside it, so a node with two
+  components pinned there costs a corner and not a row.
+
+- **A bend costs a point.** Ranked on size alone, four components in
+  parallel fold into a 3 x 3 block - one point less than the 5 x 2 bank, with
+  both rails bent into combs. So a drawing is ranked on its points plus the
+  bends in its nodes' regions, and has to be smaller by more than the bends it
+  adds. Every drawing found is then searched again, on the same grid, for one
+  with fewer bends and less wire.
+
+A search that fails proves nothing, so this is not the best drawing, only a
+better one.
+"""
+
+import math
+import random
+from collections import Counter
+
+from . import visibility
+from .chords import _walk
+from .model import Blob, Grid, RoutedEdge, edge_key
+from .orthogonal import orthogonal_candidates
+from .verify import verify_drawing
+from .visibility import Constraints, _constraint_report
+
+# (moves per grid point for one attempt, fresh starts per grid, grids that may
+# fail before the search stops). Counts, so a topology always draws the same.
+LEVELS = {
+    "fast": (600, 1, 2),
+    "balanced": (2500, 2, 4),
+    "thorough": (6000, 3, 8),
+}
+
+#: Grids larger than this are left as the construction drew them: the search
+#: space grows faster than a budget of moves can follow.
+MAX_POINTS = 150
+
+#: What one missing contact, missed pin or point of the bottom node off its row
+#: costs, against a bend and against a point of wire.
+WRONG, BEND, POINT = 10.0, 0.4, 0.1
+
+#: The temperature a search starts and ends at.
+HOT, COLD = 3.0, 0.15
+
+
+# --------------------------------------------------------------------------
+# the drawing being searched
+# --------------------------------------------------------------------------
+
+class _State:
+    """Who owns each point of a W x H grid, and how wrong that is.
+
+    Points are numbered along the rows. Everything the cost needs is kept up
+    to date by `give`, so that asking for it costs nothing.
+    """
+
+    def __init__(self, n, need, width, height, cons, border=(), allow=None):
+        self.n, self.width, self.height = n, width, height
+        self.count = width * height
+        self.near, self.beside, self.over = [], [], []
+        for i in range(self.count):
+            x, y = i % width, i // width
+            self.beside.append([j for j, ok in ((i - 1, x > 0),
+                                                (i + 1, x < width - 1)) if ok])
+            self.over.append([j for j, ok in ((i - width, y > 0),
+                                              (i + width, y < height - 1)) if ok])
+            self.near.append(self.beside[i] + self.over[i])
+        #: Points where a node's region turns or branches, and how many of
+        #: them the drawing may have (None: any number).
+        self.bent = [0] * self.count
+        self.bends, self.allow = 0, allow
+        self.need = need                    # (u, v), u < v  ->  components
+        self.owner = [-1] * self.count
+        self.size = [0] * n
+        self.touch = Counter()              # (u, v)  ->  grid edges between
+        self.missing = sum(need.values())
+        self.points = 0
+        self.bottom = -1 if cons.bottom is None else cons.bottom
+        self.left, self.right = tuple(cons.left), tuple(cons.right)
+        self.on_left, self.on_right = [0] * n, [0] * n
+        self.on_bottom = [0] * n
+        # (column, pair) for each component that has to stand on a border, and
+        # how many upright grid edges that pair has in that column.
+        self.border = [(0 if side == "left" else width - 1, pair)
+                       for side, pair in border]
+        self.upright = Counter()
+
+    def give(self, i, b):
+        """Make point i belong to node b, or to nobody (-1)."""
+        a = self.owner[i]
+        if a == b:
+            return
+        owner, touch, need = self.owner, self.touch, self.need
+        x, bottom_row = i % self.width, i >= self.count - self.width
+        edge = self.border and (x == 0 or x == self.width - 1)
+        for j in self.near[i]:
+            c = owner[j]
+            if c < 0:
+                continue
+            stands = edge and (j - i == self.width or i - j == self.width)
+            if a >= 0 and c != a:
+                key = (a, c) if a < c else (c, a)
+                had = touch[key]
+                touch[key] = had - 1
+                if had <= need.get(key, 0):
+                    self.missing += 1
+                if stands:
+                    self.upright[x, key] -= 1
+            if b >= 0 and c != b:
+                key = (b, c) if b < c else (c, b)
+                had = touch[key]
+                touch[key] = had + 1
+                if had < need.get(key, 0):
+                    self.missing -= 1
+                if stands:
+                    self.upright[x, key] += 1
+        for node, step in ((a, -1), (b, 1)):
+            if node < 0:
+                continue
+            self.size[node] += step
+            self.points += step
+            if x == 0:
+                self.on_left[node] += step
+            if x == self.width - 1:
+                self.on_right[node] += step
+            if bottom_row:
+                self.on_bottom[node] += step
+        owner[i] = b
+        bent, beside, over = self.bent, self.beside, self.over
+        for k in (i, *self.near[i]):
+            c = owner[k]
+            now = 0
+            if c >= 0:
+                for j in beside[k]:
+                    if owner[j] == c:
+                        for j in over[k]:
+                            if owner[j] == c:
+                                now = 1
+                                break
+                        break
+            if now != bent[k]:
+                self.bends += now - bent[k]
+                bent[k] = now
+
+    def can_lose(self, i):
+        """May the owner of point i give it up and stay in one piece?"""
+        a = self.owner[i]
+        if self.size[a] <= 1:
+            return False
+        mine = [j for j in self.near[i] if self.owner[j] == a]
+        if len(mine) <= 1:
+            return True
+        owner, near = self.owner, self.near
+        seen, stack = {mine[0]}, [mine[0]]
+        while stack:
+            p = stack.pop()
+            for q in near[p]:
+                if q != i and owner[q] == a and q not in seen:
+                    seen.add(q)
+                    stack.append(q)
+        return all(j in seen for j in mine)
+
+    def pins_missed(self):
+        missed = sum(1 for v in self.left if not self.on_left[v])
+        missed += sum(1 for v in self.right if not self.on_right[v])
+        if self.bottom >= 0:
+            missed += not self.on_bottom[self.bottom]
+        for where in self.border:
+            missed += self.upright[where] <= 0
+        return missed
+
+    def astray(self):
+        """Points of the bottom node that are not on the bottom row."""
+        if self.bottom < 0:
+            return 0
+        return self.size[self.bottom] - self.on_bottom[self.bottom]
+
+    def wrong(self):
+        wrong = self.missing + self.pins_missed() + self.astray()
+        if self.allow is not None and self.bends > self.allow:
+            wrong += self.bends - self.allow
+        return wrong
+
+    def cost(self):
+        return WRONG * self.wrong() + BEND * self.bends + POINT * self.points
+
+
+def _anneal(state, moves, rng):
+    """Search from `state`. True, and stops, as soon as the drawing is right."""
+    if not state.wrong():
+        return True
+    cost = state.cost()
+    count, owner, near = state.count, state.owner, state.near
+    bottom, above = state.bottom, state.count - state.width
+    chance = rng.random
+    cooling = (COLD / HOT) ** (1.0 / moves)
+    heat = HOT
+    for _ in range(moves):
+        heat *= cooling
+        i = int(chance() * count)
+        a = owner[i]
+        if chance() < 0.2:
+            b = -1
+        else:
+            around = near[i]
+            b = owner[around[int(chance() * len(around))]]
+        if a == b or (a >= 0 and not state.can_lose(i)):
+            continue
+        if b == bottom and i < above and b >= 0:
+            continue                            # the rail keeps to its row
+        state.give(i, b)
+        after = state.cost()
+        if after <= cost or chance() < math.exp((cost - after) / heat):
+            cost = after
+            if not state.missing and not state.wrong():
+                return True
+        else:
+            state.give(i, a)
+    return not state.wrong()
+
+
+def _polish(state, moves, rng):
+    """Go on searching a right drawing for one with fewer bends and less wire,
+    on the same grid. Ends on the best right drawing it passed through."""
+    best, keep = (state.bends, state.points), list(state.owner)
+    cost = state.cost()
+    count, owner, near = state.count, state.owner, state.near
+    bottom, above = state.bottom, state.count - state.width
+    chance = rng.random
+    heat, cooling = 0.6, (0.05 / 0.6) ** (1.0 / max(moves, 1))
+    for _ in range(moves):
+        heat *= cooling
+        i = int(chance() * count)
+        a = owner[i]
+        if chance() < 0.3:
+            b = -1
+        else:
+            around = near[i]
+            b = owner[around[int(chance() * len(around))]]
+        if a == b or (a >= 0 and not state.can_lose(i)):
+            continue
+        if b == bottom and i < above and b >= 0:
+            continue
+        state.give(i, b)
+        after = state.cost()
+        if after <= cost or chance() < math.exp((cost - after) / heat):
+            cost = after
+            if (state.bends, state.points) < best and not state.wrong():
+                best, keep = (state.bends, state.points), list(owner)
+        else:
+            state.give(i, a)
+    for i, v in enumerate(keep):
+        state.give(i, v)
+
+
+def _tidy(state):
+    """Give up every point the drawing does not need: the same size, and
+    shorter wires."""
+    changed = True
+    while changed:
+        changed = False
+        # Wire ends first: a point with one neighbour of its own node.
+        order = sorted(range(state.count), key=lambda i: (
+            sum(state.owner[j] == state.owner[i] for j in state.near[i]), i))
+        for i in order:
+            a = state.owner[i]
+            if a < 0 or not state.can_lose(i):
+                continue
+            bends = state.bends
+            state.give(i, -1)
+            if state.wrong() or state.bends > bends:
+                state.give(i, a)
+            else:
+                changed = True
+
+
+# --------------------------------------------------------------------------
+# where a search starts from
+# --------------------------------------------------------------------------
+
+def _fresh(state, n, need, rng):
+    """One point for each node along a snake through the grid, in an order
+    that keeps neighbours in the topology near each other."""
+    around = {v: [] for v in range(n)}
+    for u, v in sorted(need):
+        around[u].append(v)
+        around[v].append(u)
+    first = int(rng.random() * n)
+    order, seen = [first], {first}
+    for v in order:
+        rest = [w for w in around[v] if w not in seen]
+        while rest:
+            w = rest.pop(int(rng.random() * len(rest)))
+            if w not in seen:
+                seen.add(w)
+                order.append(w)
+    order += [v for v in range(n) if v not in seen]
+
+    width, height = state.width, state.height
+    snake = [y * width + (x if y % 2 == 0 else width - 1 - x)
+             for y in range(height) for x in range(width)]
+    step = len(snake) / n
+    spot = {v: snake[int(k * step)] for k, v in enumerate(order)}
+    # A pinned node starts where its pin wants it: it changes places with
+    # whichever node the snake put nearest that border.
+    wanted = [(state.bottom, lambda i: i // width == height - 1)] * (state.bottom >= 0)
+    wanted += [(v, lambda i: i % width == 0) for v in state.left]
+    wanted += [(v, lambda i: i % width == width - 1) for v in state.right]
+    for column, pair in state.border:
+        wanted += [(v, lambda i, column=column: i % width == column) for v in pair]
+    held = set()
+    for v, there in wanted:
+        if v in held or there(spot[v]):
+            held.add(v)
+            continue
+        here = (spot[v] % width, spot[v] // width)
+        others = [w for w in order if w not in held and w != v and there(spot[w])]
+        if others:
+            w = min(others, key=lambda w: (abs(spot[w] % width - here[0])
+                                           + abs(spot[w] // width - here[1]), w))
+            spot[v], spot[w] = spot[w], spot[v]
+        else:
+            free = [i for i in range(state.count)
+                    if there(i) and i not in spot.values()]
+            if free:
+                spot[v] = min(free, key=lambda i: (abs(i % width - here[0])
+                                                   + abs(i // width - here[1]), i))
+        held.add(v)
+    for v in order:
+        state.give(spot[v], v)
+
+
+def _without_line(rows, across, index):
+    """A grid of owners with one row or column squeezed out: what was on it
+    moves onto the free points next to it."""
+    if across:                                  # a row: work on the transpose
+        rows = [list(col) for col in zip(*rows)]
+    out = []
+    for row in rows:
+        kept = row[:index] + row[index + 1:]
+        lost = row[index]
+        if lost >= 0 and kept:
+            for x in (index - 1, index):
+                if 0 <= x < len(kept) and kept[x] < 0:
+                    kept[x] = lost
+                    break
+        out.append(kept)
+    if across:
+        out = [list(col) for col in zip(*out)]
+    return out
+
+
+def _with_columns(rows, extra):
+    return [row + [-1] * extra for row in rows]
+
+
+def _load(state, rows, n, need):
+    """Put a grid of owners into `state`, repaired: each node keeps only its
+    largest piece, and a node left with nothing is given a point. False if
+    there is no point to give it, and then `state` is no place to start."""
+    width = state.width
+    cells = {}
+    for y, row in enumerate(rows):
+        for x, v in enumerate(row):
+            if v >= 0:
+                cells.setdefault(v, set()).add(y * width + x)
+    for v, mine in sorted(cells.items()):
+        if v == state.bottom:                   # only what is on its row
+            mine = {i for i in mine if i >= state.count - width}
+        best, left = [], set(mine)
+        while left:
+            start = min(left)
+            piece, stack = {start}, [start]
+            left.discard(start)
+            while stack:
+                p = stack.pop()
+                for q in state.near[p]:
+                    if q in left:
+                        left.discard(q)
+                        piece.add(q)
+                        stack.append(q)
+            if len(piece) > len(best):
+                best = sorted(piece)
+        for i in best:
+            state.give(i, v)
+
+    around = {v: set() for v in range(n)}
+    for u, v in need:
+        around[u].add(v)
+        around[v].add(u)
+    for v in range(n):
+        if state.size[v]:
+            continue
+        free = [i for i in range(state.count) if state.owner[i] < 0
+                and (v != state.bottom or i >= state.count - width)]
+        if free:
+            spot = max(free, key=lambda i: (
+                sum(state.owner[j] in around[v] for j in state.near[i]), -i))
+        else:                                   # full: take a point somebody can spare
+            spare = [i for i in range(state.count) if state.can_lose(i)
+                     and (v != state.bottom or i >= state.count - width)]
+            if not spare:
+                return False
+            spot = spare[0]
+        state.give(spot, v)
+    return True
+
+
+def _grid_of(state):
+    width = state.width
+    return [state.owner[y * width:(y + 1) * width] for y in range(state.height)]
+
+
+# --------------------------------------------------------------------------
+# which grids to try
+# --------------------------------------------------------------------------
+
+def _could_fit(n, need, degree, width, height):
+    """False only when a width x height grid certainly cannot hold the
+    topology. A node with d components needs a region with d grid edges
+    leaving it, and a region of k points has at most 2k + 2."""
+    points = sum(max(1, math.ceil((degree[v] - 2) / 2)) for v in range(n))
+    if width * height < points:
+        return False
+    if 2 * width * height - width - height < sum(need.values()) + points - n:
+        return False
+    if min(width, height) == 1 and (max(degree.values(), default=0) > 2
+                                    or max(need.values(), default=0) > 1):
+        return False
+    return True
+
+
+def _targets(width, height, cost, failed, symmetric, fits):
+    """Smaller grids that could hold a drawing costing less than `cost` - its
+    points plus its bends - the likeliest first: one row or column less, then
+    the others from the largest down.
+
+    A grid of w x h points leaves cost - 1 - w * h for bends. One that failed
+    rules out every grid no larger that allows no more bends."""
+    out = []
+    for w in range(1, cost):
+        for h in range(1, cost // w + 1):
+            if w * h >= min(cost, width * height) or not fits(w, h):
+                continue
+            if symmetric and (h, w) in out:
+                continue
+            allow = cost - 1 - w * h
+            if any(w <= fw and h <= fh and allow <= fa for fw, fh, fa in failed):
+                continue
+            if symmetric and any(h <= fw and w <= fh and allow <= fa
+                                 for fw, fh, fa in failed):
+                continue
+            out.append((w, h))
+    near = {(width - 1, height), (width, height - 1),
+            (height - 1, width), (height, width - 1)}
+    return sorted(out, key=lambda s: (s not in near, -s[0] * s[1],
+                                      abs(s[0] - s[1]), s[1]))     # the wider first
+
+
+def _starts(rows, width, height):
+    """Grids of owners to start a search for width x height from, made from the
+    drawing `rows`: every way of squeezing out the rows or columns in the way."""
+    have_w, have_h = len(rows[0]), len(rows)
+    if width > have_w:
+        rows = _with_columns(rows, width - have_w)
+    if height > have_h:
+        rows = rows + [[-1] * len(rows[0]) for _ in range(height - have_h)]
+    out = [rows]
+    for across, want in ((False, width), (True, height)):
+        while (len(out[0]) if across else len(out[0][0])) > want:
+            size = len(out[0]) if across else len(out[0][0])
+            out = [_without_line(grid, across, k) for grid in out[:6]
+                   for k in range(size)]
+    return out
+
+
+# --------------------------------------------------------------------------
+# the search
+# --------------------------------------------------------------------------
+
+def _squeeze(n, need, cons, border, rows, level, seed):
+    """The smallest right drawing found, as rows of owners, starting from the
+    right drawing `rows`. Returns `rows` itself if nothing smaller turned up."""
+    per_point, fresh_starts, patience = LEVELS[level]
+    degree = Counter()
+    for (u, v), k in need.items():
+        degree[u] += k
+        degree[v] += k
+    symmetric = cons.is_empty() and not border
+
+    def fits(w, h):
+        return _could_fit(n, need, degree, w, h)
+
+    failed = []
+    while True:
+        width, height = len(rows[0]), len(rows)
+        cost = width * height + _bends(rows)
+        found, failures = None, 0           # patience starts again after a success
+        for w, h in _targets(width, height, cost, failed, symmetric, fits):
+            allow = cost - 1 - w * h
+            found = _fill(n, need, cons, border, rows, w, h, per_point,
+                          fresh_starts,
+                          random.Random(seed * 1000003 + w * 1009 + h + cost * 7),
+                          allow)
+            if found is not None:
+                break
+            failed.append((w, h, allow))
+            failures += 1
+            if failures >= patience:
+                break
+        if found is None:
+            break
+        rows = found
+    return rows
+
+
+def _bends(rows):
+    """The points where a node's region turns or branches."""
+    width, height = len(rows[0]), len(rows)
+    bends = 0
+    for y, row in enumerate(rows):
+        for x, v in enumerate(row):
+            if v < 0:
+                continue
+            flat = (x > 0 and row[x - 1] == v) or (x + 1 < width and row[x + 1] == v)
+            tall = ((y > 0 and rows[y - 1][x] == v)
+                    or (y + 1 < height and rows[y + 1][x] == v))
+            bends += flat and tall
+    return bends
+
+
+def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
+          rng, allow=None):
+    """A right drawing on a width x height grid with at most `allow` bends, or
+    None. One that is found is then polished: fewer bends, less wire."""
+    moves = per_point * width * height
+    sources = [rows]
+    if cons.is_empty() and not border and len(rows) != len(rows[0]):
+        sources.append([list(col) for col in zip(*rows)])      # and on its side
+
+    warm = []
+    for source in sources:
+        for grid in _starts(source, width, height):
+            state = _State(n, need, width, height, cons, border, allow)
+            if _load(state, grid, n, need):
+                warm.append((state.cost(), len(warm), state))
+    warm.sort(key=lambda entry: entry[:2])
+
+    def finished(state):
+        _tidy(state)
+        _polish(state, moves // 2, rng)
+        _tidy(state)
+        return _grid_of(state)
+
+    for _cost, _k, state in warm[:2]:
+        if _anneal(state, moves, rng):
+            return finished(state)
+    for _ in range(fresh_starts):
+        state = _State(n, need, width, height, cons, border, allow)
+        _fresh(state, n, need, rng)
+        if _anneal(state, moves, rng):
+            return finished(state)
+    return None
+
+
+# --------------------------------------------------------------------------
+# to and from the drawings the rest of the package uses
+# --------------------------------------------------------------------------
+
+def _rows_of(grid, blobs, routed, bottom=None):
+    """A finished drawing as rows of owners. A component's wire belongs to the
+    node it leads from, up to the grid edge its square is on - except a wire
+    of the `bottom` node, which is given whole to the node at its other end:
+    the square could as well sit next to the rail, and then the rail is
+    nothing but its row."""
+    rows = [[-1] * grid.width for _ in range(grid.height)]
+    for node, blob in blobs.items():
+        for x, y in blob.points:
+            rows[y][x] = node
+    for re in routed:
+        at = next(k for k in range(len(re.path) - 1)
+                  if edge_key(re.path[k], re.path[k + 1]) == re.component_edge)
+        if re.u == bottom:
+            at = 0
+        elif re.v == bottom:
+            at = len(re.path) - 2
+        for k, (x, y) in enumerate(re.path):
+            rows[y][x] = re.u if k <= at else re.v
+    return rows
+
+
+def _on_border(rows, column, pair):
+    """The upright grid edges between the two nodes of `pair` in a column."""
+    out = []
+    for y in range(len(rows) - 1):
+        if {rows[y][column], rows[y + 1][column]} == set(pair):
+            out.append(((column, y), (column, y + 1)))
+    return out
+
+
+def _drawing(n, edges, cons, rows, sides=None):
+    """Rows of owners as (Grid, blobs, routed, report), each component on a
+    grid edge between its two nodes - and one named in `sides` on an upright
+    edge of its border, where there is one."""
+    width, height = len(rows[0]), len(rows)
+    cells, free = {}, {}
+    for y, row in enumerate(rows):
+        for x, v in enumerate(row):
+            if v < 0:
+                continue
+            cells.setdefault(v, []).append((x, y))
+            for q in ((x + 1, y), (x, y + 1)):
+                if q[0] < width and q[1] < height:
+                    w = rows[q[1]][q[0]]
+                    if w >= 0 and w != v:
+                        free.setdefault((min(v, w), max(v, w)), []).append(((x, y), q))
+    blobs = {v: Blob(node=v, points=_walk(pts)) for v, pts in sorted(cells.items())}
+    placed, standing = {}, []
+    by_id = {e.id: e for e in edges}
+    for side, ids in sorted((sides or {}).items()):
+        column = 0 if side == "left" else width - 1
+        for eid in ids:
+            pair = (min(by_id[eid].u, by_id[eid].v), max(by_id[eid].u, by_id[eid].v))
+            there = [c for c in _on_border(rows, column, pair) if c in free.get(pair, ())]
+            if there:
+                free[pair].remove(there[0])
+                placed[eid] = there[0]
+            standing.append((side, eid, bool(there)))
+    routed = []
+    for e in edges:
+        p, q = placed.get(e.id) or free[(min(e.u, e.v), max(e.u, e.v))].pop(0)
+        if rows[p[1]][p[0]] != e.u:
+            p, q = q, p
+        routed.append(RoutedEdge(id=e.id, u=e.u, v=e.v, path=[p, q],
+                                 component_edge=edge_key(p, q)))
+    bars = {v: blob.points for v, blob in blobs.items()}
+    lines, unmet = _constraint_report(cons, bars, width, height)
+    warnings = [f"could not pin N{v} to the {side} border" for side, v in unmet]
+    report = {"lines": lines, "warnings": warnings}
+    if sides:
+        report["border"] = standing
+    return Grid(width=width, height=height), blobs, routed, report
+
+
+def _key(cons, rows, report, border=()):
+    """How good a drawing is: pins, then whether the bottom node keeps to its
+    row, then size plus bends, then wire. A component that should stand on a
+    border and does not counts as a pin missed.
+
+    A bend costs what a grid point costs. Size alone folds a bank of parallel
+    components into a block: one point smaller, and both rails turned into
+    combs. A drawing has to be smaller by more than the bends it adds."""
+    unmet = sum(1 for line in report.get("lines", ()) if not line[2])
+    for side, pair in border:
+        unmet += not _on_border(rows, 0 if side == "left" else len(rows[0]) - 1, pair)
+    astray = cons.bottom is not None and any(
+        v == cons.bottom for row in rows[:-1] for v in row)
+    return (unmet, int(astray), len(rows) * len(rows[0]) + _bends(rows),
+            sum(v >= 0 for row in rows for v in row))
+
+
+def _seed(n, edges):
+    seed = n
+    for e in edges:
+        seed = (seed * 31 + e.u * 7 + e.v) % 2147483647
+    return seed
+
+
+def compact(n, edges, constraints, drawing, border=None):
+    """`drawing` squeezed. Returns a (Grid, blobs, routed, report) that is
+    better by `_key`, or `drawing` itself. `border` is as for
+    build_compact_layout."""
+    grid, blobs, routed, report = drawing
+    cons = constraints or Constraints()
+    need = Counter((min(e.u, e.v), max(e.u, e.v)) for e in edges if e.u != e.v)
+    if (not need or len(blobs) != n or grid.width * grid.height > MAX_POINTS
+            or any(e.u == e.v for e in edges)):
+        return drawing
+    by_id = {e.id: e for e in edges}
+    sides = {side: tuple(ids) for side, ids in (border or {}).items() if ids}
+    pairs = [(side, (min(by_id[i].u, by_id[i].v), max(by_id[i].u, by_id[i].v)))
+             for side, ids in sorted(sides.items()) for i in ids]
+
+    def key(rows, report):
+        return _key(cons, rows, report, pairs)
+
+    rows = _rows_of(grid, blobs, routed, cons.bottom)
+    level = getattr(visibility, "SEARCH_LEVEL", "thorough")
+    start_key = key(rows, report)
+    if start_key[:2] != (0, 0):
+        # A pin is missed, or the bottom node strays from its row: a drawing of
+        # the same size that puts that right is better, so the search may stay
+        # put.
+        state = _State(n, dict(need), grid.width, grid.height, cons, pairs)
+        moves = LEVELS[level][0] * state.count
+        if _load(state, rows, n, need) and _anneal(
+                state, moves, random.Random(_seed(n, edges))):
+            _tidy(state)
+            rows = _grid_of(state)
+    if key(rows, _drawing(n, edges, cons, rows)[3])[:2] != (0, 0):
+        # Not at this size. Pins outrank size, so a little more room is tried
+        # before giving up; the squeeze below takes back what it can.
+        per_point, fresh_starts, _patience = LEVELS[level]
+        for wider, taller in ((1, 0), (0, 1), (1, 1), (2, 0), (2, 1)):
+            width, height = grid.width + wider, grid.height + taller
+            if width * height > MAX_POINTS:
+                continue
+            found = _fill(n, dict(need), cons, pairs, rows, width, height,
+                          per_point, fresh_starts,
+                          random.Random(_seed(n, edges) + 7 * wider + taller))
+            if found is not None:
+                rows = found
+                break
+    if key(rows, _drawing(n, edges, cons, rows)[3])[:2] == (0, 0):
+        rows = _squeeze(n, dict(need), cons, pairs, rows, level, _seed(n, edges))
+    if cons.is_empty() and not pairs and len(rows) > len(rows[0]):
+        rows = [list(col) for col in zip(*rows)]        # wider than tall
+
+    found = _drawing(n, edges, cons, rows, sides)
+    found_key = key(rows, found[3])
+    smaller = found[0].width * found[0].height < grid.width * grid.height
+    if found_key >= start_key or (found_key[:2] == start_key[:2] and not smaller):
+        # No better - or only tidier at the same size, and the construction's
+        # drawing has an order to it that counting bends does not see: its
+        # chains run along rows. It is given up for room, not for tidiness.
+        return drawing
+    if verify_drawing(n, edges, found[0], found[1], found[2]):
+        return drawing                          # never believed unchecked
+    found[3]["compact"] = (grid.width * grid.height, found[0].width * found[0].height)
+    return found
+
+
+def build_compact_layout(n, edges, constraints=None, border=None):
+    """The orthogonal drawing, squeezed. Same arguments and return shape as
+    build_orthogonal_layout; call it only after check_planar_topology.
+
+    It starts from the orthogonal candidate that is best by this module's own
+    ranking, which puts the bottom node keeping to its row before size. The
+    construction's plain drawing always has it as a bar down there, and
+    squeezing that one keeps it so.
+
+    `border` asks for more than a pin can: {"left": [edge ids], "right":
+    [edge ids]} names components that should stand upright on that border, as
+    a port or a source does at the edge of a circuit. Pinning their nodes
+    only brings each node to the border somewhere. It ranks with the pins.
+
+    report["compact"] is (area before, area after) when the search found
+    something better, and absent when the orthogonal drawing stands.
+    report["border"] is [(side, edge id, met)] when `border` was given and the
+    drawing is the search's.
+    """
+    cons = constraints or Constraints()
+    by_id = {e.id: e for e in edges}
+    pairs = [(side, (min(by_id[i].u, by_id[i].v), max(by_id[i].u, by_id[i].v)))
+             for side, ids in sorted((border or {}).items()) for i in ids]
+    candidates = orthogonal_candidates(n, edges, constraints)
+    start = min(candidates, key=lambda d: _key(
+        cons, _rows_of(*d[:3], cons.bottom), d[3], pairs))
+    return compact(n, edges, constraints, start, border)

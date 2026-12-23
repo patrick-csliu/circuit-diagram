@@ -16,6 +16,7 @@ The pipeline, and the module that owns each step:
                     contracting paths before layout and expanding after
     chords.py       components inside one contracted row, arced over it
     orthogonal.py   the entry point that puts those together
+    compact.py      a search that squeezes that drawing into a smaller grid
     octilinear.py   an optional refinement pass allowing 45 degree wires
     verify.py       an independent check that the drawing is what it claims
     svg.py          draw the result
@@ -26,6 +27,7 @@ lives is an implementation detail and has already changed once.
     from circuitdraw import generate_topology, build_orthogonal_layout, render_svg
 """
 
+from .compact import build_compact_layout
 from .model import Blob, Grid, RoutedEdge, edge_key, simple_pairs
 from .octilinear import build_octilinear_layout
 from .orthogonal import build_orthogonal_layout, orthogonal_candidates
@@ -40,7 +42,8 @@ from .visibility import (SEARCH_LEVELS, Constraints, LayoutError,
 __all__ = [
     "Blob", "Constraints", "Grid", "LayoutError", "RoutedEdge",
     "SEARCH_LEVELS", "TOPOLOGY_FORMAT_VERSION", "TopoEdge",
-    "build_octilinear_layout", "build_orthogonal_layout",
+    "build_compact_layout", "build_octilinear_layout",
+    "build_orthogonal_layout",
     "check_planar_topology", "edge_key", "find_rail", "generate_topology",
     "load_topology", "node_colors", "orthogonal_candidates", "rail_excess",
     "render_svg", "save_topology", "set_search_level", "simple_pairs",

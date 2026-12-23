@@ -75,6 +75,10 @@ MAX_COVERS = 12
 # question, not a quality one - see build_layout.
 MAX_AUGMENTATION_TRIES = 12
 
+# The level in force, by name, for the stages that keep a budget of their own
+# (compact.py). The defaults above are the thorough level's.
+SEARCH_LEVEL = "thorough"
+
 SEARCH_LEVELS = {
     "fast": (1, 48),
     "balanced": (2, 300),
@@ -84,13 +88,14 @@ SEARCH_LEVELS = {
 
 def set_search_level(name):
     """fast / balanced / thorough - see SEARCH_LEVELS."""
-    global SEARCH_EMBEDDINGS, MAX_CANDIDATES
+    global SEARCH_EMBEDDINGS, MAX_CANDIDATES, SEARCH_LEVEL
     if name not in SEARCH_LEVELS:
         raise ValueError(
             f"unknown search level {name!r}; expected one of "
             f"{', '.join(sorted(SEARCH_LEVELS))}"
         )
     SEARCH_EMBEDDINGS, MAX_CANDIDATES = SEARCH_LEVELS[name]
+    SEARCH_LEVEL = name
 
 
 # --------------------------------------------------------------------------

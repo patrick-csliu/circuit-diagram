@@ -82,7 +82,7 @@ through them.
 
 | module | what it does |
 |---|---|
-| `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, plus the ground, port and source conventions — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction and refuses self-loops. |
+| `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, plus the ground, port and source conventions — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |
 | `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
 | `topology.py` | Net graph and planar embedding for `autoplace`. Also `net_graph`, which `network_layout` reuses to split components into two-pin edges and one-pin ground markers. |
