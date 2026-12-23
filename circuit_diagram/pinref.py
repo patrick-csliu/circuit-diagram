@@ -27,7 +27,7 @@ import re
 from dataclasses import replace
 
 from .place import (PlacementError, Point, parse_point, parse_segment,
-                    spec_parts)
+                    spec_kinds)
 
 _NAME = r"[^\s(),.]+\.[A-Za-z]\w*"
 _COORD = r"[^\s(),]+"
@@ -136,7 +136,7 @@ class Resolver:
             raise PlacementError(
                 f"{where}: {text!r} names a pin of {name!r}, which is not in "
                 f"the placement")
-        if isinstance(entry, tuple(spec_parts().values())):
+        if isinstance(entry, tuple(spec_kinds().values())):
             pins = list(entry.POINTS[1:])
         elif hasattr(entry, "POINTS"):
             raise PlacementError(
@@ -150,7 +150,7 @@ class Resolver:
                 f"{where}: {name!r} has no pin {pin!r}; its pins are "
                 f"{', '.join(pins)}")
         if hasattr(entry, "POINTS"):
-            return self._part(name, entry)[pin]
+            return self._spec_pins(name, entry)[pin]
         return self._end(name, entry, pins.index(pin), pin)
 
     def _enter(self, what: str) -> None:
@@ -160,7 +160,7 @@ class Resolver:
                 f"{' -> '.join([*self._working, what])}")
         self._working.append(what)
 
-    def _part(self, name: str, part) -> dict[str, Point]:
+    def _spec_pins(self, name: str, part) -> dict[str, Point]:
         """The pins of an op-amp or a two-way switch, which follow from where
         it is and never from where its wires go."""
         if name not in self._parts:

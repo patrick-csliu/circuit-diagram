@@ -319,7 +319,7 @@ def _trim_for_corners(name: str, comp: Component | None,
             # Only reachable at a radius no real figure uses -- corners.py
             # clamps each end to half its own available length.
             return prims[1:]
-        if comp is not None and comp.type.name == "gnd":
+        if comp is not None and comp.type.behaviour == "ground":
             # Its stem stops at the first bar, short of the segment's end, so
             # only the end that was trimmed is moved.
             tail = prims[0].d.split(" L ")[1]

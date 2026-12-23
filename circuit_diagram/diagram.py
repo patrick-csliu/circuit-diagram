@@ -80,9 +80,9 @@ class Diagram:
         # An op-amp or a two-way switch is placed by its own object, and the
         # wires that names are drawn from it. Nothing works those out, so the
         # figure must be whole.
-        from .place import spec_parts
+        from .place import spec_kinds
         parts = {n: type(v).__name__ for n, v in (placement or {}).items()
-                 if isinstance(v, tuple(spec_parts().values()))}
+                 if isinstance(v, tuple(spec_kinds().values()))}
         if parts and missing:
             from .place import PlacementError
             raise PlacementError(
@@ -137,7 +137,7 @@ class Diagram:
         at any scale and a saved file holds only the point."""
         solved = {n: text.split(")-(")[0] + ")"
                   if n in self.circuit.components
-                  and self.circuit[n].type.name == "gnd" else text
+                  and self.circuit[n].type.hang else text
                   for n, text in solved.items()}
         self.placements = parse_placement(solved, self.circuit)
         self._entries, self._named = dict(solved), {}

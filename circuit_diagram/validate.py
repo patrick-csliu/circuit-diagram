@@ -15,6 +15,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 
+from .components import JOINED
 from .model import Circuit
 from .place import EPS, Placement, Point, is_wire, pin_points
 
@@ -206,7 +207,7 @@ def _join_grounds(circuit, placements, union) -> None:
         if placement.virtual or is_wire(name, circuit):
             continue
         comp = circuit[name]
-        if comp.type.name != "gnd":
+        if comp.type.behaviour not in JOINED:
             continue
         for pin, point in pin_points(comp, placement).items():
             grounds[comp.net_of(pin)].append(point)

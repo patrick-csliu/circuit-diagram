@@ -43,6 +43,7 @@ from dataclasses import dataclass
 
 from .model import Component
 from .style import (
+    AMP_APEX_INSET,
     OPAMP_SIZE,
     ARROW_HEAD_LENGTH,
     ARROW_HEAD_WIDTH,
@@ -609,28 +610,7 @@ def arrow_head(tip_x: float, tip_y: float, ux: float, uy: float,
 
 def across_half(comp: Component) -> float:
     """Half-extent perpendicular to the axis, for placing a label clear of it."""
-    t = comp.type.name
-    return {
-        "R": R_AMPLITUDE + STROKE / 2.0,
-        # The coil's own baseline sits INDUCTOR_JOG away from the leads'
-        # centreline (which labels are measured from), so its perpendicular
-        # extent grows by that same jog.
-        "L": INDUCTOR_JOG + INDUCTOR_HEIGHT * BODY_LENGTH,
-        "C": CAP_PLATE_LENGTH / 2.0,
-        "Cpol": CAP_PLATE_LENGTH / 2.0,
-        "V": SOURCE_RADIUS,
-        "I": SOURCE_RADIUS,
-        "v": DIAMOND_HALF,
-        "i": DIAMOND_HALF,
-        "switch": SWITCH_LIFT + SWITCH_CONTACT,
-        "opamp": OPAMP_SIZE / 2.0,
-        # The widest (first) bar sets the perpendicular extent.
-        "gnd": GROUND_BAR_1 / 2.0,
-        "port": NODE_RADIUS,
-        "gport": TERMINAL_RADIUS,
-        "tap": NODE_RADIUS,
-        "gtap": TERMINAL_RADIUS,
-    }.get(t, BODY_LENGTH / 2.0)
+    return comp.type.across
 
 
 #: How far the amplifier's OUTPUT lead reaches inside the apex. The outline is
@@ -649,14 +629,16 @@ def across_half(comp: Component) -> float:
 #:
 #: This is an apex-only remedy. The triangle's flat back edge is a plain
 #: perpendicular joint and takes the opposite treatment -- see lead_stop().
-_AMP_APEX_INSET = STROKE / 4.0
+_AMP_APEX_INSET = AMP_APEX_INSET
 
 
 def lead_stop(comp: Component | None) -> tuple[float, float] | None:
     """How far from the local frame's centre each lead's inner endpoint sits,
     as ``(first pin's side, second pin's side)``.
 
-    The single definition of where a lead ends and a body begins. Read by
+    The numbers are the type's own (``components.TYPES``); this is the one way
+    to ask for them, and explains them. It is the single definition
+    of where a lead ends and a body begins. Read by
     :func:`leads` (every builder passes it) and by
     ``layout._trim_for_corners``/``corners._available``, which recompute a
     corner-trimmed stub from scratch. One function, so those two can never
@@ -698,40 +680,11 @@ def lead_stop(comp: Component | None) -> tuple[float, float] | None:
     """
     if comp is None:
         return 0.0, 0.0
-    t = comp.type.name
-    two_way = t == "switch" and len(comp.connected_pins) > 2
-    if comp.type.open_terminal or t == "opamp" or two_way:
-        # An op-amp and a two-way switch draw no leads of their own: every
+    if comp.type.name == "switch" and len(comp.connected_pins) > 2:
+        # A two-way switch, like an op-amp, draws no leads of its own: every
         # wire reaching one is a real wire, generated from its placement.
         return None
-
-    half = BODY_LENGTH / 2.0
-    # How far a round cap carries ink past its own endpoint -- and so how far a
-    # lead meeting a flat edge square on holds out. Only those: measure the
-    # body's actual ink at the joint before adding a type here. See the
-    # docstring.
-    edge = STROKE / 2.0
-    spans: dict[str, tuple[float, float]] = {
-        "R": (half, half),
-        "square": (half + edge,) * 2,
-        "xbox": (half + edge,) * 2,
-        # in-side is the flat back edge (held out); out-side is the apex.
-        "amp": (half + edge, half - _AMP_APEX_INSET),
-        "L": (INDUCTOR_LENGTH * BODY_LENGTH / 2.0,) * 2,
-        # capacitor() and capacitor_polarized() use different plate gaps.
-        "C": (CAP_GAP_STRAIGHT / 2.0 + edge,) * 2,
-        "Cpol": (CAP_GAP / 2.0 + edge,) * 2,
-        "V": (SOURCE_RADIUS + edge,) * 2,
-        "I": (SOURCE_RADIUS + edge,) * 2,
-        # A 90 deg vertex, not a flat edge: the arms overlap deep enough
-        # to cover the cap on their own.
-        "v": (DIAMOND_HALF,) * 2,
-        "i": (DIAMOND_HALF,) * 2,
-        # The lead ends at the middle of a filled contact, not at an edge.
-        "switch": (SWITCH_HALF,) * 2,
-        "gnd": (0.0, 0.0),
-    }
-    return spans.get(t)
+    return comp.type.stops
 
 
 #: Builders that need the whole placement, not just its length: a part whose

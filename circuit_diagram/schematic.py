@@ -117,8 +117,8 @@ def _placement_from(entries: dict) -> dict:
     """The placement, with a network box, an op-amp or a two-way switch turned
     back into its own object."""
     from .box import Box
-    from .place import spec_parts
-    parts = spec_parts()
+    from .place import spec_kinds
+    parts = spec_kinds()
     out = {}
     for name, value in entries.items():
         kind = next((k for k in parts if isinstance(value, dict)

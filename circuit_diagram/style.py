@@ -134,6 +134,10 @@ R_AMPLITUDE = R_PEAK_TO_PEAK * BODY_LENGTH / 2.0
 #: 1.00013 in template_v2.svg. The op-amp does NOT share it -- see below.
 STROKE_AMP = STROKE * 0.794
 
+#: How far the amplifier's output lead reaches inside the apex: the midpoint of
+#: the safe window worked out in ``symbols.lead_stop``'s notes.
+AMP_APEX_INSET = STROKE / 4.0
+
 #: The + and - of a voltage annotation are drawn slimmer than a wire: test12's
 #: bars are ~1.2 px against a ~3 px wire, test8's + is 1 px against ~2.2 px.
 ANNOTATION_STROKE = 0.42 * STROKE

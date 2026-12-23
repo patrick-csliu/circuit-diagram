@@ -146,12 +146,12 @@ def _bordered(circuit: Circuit) -> list[str]:
     at most two nets may be pinned per side, and one component's two nets fill
     a side exactly.
     """
-    ports = circuit.of_type("port")
+    ports = circuit.behaving("port")
     if ports:
         if len(ports) == 1:
             return [ports[0].name]
         return [ports[0].name, ports[-1].name]
-    sources = [c for c in circuit.placeable if c.type.name in ("V", "I")]
+    sources = circuit.behaving("source")
     return [sources[0].name] if len(sources) == 1 else []
 
 
@@ -211,7 +211,7 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     out: dict[str, str] = {}
     wire = _prefix(circuit)
     taps = {c.name for c in circuit.components.values()
-            if c.type.open_terminal and len(c.type.pins) == 1}
+            if c.type.behaviour == "tap"}
 
     def seg(a, b) -> str:
         return (f"({a[0] * PITCH:g},{a[1] * PITCH:g})-"
@@ -420,8 +420,8 @@ def _pieces(circuit: Circuit) -> list[list[str]]:
     circuits, one reference", so a net that only holds them together is cut --
     one ``gnd`` to each piece, in netlist order.
     """
-    parts = [c for c in circuit.placeable if c.type.name != "gnd"]
-    grounds = [c for c in circuit.placeable if c.type.name == "gnd"]
+    parts = [c for c in circuit.placeable if c.type.behaviour != "ground"]
+    grounds = circuit.behaving("ground")
     ground_nets = {n for c in grounds for n in c.nodes if n is not None}
 
     def group(skip: set[str]) -> list[list[str]]:
@@ -546,10 +546,10 @@ def _facing_partner(circuit: Circuit, names: list[str], placement,
              if n in names and other in earlier]
     if not coils:
         return placement, False
-    kinds = {circuit[n].type.name for n in names}
+    kinds = {circuit[n].type.behaviour for n in names}
     nets = {net for n in names for net in circuit[n].nodes}
-    sideways = not kinds & {"V", "I", "port", "gport"}
-    upside = "gnd" not in kinds and not nets & {"0", "gnd", "GND"}
+    sideways = not kinds & {"source", "port", "grey port"}
+    upside = "ground" not in kinds and not nets & {"0", "gnd", "GND"}
 
     def score(turn) -> tuple:
         a, b = parse_segment(_turned(placement, *turn)[coils[0]], coils[0])

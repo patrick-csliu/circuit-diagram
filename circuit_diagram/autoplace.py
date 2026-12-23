@@ -828,7 +828,7 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
                 spots, drop = xs, -GND_STUB
         x = min(spots, key=lambda q: (abs(q - centre), -q))
         comp = circuit.components[name]
-        if comp.type.open_terminal:
+        if comp.type.behaviour == "tap":
             # A tap is a point: the ground's drop as a wire, the tap at its end.
             out[f"W_{name}_lead"] = _segment((x, y), (x, y + drop))
             out[name] = f"({x:g},{y + drop:g})"
@@ -880,7 +880,7 @@ def _port_arcs(circuit: Circuit, m: Multi,
     is one no reordering can satisfy. Advisory -- ``solve`` drops these wholesale
     if the drawing does not work out with them.
     """
-    names = {c.name for c in circuit.of_type("port")} - pinned
+    names = {c.name for c in circuit.behaving("port")} - pinned
     arcs: list[tuple[str, str]] = []
     for members in _bundles(m).values():
         ports = sorted(n for n in members if n in names)
@@ -907,7 +907,7 @@ def _port_penalty(circuit: Circuit, out: dict[str, str],
     """
     from .place import parse_segment
 
-    ports = sorted(c.name for c in circuit.of_type("port")
+    ports = sorted(c.name for c in circuit.behaving("port")
                    if c.name in out and c.name not in pinned)
     if not ports:
         return 0

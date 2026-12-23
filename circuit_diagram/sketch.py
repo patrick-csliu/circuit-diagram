@@ -121,7 +121,7 @@ def _ends_by_design(circuit: Circuit, placements, boxes) -> set[tuple[int, int]]
     for name, p in placements.items():
         comp = circuit.components.get(name)
         if comp is not None and (comp.type.open_terminal
-                                 or comp.type.name == "gnd"):
+                                 or comp.type.hang):
             out |= {pt.key() for pt in p.endpoints()}
     try:
         from .validate import _connectivity

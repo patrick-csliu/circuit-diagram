@@ -94,13 +94,14 @@ _PT = re.compile(rf"^\s*\(\s*({_NUM})\s*,\s*({_NUM})\s*\)\s*$")
 def is_point_type(comp: Component) -> bool:
     """A one-pin open terminal -- a tap -- is placed at a point, not along a
     segment: it is only a mark on a net, with no lead of its own."""
-    return comp.type.open_terminal and len(comp.type.pins) == 1
+    return comp.type.behaviour == "tap"
 
 
-def _hung(name: str, at: Point) -> Placement:
-    """A ground hanging straight down from ``at``, on a stem of fixed length."""
-    from .style import GROUND_STEM
-    return Placement(name, at, Point(at.x, at.y + GROUND_STEM), hung=True)
+def _hung(name: str, at: Point, comp: Component) -> Placement:
+    """A one-pin symbol hanging from ``at`` the way its type says, as long as
+    its art makes it: a ground straight down, on a stem of fixed length."""
+    dx, dy = comp.type.hang
+    return Placement(name, at, Point(at.x + dx, at.y + dy), hung=True)
 
 
 def _is_point_text(text: object) -> bool:
@@ -170,7 +171,7 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     from .pinref import resolved
 
     entries = resolved(entries, circuit)
-    parts = spec_parts()
+    parts = spec_kinds()
 
     placements: dict[str, Placement] = {}
 
@@ -179,7 +180,7 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
             raise PlacementError(f"placement key must be a string, got {name!r}")
         comp = circuit.components.get(name)
         if isinstance(text, tuple(parts.values())):
-            placements.update(_place_part(name, text, comp))
+            placements.update(_place_spec(name, text, comp))
             continue
         if comp is not None and comp.type.name == "opamp":
             raise PlacementError(
@@ -197,9 +198,9 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
             point = parse_point(text, name)
             placements[name] = Placement(name, point, point)
             continue
-        if (comp is not None and comp.type.name == "gnd"
+        if (comp is not None and comp.type.hang is not None
                 and _is_point_text(text)):
-            placements[name] = _hung(name, parse_point(text, name))
+            placements[name] = _hung(name, parse_point(text, name), comp)
             continue
         if isinstance(text, str) and _PT.match(text):
             raise PlacementError(
@@ -225,7 +226,7 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     return placements
 
 
-def spec_parts() -> dict[str, type]:
+def spec_kinds() -> dict[str, type]:
     """The objects that place a part with more pins than a segment has ends,
     by the component type each one places."""
     from .opamp import OpAmp
@@ -233,12 +234,12 @@ def spec_parts() -> dict[str, type]:
     return {"opamp": OpAmp, "switch": Switch}
 
 
-def _place_part(name: str, spec, comp: Component | None
+def _place_spec(name: str, spec, comp: Component | None
                 ) -> dict[str, Placement]:
     """An ``OpAmp`` or a ``Switch`` as its symbol's segment plus the leads it
     asks for."""
     cls = type(spec).__name__
-    kind = next(t for t, c in spec_parts().items() if isinstance(spec, c))
+    kind = next(t for t, c in spec_kinds().items() if isinstance(spec, c))
     a_part = {"opamp": "an op-amp", "switch": "a two-way switch"}[kind]
     if comp is None:
         raise PlacementError(
@@ -253,10 +254,10 @@ def _place_part(name: str, spec, comp: Component | None
             f"{name}: Switch(...) places a two-way switch, and {name!r} has "
             f"only two pins -- place it along a segment, \"(x1,y1)-(x2,y2)\"")
     spec.check(name)
-    return _part_placements(name, spec, comp)
+    return _spec_placements(name, spec, comp)
 
 
-def _part_placements(name: str, spec, comp: Component) -> dict[str, Placement]:
+def _spec_placements(name: str, spec, comp: Component) -> dict[str, Placement]:
     start, end = spec.axis(name)
     out = {name: Placement(name, start, end, spec=spec)}
     for lead, (a, b) in spec.leads(name, comp.connected_pins).items():
@@ -266,17 +267,15 @@ def _part_placements(name: str, spec, comp: Component) -> dict[str, Placement]:
 
 def _check_length(comp: Component, start: Point, end: Point) -> None:
     """A segment must be long enough to hold the symbol's fixed-length body."""
-    from .style import BODY_LENGTH
-
     # A one-pin marker -- a ground, a tap -- hangs off a single point, so its
     # segment is a stub whose length says only which way the symbol faces.
     if len(comp.type.pins) == 1:
         return
     length = start.distance(end)
-    if length + EPS < BODY_LENGTH:
+    if length + EPS < comp.type.body:
         raise PlacementError(
             f"{comp.name}: segment {start}-{end} is {length:g} units long, "
-            f"shorter than the {BODY_LENGTH:g}-unit body of a "
+            f"shorter than the {comp.type.body:g}-unit body of a "
             f"{comp.type.name}. Body length is fixed by the art; leads absorb "
             f"slack, so a segment cannot be shorter than its body."
         )
@@ -303,7 +302,7 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
     for name, p in placements.items():
         if p.spec is not None:
             spec = named.get(name) or p.spec.scaled(factor)
-            out.update(_part_placements(name, spec, circuit[name]))
+            out.update(_spec_placements(name, spec, circuit[name]))
             continue
         if p.virtual and "~" in name and name.split("~")[0] in parts:
             continue                        # a lead: worked out again above
@@ -319,7 +318,8 @@ def scaled(placements: dict[str, Placement], circuit: Circuit,
         if p.hung:
             out[name] = _hung(name, parse_point(named[name], name)
                               if name in named else
-                              Point(p.start.x * factor, p.start.y * factor))
+                              Point(p.start.x * factor, p.start.y * factor),
+                              circuit[name])
             continue
         if name not in named:
             start = Point(p.start.x * factor, p.start.y * factor)

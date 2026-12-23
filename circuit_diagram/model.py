@@ -111,6 +111,11 @@ class Circuit:
     def of_type(self, type_name: str) -> list[Component]:
         return [c for c in self.components.values() if c.type.name == type_name]
 
+    def behaving(self, *behaviours: str) -> list[Component]:
+        """The components layout treats this way (``components.BEHAVIOURS``)."""
+        return [c for c in self.components.values()
+                if c.type.behaviour in behaviours]
+
     def __getitem__(self, name: str) -> Component:
         try:
             return self.components[name]

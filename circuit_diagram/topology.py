@@ -80,7 +80,7 @@ def net_graph(circuit: Circuit) -> NetGraph:
         nodes = [n for n in comp.nodes if n is not None]
         if len(nodes) == 1:
             graph.pendants.append((comp.name, nodes[0]))
-            if comp.type.name == "gnd":
+            if comp.type.behaviour == "ground":
                 graph.grounds.append((comp.name, nodes[0]))
         elif len(nodes) == 2:
             graph.edges.append((comp.name, nodes[0], nodes[1]))
