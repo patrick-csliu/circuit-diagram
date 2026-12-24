@@ -77,13 +77,23 @@ LEVELS = {
     "thorough": (6000, 3, 8),
 }
 
+#: How many of the construction's candidates the search is started from. More
+#: than one also hands each preference the results of the stricter ones - see
+#: build_compact_layout.
+STARTS = {"fast": 1, "balanced": 2, "thorough": 3}
+
 #: What a bend costs, in grid points, by what the caller prefers. "shape" asks
 #: for more than a price can say - see `compact`.
 PREFER = {"shape": 100, "balanced": 1, "compact": 0}
 
-#: Grids larger than this are left as the construction drew them: the search
-#: space grows faster than a budget of moves can follow.
-MAX_POINTS = 150
+#: Grids larger than this are left as the construction drew them.
+MAX_POINTS = 600
+
+#: Grids larger than this are searched with the "fast" budget from a single
+#: candidate, whatever the search level: a move costs more on a large grid,
+#: and the construction leaves so much room there that the first attempt
+#: already takes most of it back.
+LARGE = 150
 
 #: What one missing contact, missed pin or point of the bottom node off its row
 #: costs, against a bend and against a point of wire.
@@ -783,6 +793,8 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
     rows = _rows_of(grid, blobs, routed, cons.bottom)
     given = rows
     level = getattr(visibility, "SEARCH_LEVEL", "thorough")
+    if grid.width * grid.height > LARGE:
+        level = "fast"
     start_key = key(rows, report)
     if start_key[:2] != (0, 0):
         # A pin is missed, or the bottom node strays from its row: a drawing of
@@ -853,7 +865,13 @@ def build_compact_layout(n, edges, constraints=None, border=None,
         "balanced"  a bend costs a grid point
         "compact"   size comes first and bends are free
 
-    Pins rank first whichever it is.
+    Pins rank first whichever it is. A drawing of more than LARGE grid points
+    is searched with the "fast" budget, and one of more than MAX_POINTS not
+    at all. Above the "fast" search level the search
+    is run from several candidates and each preference is also given what
+    the stricter ones found, so no preference is worse by its own measure than a stricter
+    one: "compact" is never larger than "balanced", and "balanced" never has
+    a larger sum of size and bends than "shape".
 
     report["compact"] is (area before, area after) when the search found
     something better, and absent when the orthogonal drawing stands.
@@ -864,10 +882,55 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     by_id = {e.id: e for e in edges}
     pairs = [(side, (min(by_id[i].u, by_id[i].v), max(by_id[i].u, by_id[i].v)))
              for side, ids in sorted((border or {}).items()) for i in ids]
-    candidates = orthogonal_candidates(n, edges, constraints)
     if prefer not in PREFER:
         raise ValueError(f"unknown preference {prefer!r}; expected one of "
                          f"{', '.join(PREFER)}")
-    start = min(candidates, key=lambda d: _key(
-        cons, _rows_of(*d[:3], cons.bottom), d[3], pairs, PREFER[prefer]))
-    return compact(n, edges, constraints, start, border, prefer)
+    candidates = orthogonal_candidates(n, edges, constraints)
+    level = getattr(visibility, "SEARCH_LEVEL", "thorough")
+    starts = STARTS.get(level, 1)
+    large = min(d[0].width * d[0].height for d in candidates) > LARGE
+    if large:
+        starts = 1
+
+    def key(drawing, weight):
+        return _key(cons, _rows_of(*drawing[:3], cons.bottom), drawing[3],
+                    pairs, weight)
+
+    def pick(found, weight):
+        """The best by the preference's own measure. Where that is a tie -
+        a point smaller for a bend more - the smaller one; then the first."""
+        def rank(drawing):
+            k = key(drawing, weight)
+            return k[:3] + (drawing[0].width * drawing[0].height,) + k[3:]
+        return min(found, key=rank)
+
+    def squeezed(stage):
+        """The best of the search run from each of the best few candidates.
+        "shape" has one start: it promises a figure no wider or taller than
+        the one it began with, and that means little from a second one."""
+        weight = PREFER[stage]
+        ranked = sorted(range(len(candidates)),
+                        key=lambda i: (key(candidates[i], weight), i))
+        found = [compact(n, edges, constraints, candidates[i], border, stage)
+                 for i in ranked[:1 if stage == "shape" else starts]]
+        return pick(found, weight)
+
+    if starts == 1 and not large:
+        return squeezed(prefer)             # "fast": one search, nothing more
+
+    # Where the search ends depends on where it starts, and each preference
+    # ranks the candidates its own way - so "compact" could come out larger
+    # than "shape". Each preference therefore also takes what the stricter
+    # ones before it found, and is searched once more from there: whatever
+    # "shape" reaches is open to "balanced", and both to "compact".
+    best = None
+    for stage in PREFER:
+        weight = PREFER[stage]
+        found = [squeezed(stage)]
+        if best is not None:
+            found.append(best)
+            if not large:
+                found.append(compact(n, edges, constraints, best, border, stage))
+        best = pick(found, weight)
+        if stage == prefer:
+            return best

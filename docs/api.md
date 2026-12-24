@@ -69,7 +69,7 @@ Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=()
         parts=None, prefer="balanced")
 ```
 
-`prefer` is `"shape"`, `"balanced"` or `"compact"`: what a smaller figure is
+`prefer` is `"balanced"` or `"compact"`: what a smaller figure is
 worth when the layout is worked out for you. See
 [Placement](placement.md#choosing-shape-or-size).
 

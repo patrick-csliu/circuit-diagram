@@ -43,7 +43,8 @@ GND_STUB = GROUND_STEM
 
 
 #: What a smaller figure is worth: the choices ``Diagram(prefer=...)`` takes.
-PREFERENCES = ("shape", "balanced", "compact")
+#: The engine has a third, ``"shape"``, which this package does not offer.
+PREFERENCES = ("balanced", "compact")
 
 
 def check_preference(prefer: str) -> None:

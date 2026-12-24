@@ -32,7 +32,7 @@ from .model import Blob, Grid, RoutedEdge, edge_key, simple_pairs
 from .octilinear import build_octilinear_layout
 from .orthogonal import build_orthogonal_layout, orthogonal_candidates
 from .planarity import check_planar_topology, find_rail, rail_excess
-from .svg import node_colors, render_svg
+from .svg import node_colors, render_comparison, render_svg
 from .topology import (TOPOLOGY_FORMAT_VERSION, TopoEdge, generate_topology,
                        load_topology, save_topology)
 from .verify import verify_drawing
@@ -46,6 +46,6 @@ __all__ = [
     "build_orthogonal_layout",
     "check_planar_topology", "edge_key", "find_rail", "generate_topology",
     "load_topology", "node_colors", "orthogonal_candidates", "rail_excess",
-    "render_svg", "save_topology", "set_search_level", "simple_pairs",
+    "render_comparison", "render_svg", "save_topology", "set_search_level", "simple_pairs",
     "verify_drawing",
 ]

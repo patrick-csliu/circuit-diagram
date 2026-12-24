@@ -722,7 +722,6 @@ def solve(circuit: Circuit, placement: dict | None = None,
     :mod:`circuit_diagram.autoplace`, and is not turned.
 
     ``prefer`` says what the compact search may give up for a smaller figure:
-    ``"shape"`` nothing -- no wider, no taller, no wire bent that was straight;
     ``"balanced"`` a bend for more than a cell; ``"compact"`` anything.
     """
     check_preference(prefer)

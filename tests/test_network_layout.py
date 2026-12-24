@@ -468,20 +468,26 @@ def _cells(figure):
 
 
 def test_prefer_says_what_a_smaller_figure_is_worth():
-    """Eight parts in parallel are a row of nine. `shape` keeps the row;
-    the default folds it round a middle rail, which is smaller."""
-    shape, balanced, compact = (Diagram(BANK, prefer=p)
-                                for p in ("shape", "balanced", "compact"))
-    for figure in (shape, balanced, compact):
+    """Four parts in parallel are a row of five. The default keeps the row;
+    `compact` folds it, which is smaller."""
+    bank = BANK[:5]
+    balanced, compact = (Diagram(bank, prefer=p)
+                         for p in ("balanced", "compact"))
+    for figure in (balanced, compact):
         assert figure.problems() == []
-    assert _cells(shape) == (9, 2)
+    assert _cells(balanced) == (5, 2)
     area = lambda f: _cells(f)[0] * _cells(f)[1]
-    assert area(compact) <= area(balanced) < area(shape)
-    assert Diagram(BANK).placements.keys() == balanced.placements.keys()
+    assert area(compact) < area(balanced)
+    assert Diagram(bank).svg() == balanced.svg()
+
+
+def test_the_engine_s_shape_preference_is_not_offered():
+    with pytest.raises(ValueError, match="'balanced', 'compact'"):
+        Diagram(BANK, prefer="shape")
 
 
 def test_prefer_is_checked_even_where_it_is_not_used():
-    with pytest.raises(ValueError, match="'shape', 'balanced', 'compact'"):
+    with pytest.raises(ValueError, match="'balanced', 'compact'"):
         Diagram(BANK, prefer="tidy")
     placed = {'V1': '(0,0)-(0,3)', **{f'R{k}': f'({3 * k + 3},0)-({3 * k + 3},3)'
                                       for k in range(8)}}

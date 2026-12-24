@@ -159,31 +159,29 @@ is worked out for you.
 
 | `prefer=` | what it does |
 |---|---|
-| `"shape"` | keeps the figure as the construction drew it: never wider, never taller, no wire bent that was straight. It is squeezed only where that costs nothing |
 | `"balanced"` | the default: a bend is taken only when it saves more than one grid square |
 | `"compact"` | the smallest figure, whatever it does to the wires |
 
-Eight parts in parallel are a row of nine. `"shape"` keeps the row:
+Four parts in parallel are a row of five, and the default keeps the row:
 
 ```python draw
 from circuit_diagram import draw
 
 bank = [('V', 'V1', ('a', 'b'), 'V_s')] + [
-    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 9)]
-
-draw(bank, path="shape.svg", prefer="shape")
-```
-
-The default runs a rail through the middle and hangs four on each side, which
-is smaller:
-
-```python draw
-from circuit_diagram import draw
-
-bank = [('V', 'V1', ('a', 'b'), 'V_s')] + [
-    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 9)]
+    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 5)]
 
 draw(bank, path="balanced.svg")
+```
+
+`"compact"` folds it, which is smaller:
+
+```python draw
+from circuit_diagram import draw
+
+bank = [('V', 'V1', ('a', 'b'), 'V_s')] + [
+    ('R', f'R{k}', ('a', 'b'), None) for k in range(1, 5)]
+
+draw(bank, path="compact.svg", prefer="compact")
 ```
 
 The conventions below come first whichever you choose: with a ground, a ladder

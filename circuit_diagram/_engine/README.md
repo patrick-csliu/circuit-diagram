@@ -26,6 +26,14 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   passes the verifier. `visibility.py` gains `SEARCH_LEVEL`, the level's name.
   This package now calls `build_compact_layout` in place of
   `build_orthogonal_layout`.
+- **2026-12-24, second** — the compact search again. `prefer` (`shape`,
+  `balanced`, `compact`) says what a smaller drawing may cost, and a trim gives
+  up points no component needs. Above the `fast` level the search starts from
+  several of the construction's drawings, and each preference is also given
+  what the stricter ones found, so a looser preference is never worse than a
+  stricter one. Drawings of up to 600 points are searched (it was 150); above
+  150 with the `fast` budget. `svg.py`, unused here, gains pin marks and a
+  side-by-side picture.
 
 ## Re-sync
 

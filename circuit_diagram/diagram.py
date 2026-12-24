@@ -47,9 +47,9 @@ class Diagram:
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
 
     ``prefer`` matters when the geometry is worked out for you: what a smaller
-    figure is worth. ``"shape"`` keeps rows of parts as they are laid out,
-    ``"compact"`` makes the figure as small as it can, and ``"balanced"``, the
-    default, gives up a straight wire only for more room than the bend takes.
+    figure is worth. ``"balanced"``, the default, gives up a straight wire
+    only for more room than the bend takes; ``"compact"`` makes the figure as
+    small as it can.
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
