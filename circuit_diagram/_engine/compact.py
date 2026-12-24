@@ -868,10 +868,12 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     Pins rank first whichever it is. A drawing of more than LARGE grid points
     is searched with the "fast" budget, and one of more than MAX_POINTS not
     at all. Above the "fast" search level the search
-    is run from several candidates and each preference is also given what
-    the stricter ones found, so no preference is worse by its own measure than a stricter
-    one: "compact" is never larger than "balanced", and "balanced" never has
-    a larger sum of size and bends than "shape".
+    is run from several candidates, and each preference is also given what
+    the stricter ones found. The search from the best candidate comes first,
+    and another result takes its place only by meeting a pin or being
+    smaller, never by being tidier at the same size. So "compact" is never
+    larger than "balanced", and "balanced" is never both larger than "shape"
+    and costlier in size plus bends.
 
     report["compact"] is (area before, area after) when the search found
     something better, and absent when the orthogonal drawing stands.
@@ -897,40 +899,49 @@ def build_compact_layout(n, edges, constraints=None, border=None,
                     pairs, weight)
 
     def pick(found, weight):
-        """The best by the preference's own measure. Where that is a tie -
-        a point smaller for a bend more - the smaller one; then the first."""
+        """The first of `found`, unless a later one is better by the
+        preference's own measure and also meets a pin the first misses or is
+        smaller. Not for being tidier at the same size: that is the rule
+        `compact` keeps for one search, kept here across several. A drawing
+        reached from another start is as much a stranger to the
+        construction's order as one the search made itself."""
         def rank(drawing):
             k = key(drawing, weight)
             return k[:3] + (drawing[0].width * drawing[0].height,) + k[3:]
-        return min(found, key=rank)
+        best = found[0]
+        for drawing in found[1:]:
+            mine, its = rank(best), rank(drawing)
+            if its < mine and (its[:2] < mine[:2] or its[3] < mine[3]):
+                best = drawing
+        return best
 
     def squeezed(stage):
-        """The best of the search run from each of the best few candidates.
+        """The search run from each of the best few candidates, best first.
         "shape" has one start: it promises a figure no wider or taller than
         the one it began with, and that means little from a second one."""
         weight = PREFER[stage]
         ranked = sorted(range(len(candidates)),
                         key=lambda i: (key(candidates[i], weight), i))
-        found = [compact(n, edges, constraints, candidates[i], border, stage)
-                 for i in ranked[:1 if stage == "shape" else starts]]
-        return pick(found, weight)
+        return [compact(n, edges, constraints, candidates[i], border, stage)
+                for i in ranked[:1 if stage == "shape" else starts]]
 
     if starts == 1 and not large:
-        return squeezed(prefer)             # "fast": one search, nothing more
+        return squeezed(prefer)[0]          # "fast": one search, nothing more
 
     # Where the search ends depends on where it starts, and each preference
     # ranks the candidates its own way - so "compact" could come out larger
-    # than "shape". Each preference therefore also takes what the stricter
+    # than "shape". Each preference is therefore also given what the stricter
     # ones before it found, and is searched once more from there: whatever
-    # "shape" reaches is open to "balanced", and both to "compact".
+    # "shape" reaches is open to "balanced", and both to "compact". Its own
+    # first search comes first all the same - the one "fast" would return -
+    # and gives way only as `pick` says.
     best = None
     for stage in PREFER:
-        weight = PREFER[stage]
-        found = [squeezed(stage)]
+        found = squeezed(stage)
         if best is not None:
-            found.append(best)
-            if not large:
-                found.append(compact(n, edges, constraints, best, border, stage))
-        best = pick(found, weight)
+            again = [] if large else [compact(n, edges, constraints, best,
+                                              border, stage)]
+            found = found + [best] + again
+        best = pick(found, PREFER[stage])
         if stage == prefer:
             return best

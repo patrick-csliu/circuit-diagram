@@ -41,6 +41,10 @@ goes to a temporary directory. Among them:
   verifier, with no diagonal ever placed automatically. It also pins the
   conventions (ground at the bottom, ports and a lone source at the borders) and
   the ladder shape of a K4 with its source pinned.
+- `test_layout_sizes.py` — every figure the engine lays out for the gallery,
+  written down: its size in grid cells, and a fingerprint of where each part
+  and wire was put. After an engine re-sync a figure that grew, shrank or was
+  rearranged fails by name: look at it, then update the tables.
 - `test_book.py` — every book figure (`figures/book.py`) must agree with its
   netlist, and no label in it may land on another label, an annotation's mark
   or another component's symbol.
@@ -167,7 +171,8 @@ diff -r --exclude=__pycache__ --exclude=README.md \
 Then record the date and what changed in `circuit_diagram/_engine/README.md`, and
 before accepting a re-sync:
 
-1. run the unit tests, which include the 336-circuit corpus;
+1. run the unit tests, which include the 336-circuit corpus and
+   `test_layout_sizes.py`, which names each gallery figure that changed;
 2. build the gallery before and after, and look at every figure that changed.
 
 The package calls only public engine names — `build_compact_layout`,

@@ -34,6 +34,11 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   stricter one. Drawings of up to 600 points are searched (it was 150); above
   150 with the `fast` budget. `svg.py`, unused here, gains pin marks and a
   side-by-side picture.
+- **2026-12-24, third** — the several starts kept to the rule one search
+  already had: a result takes another's place only by meeting a pin or being
+  smaller, never by being tidier at the same size, and the search from the
+  best candidate comes first. Without it the twin-T was swapped for a drawing
+  of the same size with a capacitor lying in the ground row.
 
 ## Re-sync
 
