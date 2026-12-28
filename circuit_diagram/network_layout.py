@@ -162,37 +162,45 @@ def _bordered(circuit: Circuit) -> list[str]:
 
 
 def _constraints(circuit: Circuit, graph: NetGraph,
-                 index: dict[str, int]):
-    """The engine's ``Constraints``, and which component each border is for."""
+                 index: dict[str, int], hold: dict[str, str] | None = None):
+    """The engine's ``Constraints``, and which component each border is for.
+
+    ``hold`` asks for a component at the ``"left"`` or ``"right"`` border --
+    a coil that faces its partner in the next circuit -- and is given a side
+    only where the circuit's own conventions leave it free.
+    """
     ends = {name: (u, v) for name, u, v in graph.edges}
     ground = _ground(graph)
-    wanted = _bordered(circuit)
-    wanted = [n for n in wanted if n in ends]
+    names = [n for n in _bordered(circuit) if n in ends]
+    wanted = dict(zip(("left", "right"), names))
+    for side, name in (hold or {}).items():
+        if name in ends and name not in wanted.values():
+            wanted.setdefault(side, name)
 
-    def pins(name):
-        u, v = ends[name]
+    def pins(side):
+        if side not in wanted:
+            return ()
+        u, v = ends[wanted[side]]
         return (index[u], index[v])
 
-    left = pins(wanted[0]) if wanted else ()
-    right = pins(wanted[1]) if len(wanted) > 1 else ()
     cons = Constraints(
         bottom=index[ground] if ground is not None else None,
-        left=left, right=right)
+        left=pins("left"), right=pins("right"))
     return cons, wanted
 
 
-def _unmet(wanted: list[str], columns: dict[str, int], grid) -> int:
+def _unmet(wanted: dict[str, str], columns: dict[str, int], grid) -> int:
     """How far a drawing is from the border conventions. Zero is ideal.
 
     Their constraints pin *nets*, and a pinned net only guarantees that *some*
     component of it reaches the border -- so whether the port itself got there
     is measured here, after the fact, rather than assumed.
     """
-    if not wanted:
-        return 0
-    missed = 0 if columns.get(wanted[0]) == 0 else 1
-    if len(wanted) > 1:
-        missed += 0 if columns.get(wanted[1]) == grid.width - 1 else 1
+    missed = 0
+    if "left" in wanted and columns.get(wanted["left"]) != 0:
+        missed += 1
+    if "right" in wanted and columns.get(wanted["right"]) != grid.width - 1:
+        missed += 1
     return missed
 
 
@@ -413,8 +421,13 @@ class _Drawn:
     routed: list
 
 
-def _draw(circuit: Circuit, prefer: str = "balanced") -> _Drawn:
-    """The layout, chosen and transcribed. See :func:`solve`."""
+def _draw(circuit: Circuit, prefer: str = "balanced",
+          hold: dict[str, str] | None = None) -> _Drawn:
+    """The layout, chosen and transcribed. See :func:`solve`.
+
+    ``hold`` names a component to stand at the left or the right border,
+    where nothing else has a claim on it.
+    """
     graph = net_graph(circuit)          # also refuses anything over two pins
     refuse_self_loops(graph)
     if not graph.edges:
@@ -430,7 +443,7 @@ def _draw(circuit: Circuit, prefer: str = "balanced") -> _Drawn:
             for i, (_, u, v) in enumerate(graph.edges)]
     _check_planar(circuit, graph, nets, base)
 
-    cons, wanted = _constraints(circuit, graph, index)
+    cons, wanted = _constraints(circuit, graph, index, hold)
 
     # One layout is usually the answer. Rotating the component order only buys
     # anything when a border convention came out unmet, so it is only paid for
@@ -444,7 +457,7 @@ def _draw(circuit: Circuit, prefer: str = "balanced") -> _Drawn:
         # itself, upright at the edge. The compact search can be asked for
         # exactly that.
         at = {graph.edges[j][0]: i for i, j in enumerate(order)}
-        border = dict(zip(("left", "right"), ([at[name]] for name in wanted)))
+        border = {side: [at[name]] for side, name in wanted.items()}
         grid, blobs, routed, report = build_compact_layout(
             len(nets), edges, cons, border, prefer)
         columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
@@ -635,6 +648,17 @@ def _turned(placement: dict[str, str], across: bool, over: bool
             for name, text in placement.items()}
 
 
+def _coupled_to(circuit: Circuit, names: list[str], others: set[str]
+                ) -> str | None:
+    """The first coil among ``names`` that a ``K`` couples to one of ``others``."""
+    for rel in circuit.relations:
+        if rel.type.name == "K":
+            for n, other in (rel.nodes, rel.nodes[::-1]):
+                if n in names and other in others:
+                    return n
+    return None
+
+
 def _facing_partner(circuit: Circuit, names: list[str], placement,
                     earlier: set[str]):
     """``placement`` turned so that a coil coupled to an earlier circuit stands
@@ -741,7 +765,16 @@ def solve(circuit: Circuit, placement: dict | None = None,
             from .autoplace import solve as around
             drawn, facing = around(sub, given), False
         else:
-            drawn = _draw(sub, prefer).placement
+            # A coil coupled to a neighbouring circuit stands at the border
+            # next to it, where the circuit's own conventions allow.
+            hold = {}
+            for side, others in (("left", set(out)),
+                                 ("right", {n for later in parts[i + 1:]
+                                            for n in later})):
+                coil = _coupled_to(circuit, names, others)
+                if coil is not None and coil not in hold.values():
+                    hold[side] = coil
+            drawn = _draw(sub, prefer, hold).placement
             drawn, facing = _facing_partner(circuit, names, drawn, set(out))
         if right is None:
             left = 0.0

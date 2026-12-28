@@ -152,6 +152,9 @@ def geometry(spec: OpAmp) -> dict[str, tuple[float, float]]:
     """
     half = OPAMP_SIZE / 2.0
     up = _local_up(spec)
+    # The supplies do not follow `flip`: it exchanges the inputs, and the
+    # positive supply stays on the page's upper side.
+    top = -1.0 if spec.facing == "right" else 1.0
     # The edge the supply stub leaves, and how far the outline is from the
     # axis there: the arms run from the back corners to the apex.
     sx = -half + OPAMP_SUPPLY_AT
@@ -161,10 +164,10 @@ def geometry(spec: OpAmp) -> dict[str, tuple[float, float]]:
         "inp": (back, up * OPAMP_INPUT_OFFSET),
         "inn": (back, -up * OPAMP_INPUT_OFFSET),
         "out": (half, 0.0),
-        "cc": (sx, up * (edge + OPAMP_SUPPLY_STUB)),
-        "ee": (sx, -up * (edge + OPAMP_SUPPLY_STUB)),
-        "cc_edge": (sx, up * edge),
-        "ee_edge": (sx, -up * edge),
+        "cc": (sx, top * (edge + OPAMP_SUPPLY_STUB)),
+        "ee": (sx, -top * (edge + OPAMP_SUPPLY_STUB)),
+        "cc_edge": (sx, top * edge),
+        "ee_edge": (sx, -top * edge),
         "glyph_plus": (-half + OPAMP_GLYPH_INSET, up * OPAMP_GLYPH_OFFSET),
         "glyph_minus": (-half + OPAMP_GLYPH_INSET, -up * OPAMP_GLYPH_OFFSET),
     }

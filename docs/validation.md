@@ -29,10 +29,10 @@ An empty list means the drawing matches the netlist.
 
 | kind | meaning | usual cause |
 |---|---|---|
-| `unplaced` | some netlist components have no placement | a component left out of a hand-written placement. Reported on its own, because the holes it leaves would otherwise show up as false `split`s |
+| `unplaced` | some netlist components have no placement | only from `problems(circuit, placements)` used on its own. A `Diagram` whose placement has wires in it and leaves a component out says so at once, with a `PlacementError` naming it |
 | `short` | one drawn piece carries pins of two different nets | a wire joining things that should stay apart, or a component placed end-for-end |
 | `split` | one net is drawn in more than one piece | a missing wire; the message names the pieces to join |
-| `dangling` | a wire touches no component pin | a stray wire, or one stopping short of its pin |
+| `dangling` | a wire touches no component pin | a stray wire |
 | `scale` | the figure cannot be drawn at its `component_scale` | a segment too short once shrunk |
 
 A component placed **end-for-end** usually shows as a `short`: its two pins swap
@@ -63,8 +63,25 @@ figure.svg()                    # raises ValidationError if the drawing is wrong
 figure.svg(validate=False)      # draw it anyway
 ```
 
-Drawing anyway is occasionally what you want — a deliberately dangling stub, or
-a symbol sheet where a lone component's nets are open by construction.
+Drawing anyway is occasionally what you want — a symbol sheet where a lone
+component's nets are open by construction.
+
+### What is joined
+
+- Points at the same place are joined, and a wire joins its two ends.
+- An end that lands **partway along a wire** is a T-junction and is joined.
+- A wire's end that lands **on a component's lead** is joined to that pin: a
+  lead is a wire in all but name. On the lead of another net that is a `short`.
+- Two wires that merely **cross** are not joined.
+
+### Said without refusing
+
+One thing comes as a Python warning, a `LabelWarning`, and the figure is still
+drawn: a label is drawn over something, because nowhere beside its component is
+clear. Move it with `label_sides` or `label_offsets`, shorten it, or give the
+parts more room.
+
+An end left open is drawn as you wrote it, and nothing is said.
 
 The same checks work without a `Diagram`:
 

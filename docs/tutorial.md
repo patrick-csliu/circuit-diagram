@@ -290,7 +290,7 @@ text in boxes.
 
 Labels name components. **Annotations** say something *about* them — drawn
 alongside the circuit rather than being part of it. There are five: `Voltage`,
-`Current`, `Mesh` and `Note`.
+`Current`, `Mesh`, `Note` and `Coupling`.
 
 ### The voltage across a component
 
@@ -359,7 +359,8 @@ draw(netlist, placement, "rc_currents.svg",
 ```
 
 - **`Current(segment, label)`** is a small triangle on a wire or a component,
-  pointing from its first pin to its second (`toward='p'` turns it round).
+  pointing from its first node to its second (`toward='p'` turns it round). On
+  a current source it copies the source's own arrow.
   `at` picks where it sits:
     - `1`, `2`, `3` — near the upper (or left) end, the middle, near the lower
       (or right) end, however the segment was written. On a diagonal the upper
@@ -532,8 +533,8 @@ Two things behave differently on a diagonal:
 - **Voltage annotations** only know upright and flat. A 45° component counts
   as upright, so use `side="left"` or `"right"`, and expect the marks to sit
   beside it horizontally rather than square to the slant.
-- **The `+`/`−` inside a source** turn with it, so on a 45° source they read as
-  `×` and `/`. A diagonal source is best avoided.
+- **The `+`/`−` inside a source** stay upright, but they sit along the slant,
+  so a diagonal source reads less cleanly than an upright or a flat one.
 
 *More:* [art.md](art.md#diagonal-components).
 

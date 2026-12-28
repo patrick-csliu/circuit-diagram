@@ -315,6 +315,16 @@ A pinned component keeps its **arrangement**, not its coordinates: it may well
 move. Name every component and nothing is solved — see *Filling in the wires*
 below.
 
+**Left and right are kept as written.** A drawing and its mirror image keep the
+same arrangement, so of the two the one whose pinned components run left to
+right in the order you wrote them is drawn; where that does not decide it, the
+one that leaves them nearer the columns you wrote. Pin a source at `x = 0` and
+it is at the left.
+
+**A part pinned where it would stand anyway asks for nothing.** Where the pins
+are more than this solver can work around, the figure drawn with nothing pinned
+is used if it already keeps them.
+
 ### What an ordering pin can and cannot do
 
 A branch's left-to-right place is decided by the **planar embedding**, not by

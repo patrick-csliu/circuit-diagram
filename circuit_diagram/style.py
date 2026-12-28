@@ -111,6 +111,10 @@ INDUCTOR_HEIGHT = 0.212
 GLYPH_WIDTH = 0.359
 GLYPH_PLUS_OFFSET = -0.187
 GLYPH_MINUS_OFFSET = 0.279
+#: Where the two signs sit in a source that lies flat, either side of its
+#: centre. Both are level on the page, so there they lie along the axis and
+#: need more room between them than the upright offsets leave.
+GLYPH_FLAT_OFFSET = 0.28
 
 #: Current-source arrow shaft. test13 measures 36 px against 39.
 ARROW_LENGTH = 0.945

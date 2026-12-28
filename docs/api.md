@@ -407,7 +407,7 @@ because a mesh is a face of the drawing, not a component.
 ### `Current`
 
 ```python
-Current(segment: str, label: str, at=None, toward: str = "n",
+Current(segment: str, label: str, at=None, toward: str | None = None,
         side: str | None = None, style=None)
 ```
 
@@ -419,7 +419,7 @@ A current's direction: a small filled triangle on a wire or a component. See
 | `segment` | — | a placement name: a wire or a component |
 | `label` | — | LaTeX |
 | `at` | `None` | `1`/`2`/`3`: near the upper or left end, the middle, near the lower or right end — places on the drawing, whichever way the segment was written. On a diagonal the upper end is first: from top-right to bottom-left, `1` is the top-right. `"p"`/`"n"`: a component's lead, by pin. `None`: a wire's middle, or the lead the arrow points at |
-| `toward` | `"n"` | the pin the arrow points at, `"p"` or `"n"` |
+| `toward` | `None` | which way the arrow points: `"n"` to the second node, `"p"` to the first. `None` runs it from the first node to the second; on a current source it copies the source's own arrow |
 | `side` | `None` | where the label goes: `"left"`, `"right"`, `"above"`, `"below"`. `None` picks the side away from the component's own label |
 | `style` | `None` | a `TextStyle` for the label |
 
@@ -500,7 +500,7 @@ component's can: `"(0,U1.inn)"` is level with a pin and `"U1.inn"` is the pin. S
 | `at` | — | the triangle's centre |
 | `inp`, `inn`, `out` | `None` | the point that pin's wire runs to; `None` leaves the pin where the art puts it |
 | `cc`, `ee` | `None` | the same for the supply rails, whose stubs are drawn whenever the netlist connects them |
-| `flip` | `False` | `True` puts the `−` input on top |
+| `flip` | `False` | `True` puts the `−` input on top. The supplies do not move: `cc` stays on the upper side |
 | `facing` | `"right"` | `"left"` turns the triangle round |
 
 The leads are generated as ordinary wires, so validation, junction dots and
@@ -748,7 +748,13 @@ ValueError
 
 A mistake in a label, a style or an annotation is a plain `ValueError`. It is
 raised when the figure is drawn — by `svg`, `save`, `show` or `build` — not when
-the `Diagram` is made.
+the `Diagram` is made. So is a `scale` that is not a positive number, a colour
+that is not one, and a file name ending in `.png`, `.pdf` or another format a
+figure is not written as.
+
+One thing is said as a **warning**, and the figure is still drawn: a
+`LabelWarning`, when a label is drawn over something with nowhere clear to put
+it. It is a `UserWarning`, importable from `circuit_diagram`.
 
 | error | raised by | when |
 |---|---|---|

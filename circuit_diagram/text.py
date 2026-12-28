@@ -32,19 +32,31 @@ class LabelError(ValueError):
     """A label that is not LaTeX matplotlib can set."""
 
 
+class LabelWarning(UserWarning):
+    """A label that is drawn over something, with nowhere clear to put it."""
+
+
 #: What a colour may be written as: ``#rgb`` and its longer forms, a name, or
 #: ``rgb(...)`` and its relatives. It is written into the SVG as it stands, so
 #: nothing else gets through -- a schematic or a part file may be a stranger's.
 _COLOR = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"
-                    r"|[a-zA-Z]+"
                     r"|(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)"
                     r"\([\w.,%/\s+-]+\)")
+
+#: The words SVG takes for a colour, beside the named colours themselves.
+_COLOR_WORDS = ("none", "transparent", "currentcolor")
+
+
+def _named(value: str) -> bool:
+    from matplotlib.colors import CSS4_COLORS
+    return value.lower() in CSS4_COLORS or value.lower() in _COLOR_WORDS
 
 
 def check_color(value, what: str = "color") -> None:
     """Raise :class:`ValueError` unless ``value`` is a colour, or ``None``."""
-    if value is not None and not (isinstance(value, str)
-                                  and _COLOR.fullmatch(value.strip())):
+    if value is not None and not (
+            isinstance(value, str) and (_COLOR.fullmatch(value.strip())
+                                        or _named(value.strip()))):
         raise ValueError(f"{what} {value!r} is not a colour; write one as "
                          f"'#257eb8', 'red' or 'rgb(37,126,184)'")
 
@@ -130,7 +142,9 @@ def _wrap(latex: str) -> str:
     s = latex.strip()
     if s.startswith("$") and s.endswith("$") and len(s) > 1:
         return s
-    return f"${s}$"
+    # Only what is outside goes: a space that ends the label after a backslash
+    # is the command "\ ", and without it the backslash would take the "$".
+    return f"${latex.lstrip()}$" if s.endswith("\\") else f"${s}$"
 
 
 def _to_svg_path(path: MPath) -> str:
@@ -219,9 +233,13 @@ _MATHS = ("normal" if matplotlib.rcParamsDefault["mathtext.default"] == "normal"
           else "it")
 
 
-def _set(line: str, size: float, prop: FontProperties) -> MPath:
+def _set(line: str, size: float, prop: FontProperties) -> MPath | None:
+    """The line's outline, or ``None`` where it is only spacing (``\\,``)."""
     try:
-        return TextPath((0, 0), _wrap(line), size=size, prop=prop)
+        path = TextPath((0, 0), _wrap(line), size=size, prop=prop)
+        return path if len(path.vertices) else None
+    except AttributeError:
+        return None         # matplotlib has no outline to build a path from
     except (ValueError, RuntimeError) as error:
         why = str(error).strip().splitlines()[-1].split("  (at char")[0]
         raise LabelError(
@@ -261,6 +279,8 @@ def typeset(latex: str | Sequence[str] | None, size: float,
             if not line.strip():
                 continue
             path = _set(line, size, prop)
+            if path is None:
+                continue
             drawn.append((i, path, path.get_extents()))
 
     label = (_stack(drawn, LINE_HEIGHT * size, align) if drawn

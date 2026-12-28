@@ -284,6 +284,10 @@ class Current:
     wire has no netlist row, but its two ends are ``p`` and ``n`` too: the first
     and second point of its placement.
 
+    A current source is the exception: its own arrow points at its first pin,
+    and a mark on it that pointed the other way would contradict it. So there
+    the arrow runs toward ``p`` unless told otherwise.
+
     ``at`` picks the spot (see :data:`CURRENT_SPOTS`): ``1`` is always toward
     the upper or left end and ``3`` the lower or right one, so a spot does not
     move when a segment is written the other way round. On a diagonal the upper
@@ -295,14 +299,20 @@ class Current:
     segment: str
     label: str
     at: int | str | None = None
-    toward: str = "n"
+    toward: str | None = None
     side: str | None = None
     style: object = None
+
+    def _toward(self, comp) -> str:
+        """The pin the arrow points at: the one named, or the usual one."""
+        if self.toward is not None:
+            return self.toward
+        return "p" if comp is not None and comp.type.name in ("I", "i") else "n"
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import arrow_head
 
-        if self.toward not in ("p", "n"):
+        if self.toward not in (None, "p", "n"):
             raise ValueError(
                 f"current toward {self.toward!r} must be 'p' or 'n'")
         if self.at is not None and self.at not in CURRENT_SPOTS:
@@ -329,7 +339,7 @@ class Current:
         # Distance along the segment from its p end to the arrow's centre.
         cx = placement.start.x + ux * spot
         cy = placement.start.y + uy * spot
-        if self.toward == "p":
+        if self._toward(comp) == "p":
             ux, uy = -ux, -uy
 
         tip = (cx + ux * CURRENT_MARK_LENGTH / 2.0,
@@ -382,7 +392,7 @@ class Current:
                 f"{comp.type.name} body is drawn. Use 'p' or 'n' for its leads, "
                 f"or 1 and 3 for the ends of the segment.")
         if at is None:
-            at = "n" if self.toward == "n" else "p"
+            at = self._toward(comp)
         if at == "p":
             return body_p / 2.0
         if at == "n":

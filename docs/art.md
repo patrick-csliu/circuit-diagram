@@ -50,6 +50,7 @@ picks the *shape* — circle or diamond — not the colour.
 | `INDUCTOR_JOG` | `mm(1.06)` | how far the coil's baseline sits off the leads |
 | `GLYPH_LENGTH` / `GLYPH_STROKE` | `mm(4.78)` / `mm(0.5)` | a source's own `+`/`−` bars |
 | `GLYPH_PLUS_OFFSET` / `GLYPH_MINUS_OFFSET` | `−0.187` / `+0.279` of the body | where a source's `+` and `−` sit from its centre |
+| `GLYPH_FLAT_OFFSET` | `0.28` of the body | the same, either side of the centre, in a source that lies flat. Both signs are level on the page whichever way the source runs, so there they lie along it and need the room |
 | `ARROW_LENGTH` | `0.945` of the body | a current source's arrow shaft |
 | `ARROW_HEAD_LENGTH` / `ARROW_HEAD_WIDTH` | `0.335` / `0.229` of the body | its arrowhead |
 | `ARROW_SHAFT_WIDTH` | `0.0507` | the shaft's stroke |

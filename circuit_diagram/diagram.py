@@ -60,6 +60,7 @@ class Diagram:
                  component_scale: float = 1.0, parts=None,
                  prefer: str = "balanced") -> None:
         if placement is not None and not hasattr(placement, "keys"):
+            _not_a_figure_file(placement)
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
@@ -89,6 +90,7 @@ class Diagram:
         self._filled: set[str] = set()
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
+        _check_names(self.circuit, placement, missing)
         if self.boxes and (missing or not placement):
             from .place import PlacementError
             raise PlacementError(
@@ -138,7 +140,7 @@ class Diagram:
             self._take_solved(solve(self.circuit, prefer=prefer))
         self.title = title
         self.label_sides = label_sides
-        self.annotations = tuple(annotations)
+        self.annotations = _several(annotations)
         self.text = text
         self.label_styles = label_styles
         self.label_offsets = label_offsets
@@ -263,11 +265,16 @@ class Diagram:
         of the wires and pins as well, see :meth:`sketch`.
         """
         self._require_placement()
+        if scale is None:
+            scale = SCALE
+        elif (isinstance(scale, bool) or not isinstance(scale, Real)
+                or not 0 < scale < float("inf")):
+            raise ValueError(
+                f"scale must be a positive number, the SVG units to one grid "
+                f"unit ({SCALE:g} when left out), got {scale!r}")
         if validate:
             self.check()
         placements, annotations, dress = self._drawn()
-        if scale is None:
-            scale = SCALE
         return to_svg(self.circuit, placements, scale=scale,
                       title=self.title, validate=False,
                       background=background, label_sides=self.label_sides,
@@ -295,6 +302,7 @@ class Diagram:
         """Write the SVG to ``path``. Returns the :class:`Drawing`, so the
         caller can report what was drawn or skipped. Takes :meth:`svg`'s
         keywords."""
+        _check_file_type(path)
         svg = self.svg(**kw)            # first: if it raises, the old file stays
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(svg)
@@ -354,6 +362,89 @@ class Diagram:
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return (f"<Diagram {len(self.circuit.components)} components, "
                 f"{len(self.placements)} placed>")
+
+
+#: What a figure is not written as, so that a name ending in one is a mistake.
+_NOT_SVG = (".png", ".pdf", ".jpg", ".jpeg", ".gif", ".eps", ".ps", ".tif",
+            ".tiff", ".bmp", ".webp")
+
+
+def _check_file_type(path) -> None:
+    """Refuse a file name that promises a format this does not write."""
+    import os
+    suffix = os.path.splitext(os.fspath(path))[1].lower()
+    if suffix in _NOT_SVG:
+        raise ValueError(
+            f"{os.fspath(path)!r}: a figure is written as SVG only, so this "
+            f"would be an SVG file named {suffix}. Name it .svg, and convert "
+            f"that to {suffix[1:].upper()} with a browser's print or Inkscape")
+
+
+def _not_a_figure_file(placement) -> None:
+    """Say so when the placement is the name of a figure to write.
+
+    ``draw(netlist, "fig.svg")`` reads naturally and is wrong: the second
+    argument is the placement, and a file name there means a schematic.
+    """
+    import os
+    try:
+        name = os.fspath(placement)
+    except TypeError:
+        return
+    suffix = os.path.splitext(name)[1].lower()
+    if suffix == ".svg" or suffix in _NOT_SVG:
+        from .place import PlacementError
+        raise PlacementError(
+            f"{name!r} was given as the placement, which is the second "
+            f"argument. To write the figure there, name the argument: "
+            f"path={name!r}")
+
+
+def _check_names(circuit, placement, missing) -> None:
+    """Say which component is left out, where the placement is nearly whole.
+
+    A placement that names every component is drawn as written; one that
+    leaves some out is read as relations, and has no use for wires. So a
+    placement with wires in it and a component missing is most often a whole
+    placement with one name mistyped or forgotten, and that is what to say.
+    """
+    if not placement or not missing:
+        return
+    strangers = [n for n in placement if n not in circuit.components]
+    if not strangers:
+        return
+    from difflib import get_close_matches
+    from .place import PlacementError
+    lowered = {n.lower(): n for n in strangers}
+    hints, taken = [], set()
+    for name in missing:
+        near = lowered.get(name.lower()) or next(iter(
+            get_close_matches(name, strangers, n=1, cutoff=0.75)), None)
+        if near is not None:
+            taken.add(near)
+            hints.append(f"{near!r} is not in the netlist -- did you mean "
+                         f"{name!r}?")
+    wires = [n for n in strangers if n not in taken]
+    one = len(missing) == 1
+    if wires:
+        why = (f"The placement has wires in it ({', '.join(wires[:4])}"
+               f"{', ...' if len(wires) > 4 else ''}), and wires can only be "
+               f"given when every component is placed: place "
+               f"{'it' if one else 'them'} too, or leave the wires out to "
+               f"have the rest worked out")
+    else:
+        why = "Correct the name"
+    raise PlacementError(
+        f"{', '.join(missing)} {'is' if one else 'are'} not placed. "
+        + " ".join(hints) + (" " if hints else "") + why)
+
+
+def _several(annotations) -> tuple:
+    """The annotations as a tuple; one given alone is a list of one."""
+    try:
+        return tuple(annotations)
+    except TypeError:
+        return (annotations,)
 
 
 def _scaled_note(note, f: float, names):

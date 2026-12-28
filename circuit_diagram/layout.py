@@ -87,6 +87,8 @@ class Drawing:
     corners: list[Primitive] = field(default_factory=list)
     #: Component types encountered with no symbol builder yet.
     skipped: list[str] = field(default_factory=list)
+    #: Components whose label is drawn over something, with nowhere clear.
+    crowded: list[str] = field(default_factory=list)
     #: Ink boxes ``(x0, y0, x1, y1)`` of the annotations and network boxes --
     #: what component labels keep clear of, and part of the page's extent.
     marks: list[tuple[float, float, float, float]] = field(default_factory=list)
@@ -451,28 +453,114 @@ def _moved(text: PlacedText, dx: float, dy: float) -> PlacedText:
                    bx=text.bx + dx, by=text.by + dy)
 
 
-def _slide_clear(text: PlacedText, placement: Placement,
-                 obstacles: list[Box_]) -> PlacedText:
-    """Move a component's label along its own component until it is clear.
+#: The room a label that has to move keeps from what it moved for. One left
+#: where it was put keeps whatever it had; one that moves should not come to
+#: rest against the thing, which reads as part of it.
+_CLEARANCE = 0.1
+#: How far a label may be pushed straight out from its component.
+_OUT_LIMIT = 1.5
+#: What each way of clearing a label costs, in the grid units of a slide: a
+#: slide costs its own length, so a short one is always the first choice.
+_OUT_COST = 0.2
+_FLIP_COST = 1.2
+#: The furthest a label slides once it has changed sides.
+_FLIP_SLIDE = 0.5
+_OUTWARD = {"right": (1.0, 0.0), "left": (-1.0, 0.0),
+            "above": (0.0, -1.0), "below": (0.0, 1.0)}
+#: The sides across from a part that hangs from one point, in the order tried.
+_ACROSS = {"left": ("above", "below"), "right": ("above", "below"),
+           "above": ("right", "left"), "below": ("right", "left")}
 
-    That is what the book does when a label would land on a mesh loop or a
-    neighbour's label: it keeps the label beside its component and slides it
-    up or down the symbol. The smallest shift that clears wins; if none within
-    half the segment does, the label is left where it was. A label already
-    clear never moves.
-    """
-    if not any(_hits(text.bounds(), o) for o in obstacles):
-        return text
-    ux, uy = math.cos(placement.angle), math.sin(placement.angle)
-    limit = placement.length / 2.0
+Line_ = tuple[float, float, float, float]
+
+
+def _crosses(box: Box_, seg: Line_) -> bool:
+    """Does the segment pass through the box? (Liang-Barsky clipping.)"""
+    x0, y0, x1, y1 = seg
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x0 - box[0]), (dx, box[2] - x0),
+                 (-dy, y0 - box[1]), (dy, box[3] - y0)):
+        if abs(p) < 1e-12:
+            if q <= 0:
+                return False
+            continue
+        t = q / p
+        if p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 >= t1:
+            return False
+    return True
+
+
+@dataclass
+class _Around:
+    """What a label keeps clear of: boxes of ink, and the lines of wires."""
+
+    boxes: list[Box_]
+    lines: list[Line_]
+
+    def blocks(self, text: PlacedText, margin: float = 0.0) -> bool:
+        """Is ``text`` on any of it, or within ``margin`` of it?"""
+        x0, y0, x1, y1 = text.bounds()
+        grown = (x0 - margin, y0 - margin, x1 + margin, y1 + margin)
+        if any(_hits(grown, o) for o in self.boxes):
+            return True
+        # A wire has a width of its own, and half of it lies on each side.
+        w = STROKE / 2.0 + margin / 2.0
+        grown = (x0 - w, y0 - w, x1 + w, y1 + w)
+        return any(_crosses(grown, s) for s in self.lines)
+
+
+def _shift_clear(text: PlacedText, ux: float, uy: float, limit: float,
+                 around: _Around, both: bool
+                 ) -> tuple[float, PlacedText] | None:
+    """The smallest move along ``(ux, uy)`` that clears, and how far it is."""
     k = 1
     while k * _SLIDE_STEP <= limit + 1e-9:
-        for d in (k * _SLIDE_STEP, -k * _SLIDE_STEP):
-            moved = _moved(text, ux * d, uy * d)
-            if not any(_hits(moved.bounds(), o) for o in obstacles):
-                return moved
+        d = k * _SLIDE_STEP
+        for s in ((d, -d) if both else (d,)):
+            moved = _moved(text, ux * s, uy * s)
+            if not around.blocks(moved, _CLEARANCE):
+                return d, moved
         k += 1
-    return text
+    return None
+
+
+def _settle(text: PlacedText, placement: Placement, side: str,
+            around: _Around, others=()) -> PlacedText | None:
+    """Put a component's label where it is clear, or say it cannot be.
+
+    A label already clear never moves. One that is not is kept beside its
+    component and slid along it, which is what the book does when a label
+    would land on a mesh loop or a neighbour's label. Where no short slide
+    clears it, it may instead step straight out past whatever is in the way,
+    or go to another side -- ``others``, the same label set there -- and the
+    least of those moves wins. ``None`` when nothing does.
+    """
+    if not around.blocks(text):
+        return text
+    ux, uy = math.cos(placement.angle), math.sin(placement.angle)
+    found: list[tuple[float, PlacedText]] = []
+    slid = _shift_clear(text, ux, uy, placement.length / 2.0, around, True)
+    if slid is not None:
+        found.append(slid)
+    if slid is None or slid[0] > _OUT_COST:
+        out = _shift_clear(text, *_OUTWARD[side], _OUT_LIMIT, around, False)
+        if out is not None:
+            found.append((_OUT_COST + out[0], out[1]))
+        for other in others:
+            if not around.blocks(other, _CLEARANCE):
+                found.append((_FLIP_COST, other))
+                continue
+            again = _shift_clear(other, ux, uy,
+                                 min(_FLIP_SLIDE, placement.length / 2.0),
+                                 around, True)
+            if again is not None:
+                found.append((_FLIP_COST + again[0], again[1]))
+    return min(found, key=lambda f: f[0])[1] if found else None
 
 
 def _draw_box(name: str, box, text: TextStyle | None,
@@ -561,6 +649,9 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     # The same label on a coupled coil's other side, for when the coupling's
     # own mark takes the side it would have had.
     turned: dict[str, PlacedText] = {}
+    #: Each label's side, and the same label set on the sides it may move to.
+    label_side: dict[str, str] = {}
+    elsewhere: dict[str, list[PlacedText]] = {}
 
     for name, placement, wire in _segments(circuit, drawn):
         comp = circuit.components.get(name)
@@ -584,6 +675,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                          )(comp, placement)
             elif name in facing:
                 prims = builder(comp, placement.length, facing=facing[name])
+            elif builder in symbols.TOLD_ANGLE:
+                prims = builder(comp, placement.length, angle=placement.angle)
             else:
                 prims = builder(comp, placement.length)
 
@@ -614,8 +707,15 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                                                _OPPOSITE[side], style)
                 placed = place_label(comp, placement, side, style)
                 fixed = False
+                if placed is not None and name not in label_sides:
+                    # Where else it could go, if that side turns out taken.
+                    sides = ((_OPPOSITE[side],) if placement.length > EPS
+                             else (_OPPOSITE[side], *_ACROSS[side]))
+                    elsewhere[name] = [place_label(comp, placement, s, style)
+                                       for s in sides]
             if placed is not None:
                 component_labels.append((placed, name, placement, fixed))
+                label_side[name] = side if not fixed else "right"
 
     box_labels: list[PlacedText] = []
     for name, box in (boxes or {}).items():
@@ -663,7 +763,13 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                  if name in circuit.components}
     fixed_boxes = (list(drawing.marks)
                    + [t.bounds() for t in note_labels + box_labels])
+    # Every wire, and every other component from end to end: a label is no
+    # better across a lead than across the symbol on it.
+    lines_at = {name: (pl.start.x, pl.start.y, pl.end.x, pl.end.y)
+                for name, pl in placements.items()
+                if pl.spec is None and pl.length > EPS}
     settled: list[PlacedText] = []
+    crowded: list[str] = []
     for placed, name, placement, fixed in component_labels:
         if name in label_offsets:
             placed = _moved(placed, *label_offsets[name])
@@ -674,10 +780,17 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 if (any(_hits(placed.bounds(), o) for o in taken) and
                         not any(_hits(turned[name].bounds(), o) for o in taken)):
                     placed = turned[name]
-            placed = _slide_clear(
-                placed, placement,
-                fixed_boxes + others + [t.bounds() for t in settled])
+            around = _Around(
+                fixed_boxes + others + [t.bounds() for t in settled],
+                [line for n, line in lines_at.items() if n != name])
+            clear = _settle(placed, placement, label_side[name], around,
+                            [t for t in elsewhere.get(name, ()) if t])
+            if clear is None:
+                crowded.append(name)
+            else:
+                placed = clear
         settled.append(placed)
+    drawing.crowded = crowded
 
     for group in (box_labels, note_labels):
         for label in group:

@@ -116,6 +116,14 @@ loop, a voltage mark, a current arrow), a network box or a neighbouring symbol
 one, left or right a flat one. That is what the book does when a mesh is
 crowded. The smallest shift that clears wins; a label that already hits
 nothing is never moved, so a figure without collisions draws exactly as it did.
+
+A label also keeps off **wires and other components' leads**, and one that has
+moved keeps a little room from what it moved for. Where no short slide clears
+it, the label may instead **step straight out** past whatever is in the way, or
+go to the **other side** of its component (a side you set with `label_sides` is
+kept). If nowhere is clear the label is left where it was and a `LabelWarning`
+names it. Annotation labels themselves are not moved: give them a `side` or an
+`offset`.
 Here `R_2` moves down when a mesh loop comes near:
 
 ```python compare
@@ -326,14 +334,23 @@ A small solid triangle on a segment.
 | `segment` | — | any placement name: a wire, or a component |
 | `label` | — | LaTeX |
 | `at` | `None` | the spot — see the table below |
-| `toward` | `"n"` | the pin the arrow points at, `"p"` or `"n"` |
+| `toward` | `None` | which way the arrow points: `"n"` to the second node, `"p"` to the first. Left out, it is chosen for you — see below |
 | `side` | `None` | where the label goes: `"left"`, `"right"`, `"above"` or `"below"`; `None` picks the side away from the component's own label |
 | `style` | `None` | a `TextStyle` for the label |
 
-**It points at the `toward` pin**, so current runs `p` → `n` unless told
-otherwise — the netlist's own pin order, the same one `Voltage` follows for its
-`+`. A wire has no netlist row, but its two ends are `p` and `n` as well: the
-first and second point of its placement.
+**Which way it points.** Leave `toward` out and the arrow runs from the **first
+node to the second**. For `('R', 'R1', ('a', 'b'), 'R_1')` that is from `a` to
+`b`; on a wire it is from the first point of its placement to the second.
+
+A **current source** already has an arrow inside it, so there the mark copies
+that arrow, which points at the first node.
+
+To choose for yourself, on any component or wire:
+
+| write | the arrow points at |
+|---|---|
+| `toward="n"` | the second node |
+| `toward="p"` | the first node |
 
 `at` names a spot, and never a raw number. `1`, `2` and `3` are places on the
 drawing; `'p'` and `'n'` are pins:

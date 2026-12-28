@@ -140,6 +140,8 @@ def _check_row(
     type_name, name, nodes, label = row
     if not isinstance(type_name, str) or not isinstance(name, str):
         raise NetlistError(f"{where}: type and name must both be strings -- {row!r}")
+    if not name.strip():
+        raise NetlistError(f"{where}: the name is empty -- {row!r}")
     if label is not None and not isinstance(label, str):
         # A multi-line label may also arrive as a sequence of lines, which is
         # the same thing as a string with newlines in it.
@@ -219,6 +221,11 @@ def parse_netlist(rows, parts=None) -> Circuit:
     from .part import types_of
 
     circuit = Circuit(types=types_of(parts))
+    if rows is None or isinstance(rows, (str, bytes)) or not hasattr(
+            rows, "__iter__"):
+        raise NetlistError(
+            f"the netlist must be a list of rows (type, name, nodes, label), "
+            f"got {type(rows).__name__}")
 
     for index, row in enumerate(rows, start=1):
         type_name, name, raw_nodes, label = _check_row(row, index)

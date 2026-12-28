@@ -16,6 +16,9 @@ The first pin `p` is the `+` / reference terminal and matches the first endpoint
 in `place`. Reference direction runs `p → n`, which is what polarity marks and
 default current-arrow directions derive from.
 
+A **current source's arrow points at its first node**: `('I', 'I1', ('a', '0'),
+...)` drives current into net `a`. A `Current` mark on it copies that arrow.
+
 | type | pins | colour | symbol |
 |---|---|---|---|
 | `R` | `p`, `n` | `#257eb8` | zigzag, six strokes, rounded peaks and lead ends |
@@ -98,7 +101,7 @@ draw(netlist, placement, "opamp.svg")
 | `inp`, `inn` | where each input's wire runs to |
 | `out` | where the output's wire runs to |
 | `cc`, `ee` | the same for the supply rails; left out, the stub is still drawn and ends where the art puts it |
-| `flip` | `False` (default) puts `+` on top, `True` puts `−` on top |
+| `flip` | `False` (default) puts `+` on top, `True` puts `−` on top. Only the inputs change places: the positive supply `cc` stays on the upper side |
 | `facing` | `'right'` (default) or `'left'`: which side the output is on |
 
 The other way up, facing left, and with both supply rails:

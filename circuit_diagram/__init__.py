@@ -39,7 +39,7 @@ from .schematic import (SchematicError, draw_schematic, load_schematic,
                         save_schematic)
 from .sketch import sketch, write_sketch
 from .switch import Switch
-from .text import TextStyle
+from .text import LabelWarning, TextStyle
 from .topology import PlanarityError, TopologyError
 from .validate import Issue, ValidationError, check, problems
 from .wires import RoutingError
@@ -65,7 +65,8 @@ __all__ = [
     # checking
     "problems", "check",
     # errors
-    "NetlistError", "PlacementError", "ValidationError", "SchematicError",
+    "NetlistError", "LabelWarning",
+    "PlacementError", "ValidationError", "SchematicError",
     "TopologyError", "PlanarityError", "LayoutError", "RoutingError",
     "PartError",
     # reference

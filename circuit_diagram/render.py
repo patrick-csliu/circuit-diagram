@@ -14,7 +14,7 @@ from .model import Circuit
 from .place import Placement
 from .style import GRID, GRID_NUMBER, GRID_NUMBER_SIZE, SCALE
 from .symbols import Circle, Path, Primitive
-from .text import check_color, typeset
+from .text import LabelWarning, check_color, typeset
 from .validate import check
 
 #: Blank space around the circuit, in grid units.
@@ -133,6 +133,14 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
 
     drawing: Drawing = build(circuit, placements, label_sides, annotations,
                              **dress)
+    if drawing.crowded:
+        import warnings
+        names = ", ".join(drawing.crowded)
+        warnings.warn(
+            f"the label of {names} is drawn over something, because nowhere "
+            f"beside {'it' if len(drawing.crowded) == 1 else 'them'} is "
+            f"clear. Move it with label_sides or label_offsets, shorten it, or "
+            f"give the parts more room", LabelWarning, stacklevel=4)
     x0, y0, x1, y1 = bounds(circuit, placements, drawing)
     x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
     if grid:

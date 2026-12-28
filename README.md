@@ -8,8 +8,9 @@
 Say what a circuit is, and get a textbook-style drawing of it, as SVG.
 
 - **You list the parts; it works out the layout.** Or place some of them, or all.
-- **It checks the drawing against the circuit.** A missing wire or a part the wrong
-  way round is reported by name, not silently drawn.
+- **It checks the drawing against the circuit.** A part the wrong way round, or a
+  wire that joins what the netlist keeps apart, is reported by name, not silently
+  drawn; a wire you left out is added for you.
 - **It looks like a textbook**, with labels in LaTeX and no fonts to install.
 
 **[Documentation](https://patrick-csliu.github.io/circuit-diagram/)** ·

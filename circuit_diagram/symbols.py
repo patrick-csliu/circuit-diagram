@@ -41,6 +41,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import math
+
 from .model import Component
 from .style import (
     AMP_APEX_INSET,
@@ -58,6 +60,7 @@ from .style import (
     CAP_STROKE,
     DIAMOND_HALF,
     GLYPH_LENGTH,
+    GLYPH_FLAT_OFFSET,
     GLYPH_MINUS_OFFSET,
     GLYPH_PLUS_OFFSET,
     GLYPH_STROKE,
@@ -152,19 +155,44 @@ def leads(length: float, stops: tuple[float, float], stroke: str,
     return out
 
 
-def _plus(cx: float, arm: float, stroke: str, width: float = STROKE
-          ) -> list[Path]:
-    """A ``+`` centred at ``(cx, 0)``, drawn in the local frame."""
+def _level(angle: float) -> tuple[float, float]:
+    """The page's horizontal, in the frame of a segment turned by ``angle``.
+
+    A sign inside a symbol is read on the page, so it is drawn level whichever
+    way the symbol runs. On an upright segment that is across the axis, which
+    is where the signs were always drawn, and it is given the same way round
+    there so that such a figure is drawn exactly as before.
+    """
+    c, s = round(math.cos(angle), 12), round(-math.sin(angle), 12)
+    if s < 0 or (s == 0 and c < 0):
+        c, s = -c, -s
+    return c + 0.0, s + 0.0
+
+
+def _plus(cx: float, arm: float, stroke: str, width: float = STROKE,
+          angle: float = 0.0) -> list[Path]:
+    """A ``+`` centred at ``(cx, 0)``, upright on the page."""
+    c, s = _level(angle)
+    if not s or not c:      # along the axis and across it: either way round
+        return [
+            line(cx - arm, 0, cx + arm, 0, stroke, width),
+            line(cx, -arm, cx, arm, stroke, width),
+        ]
     return [
-        line(cx - arm, 0, cx + arm, 0, stroke, width),
-        line(cx, -arm, cx, arm, stroke, width),
+        line(cx - arm * c, -arm * s, cx + arm * c, arm * s, stroke, width),
+        line(cx + arm * s, -arm * c, cx - arm * s, arm * c, stroke, width),
     ]
 
 
-def _minus(cx: float, arm: float, stroke: str, width: float = STROKE
-           ) -> list[Path]:
-    """A minus sign centred at ``(cx, 0)``, perpendicular to the segment axis."""
-    return [line(cx, -arm, cx, arm, stroke, width)]
+def _minus(cx: float, arm: float, stroke: str, width: float = STROKE,
+           angle: float = math.pi / 2.0) -> list[Path]:
+    """A minus sign centred at ``(cx, 0)``, level on the page.
+
+    ``angle`` is the way the segment runs. On an upright one the sign lies
+    across the axis; on a flat one, along it.
+    """
+    c, s = _level(angle)
+    return [line(cx - arm * c, -arm * s, cx + arm * c, arm * s, stroke, width)]
 
 
 def _arrow(x1: float, x2: float, stroke: str, head: float,
@@ -240,8 +268,12 @@ def _shape(comp: Component) -> Primitive:
     return Circle(0, 0, SOURCE_RADIUS, color)
 
 
-def voltage_source(comp: Component, length: float) -> list[Primitive]:
+def voltage_source(comp: Component, length: float,
+                   angle: float = math.pi / 2.0) -> list[Primitive]:
     """A ``+`` toward the first pin, a minus toward the second.
+
+    ``angle`` is the way the segment runs on the page, so that both signs can
+    be drawn upright: a minus turned with a flat source would read as a bar.
 
     Glyph offsets are absolute, not fractions of the outline: the art draws
     glyphs at the same offsets inside both the circle and the larger diamond.
@@ -251,12 +283,19 @@ def voltage_source(comp: Component, length: float) -> list[Primitive]:
     color = comp.type.color
     shape = _shape(comp)
     arm = GLYPH_LENGTH / 2.0
+    flat = abs(_level(angle)[0])        # 0 upright, 1 lying flat
+    plus = GLYPH_PLUS_OFFSET * (1.0 - flat) - GLYPH_FLAT_OFFSET * flat
+    minus = GLYPH_MINUS_OFFSET * (1.0 - flat) + GLYPH_FLAT_OFFSET * flat
     return [shape,
-            *_plus(GLYPH_PLUS_OFFSET * BODY_LENGTH, arm, color,
-                   width=GLYPH_STROKE),
-            *_minus(GLYPH_MINUS_OFFSET * BODY_LENGTH, arm, color,
-                    width=GLYPH_STROKE),
+            *_plus(plus * BODY_LENGTH, arm, color,
+                   width=GLYPH_STROKE, angle=angle),
+            *_minus(minus * BODY_LENGTH, arm, color,
+                    width=GLYPH_STROKE, angle=angle),
             *leads(length, lead_stop(comp), BLACK)]
+
+
+#: The builders that are told which way their segment runs on the page.
+TOLD_ANGLE = (voltage_source,)
 
 
 def current_source(comp: Component, length: float) -> list[Primitive]:

@@ -123,6 +123,7 @@ def _connectivity(circuit: Circuit, placements: dict[str, Placement]):
                 union.add(point)
 
     _join_tees(circuit, placements, union)
+    _join_leads(circuit, placements, union)
     _join_grounds(circuit, placements, union)
 
     for name, placement in placements.items():
@@ -192,6 +193,50 @@ def _join_tees(circuit, placements, union) -> None:
         for point in points:
             if _interior(point, wire.start, wire.end):
                 union.union(point, wire.start)
+
+
+def _lead_at(comp, placement: Placement, point: Point) -> Point | None:
+    """The end of ``placement`` whose lead ``point`` lies on, if it is on one.
+
+    A two-pin component is a lead, a body and a lead. A lead is a wire in all
+    but name, so something ending on one is joined to that pin; the body
+    joins nothing.
+    """
+    from .symbols import lead_stop
+
+    if (placement.virtual or placement.spec is not None
+            or len(comp.connected_pins) != 2
+            or comp.type.behaviour in ("port", "grey port", "tap")
+            or not _interior(point, placement.start, placement.end)):
+        return None
+    stops = [s or 0.0 for s in lead_stop(comp) or (0.0, 0.0)]
+    at = placement.start.distance(point) - placement.length / 2.0
+    if at < -stops[0] - EPS:
+        return placement.start
+    if at > stops[1] + EPS:
+        return placement.end
+    return None
+
+
+def _join_leads(circuit, placements, union) -> None:
+    """Union a wire's end that lands on a component's lead with that pin.
+
+    It is drawn joined there, dot and all, so it is joined. Whether the two
+    belong together is then the ordinary question of which nets meet.
+    """
+    wires = [pl for name, pl in placements.items()
+             if pl.virtual or is_wire(name, circuit)]
+    if not wires:
+        return
+    for name, placement in placements.items():
+        comp = circuit.components.get(name)
+        if comp is None or placement.virtual:
+            continue
+        for wire in wires:
+            for point in wire.endpoints():
+                pin = _lead_at(comp, placement, point)
+                if pin is not None:
+                    union.union(point, pin)
 
 
 def _join_grounds(circuit, placements, union) -> None:

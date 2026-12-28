@@ -673,8 +673,154 @@ def _segment(a: tuple[float, float], b: tuple[float, float]) -> str:
     return f"({a[0]:g},{a[1]:g})-({b[0]:g},{b[1]:g})"
 
 
+def _spans(circuit: Circuit, placement: dict) -> dict:
+    """Each two-pin component of ``placement``, as its two end points."""
+    from .place import parse_segment
+
+    out = {}
+    for name, text in placement.items():
+        comp = circuit.components.get(name)
+        if (comp is not None and isinstance(text, str) and "-" in text
+                and len([n for n in comp.nodes if n is not None]) == 2):
+            out[name] = parse_segment(text, name)
+    return out
+
+
+def _may_mirror(circuit: Circuit) -> bool:
+    """A part of the user's own that hangs from one point is drawn to face
+    one way only, so a figure with one has no mirror image."""
+    return not any(c.type.art is not None and c.type.hang
+                   for c in circuit.components.values())
+
+
+def _honours(circuit: Circuit, placement: dict, solved: dict) -> bool:
+    """Does the drawing ``solved`` keep what ``placement`` asks for?
+
+    The same reading as :func:`read_pins`: which way each pinned component
+    runs, which of its ends is uppermost, and how the upright ones sit from
+    left to right.
+    """
+    asked, drawn = _spans(circuit, placement), _spans(circuit, solved)
+    middle = {}
+    for name, (a, b) in asked.items():
+        if name not in drawn:
+            return False
+        c, d = drawn[name]
+        upright = abs(b.y - a.y) >= abs(b.x - a.x)
+        if upright != (abs(d.y - c.y) >= abs(d.x - c.x)):
+            return False
+        if upright:
+            if (a.y < b.y) != (c.y < d.y):
+                return False
+            middle[name] = ((a.x + b.x) / 2.0, (c.x + d.x) / 2.0)
+    names = sorted(middle)
+    for i, first in enumerate(names):
+        for second in names[i + 1:]:
+            was = middle[first][0] - middle[second][0]
+            now = middle[first][1] - middle[second][1]
+            if abs(was) < 1e-9:
+                if abs(now) > 1e-9:
+                    return False
+            elif was * now <= 0:
+                return False
+    return True
+
+
+def _as_written(circuit: Circuit, placement: dict, solved: dict) -> dict:
+    """``solved``, or its mirror image where that is what was written.
+
+    Left and right are a free choice to the solver: a drawing and its mirror
+    image honour the same relations. To whoever wrote the placement they are
+    not, so the one whose pinned components run left to right in the written
+    order is kept. Where their order does not say, it is the one that leaves
+    them nearer the columns they were written in; and failing that, a single
+    source goes to the left, as it does in a figure with nothing pinned.
+    """
+    from .network_layout import _turned
+
+    asked = _spans(circuit, placement)
+    if not asked or not _may_mirror(circuit):
+        return solved
+    other = _turned(solved, True, False)
+    if not _honours(circuit, placement, other):
+        return solved
+
+    def agreement(drawing) -> int:
+        drawn = _spans(circuit, drawing)
+        at = {n: ((asked[n][0].x + asked[n][1].x) / 2.0,
+                  (drawn[n][0].x + drawn[n][1].x) / 2.0) for n in asked}
+        names, score = sorted(at), 0
+        for i, first in enumerate(names):
+            for second in names[i + 1:]:
+                was = at[first][0] - at[second][0]
+                now = at[first][1] - at[second][1]
+                if abs(was) > 1e-9 and abs(now) > 1e-9:
+                    score += 1 if was * now > 0 else -1
+        return score
+
+    def source_at(drawing) -> float:
+        sources = circuit.behaving("source")
+        if len(sources) != 1 or circuit.behaving("port"):
+            return 0.0
+        a, b = _spans(circuit, drawing)[sources[0].name]
+        return (a.x + b.x) / 2.0
+
+    def moved(drawing) -> float:
+        drawn = _spans(circuit, drawing)
+        return sum(abs((asked[n][0].x + asked[n][1].x)
+                       - (drawn[n][0].x + drawn[n][1].x)) / 2.0 for n in asked)
+
+    def rank(drawing) -> tuple:
+        return (-agreement(drawing), round(moved(drawing), 6),
+                source_at(drawing))
+
+    return other if rank(other) < rank(solved) else solved
+
+
+def _automatic(circuit: Circuit, placement: dict, prefer: str) -> dict | None:
+    """The drawing made with nothing pinned, if it keeps the pins anyway."""
+    from . import network_layout
+    from .topology import PlanarityError
+
+    try:
+        drawn = network_layout.solve(circuit, prefer=prefer)
+    except (LayoutError, PlanarityError):
+        return None
+    if _honours(circuit, placement, drawn):
+        return drawn
+    if _may_mirror(circuit):
+        other = network_layout._turned(drawn, True, False)
+        if _honours(circuit, placement, other):
+            return other
+    return None
+
+
 def solve(circuit: Circuit, placement: dict | None = None,
           prefer: str = "balanced") -> dict[str, str]:
+    """A placement for ``circuit``, in the form ``parse_placement`` takes.
+
+    Where the pins are beyond the solver that works around them, the drawing
+    made with nothing pinned is used if it keeps them as it stands: a part
+    pinned where it would have stood anyway asks for nothing.
+    """
+    from . import network_layout
+
+    if not placement or len(network_layout.pieces(circuit)) > 1:
+        return _solve(circuit, placement, prefer)
+    try:
+        solved = _solve(circuit, placement, prefer)
+    except LayoutError as error:
+        if "placement-only wire" in str(error):
+            raise
+        solved = _automatic(circuit, placement, prefer)
+        if solved is None:
+            raise
+        return solved
+    return _as_written(circuit, placement, solved)
+
+
+def _solve(circuit: Circuit, placement: dict | None = None,
+           prefer: str = "balanced") -> dict[str, str]:
     """A placement for ``circuit``, in the form ``parse_placement`` takes.
 
     ``placement`` may name only some of the components. Those are read as
