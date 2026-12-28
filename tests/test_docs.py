@@ -94,3 +94,28 @@ def test_the_site_lists_every_page():
     config = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
     listed = set(re.findall(r"([\w/-]+)\.md", config.split("\nnav:")[1]))
     assert listed == set(PAGES)
+
+
+def test_every_concept_figure_is_drawn_and_used():
+    asked = {name for text in PAGES.values()
+             for name in docs_hooks._CONCEPT.findall(text)}
+    drawn = docs_hooks.concepts()
+    assert asked == set(drawn)
+    assert all(svg.startswith("<svg") for svg in drawn.values())
+    assert all(docs_hooks.concept_says(name) for name in drawn)
+
+
+def test_the_guide_does_not_talk_about_the_engine():
+    guide = ("netlist", "components", "layout", "placement", "annotations",
+             "settings", "schematic", "troubleshooting", "parts", "tutorial")
+    for page in guide:
+        for word in ("engine", "planar", "embedding", "_layout.py", "autoplace"):
+            assert word not in PAGES[page].lower(), (page, word)
+
+
+def test_old_addresses_lead_somewhere(tmp_path):
+    docs_hooks.on_post_build({"site_dir": str(tmp_path)})
+    for old, new in docs_hooks.MOVED.items():
+        assert old not in PAGES and new in PAGES
+        assert f"../{new}/" in (tmp_path / old / "index.html").read_text(
+            encoding="utf-8")

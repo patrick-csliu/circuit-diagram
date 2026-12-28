@@ -1,56 +1,67 @@
-# When something goes wrong
+# When Something Goes Wrong
 
 [← documentation index](index.md)
 
-## My circuit is refused
+## The drawing does not match
 
-| the message says | why | what to do |
-|---|---|---|
-| `cannot be drawn without a crossing` | the layout never makes wires cross | place every part by hand. Wires may cross there, and are not joined unless one ends on the other |
-| `has 3 connected pins` | an op-amp, a two-way switch or a three-pin part cannot be laid out for you | place the whole figure: see [op-amps](input.md#op-amps) and [two-way switches](input.md#two-way-switches) |
-| `cannot be worked out around the parts that are placed` | some circuits cannot be fitted round part of a placement | place all of it, or none |
-| `cannot be put left of` ... `different rails` | the order you placed two parts in needs another arrangement of the circuit | turn or drop one of the two, or place all of it |
-| `is pinned horizontal, which means putting it inside a rail` | a part placed lying flat has another beside it, or no room on its rail | place it upright, or place all of it |
-| `both pins are on the same net` | the part is shorted out | check its two nets in the netlist |
-| `needs a wire that turns a corner` | both ways round run over something | write that wire yourself, as `'W1': '(0,0)-(3,0)'` |
+A placement can disagree with its netlist. Such a figure is refused, with a
+message that names the parts. To see it, look at the sketch:
 
-## My drawing does not match its netlist
+```python draw
+from circuit_diagram import Diagram
 
-Look at it: `figure.show(sketch=True)` shows every pin, wire and net by name, with
-the problems written underneath. [Checking a drawing](validation.md) explains each
-kind. To draw it anyway, use `validate=False`.
-
-## A label gives an error
-
-Labels are LaTeX maths, set by matplotlib. It knows the usual maths, not all of
-LaTeX.
-
-| you want | write |
-|---|---|
-| `%`, `#`, `$` | `\%`, `\#`, `\$` |
-| upright words | `r'\mathrm{load}'` |
-| a unit after a number | `r'10\,\mathrm{k\Omega}'` |
-
-Put `r` before the quote, so that Python leaves the backslashes alone.
-
-## A wire misses an op-amp's pin
-
-Its pins are rarely on whole numbers. Name the pin and not its coordinates:
-`'(0,U1.inn)-U1.inn'`. See [naming a pin](input.md#naming-a-pin-instead-of-a-number).
-
-## I want a PNG or a PDF
-
-Figures are SVG only. To convert one, open it in a browser and print it to PDF, or
-export it from Inkscape:
-
-```bash
-inkscape figure.svg --export-type=png --export-dpi=300
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_1'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)',
+    'R1': '(3,0)-(3,3)',
+    'top':    '(0,0)-(3,0)',
+    'bottom': '(0,3)-(3,3)',
+    'extra':  '(1.5,0)-(1.5,3)',        # joins the top to the bottom
+}
+Diagram(netlist, placement).sketch("wrong.svg")
 ```
 
-Most programs that take pictures, Word and PowerPoint included, take an SVG as it
-is.
+`figure.show(sketch=True)` shows the same without saving.
 
-## The picture is empty on a dark page
+| the message says | usually |
+|---|---|
+| `are drawn joined` | a part is the wrong way round, or a wire touches something it should not |
+| `is drawn in 2 disconnected pieces` | a wire is missing |
+| `touches no component pin` | a wire is in the wrong place |
+| `R1 is not placed` | a part was left out, or its name is mistyped |
 
-The lines are black. Keep the white background, which is the default, or give a
-light one: `background="#fff8e1"`.
+`figure.problems()` gives the same as a list, empty when all is well.
+`validate=False` draws the figure anyway.
+
+It checks what is **connected**, not how it looks: two parts on top of one another
+are not reported.
+
+## The circuit cannot be laid out
+
+| the message says | what to do |
+|---|---|
+| `cannot be drawn without a crossing` | place every part yourself; wires may cross there |
+| `has 3 connected pins` | an op-amp, a two-way switch or a three-pin part: [place every part](components.md#opamp) |
+| `no drawing was found that keeps all of this` | you asked for more than fits: leave one of the parts out of the placement |
+| `are given the same place` | move one of the two |
+| `both pins are on the same net` | the part is shorted: check its two nodes |
+| `needs a wire that turns a corner` | write that wire yourself: `'W1': '(0,0)-(3,0)'` |
+
+## A label
+
+| | |
+|---|---|
+| `cannot typeset the label` | labels are LaTeX: write `%` as `\%`, `#` as `\#`, `$` as `\$` |
+| spaces are gone | write `\ ` or `\,`, or `r'\mathrm{two\ words}'` |
+| a warning that it is drawn over something | shorten it, or move it with [`label_sides` or `label_offsets`](annotations.md#where-a-label-sits) |
+
+## The picture
+
+| | |
+|---|---|
+| it is empty on a dark page | the lines are black: keep the white background |
+| you need a PNG or a PDF | open the SVG in a browser and print it, or use Inkscape: `inkscape figure.svg --export-type=png --export-dpi=300` |
+| it is slow | a large circuit takes some seconds to lay out: [save it](schematic.md) and draw from the file |

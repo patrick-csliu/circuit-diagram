@@ -87,7 +87,7 @@ Rules the numbers alone do not say:
   it — is exactly at `CAP_GAP/2`.
 - **The inductor's coil is jogged off the leads** by `INDUCTOR_JOG`, and its
   label clearance includes the jog. Two coupled coils are mirrored as needed so their
-  bumps face each other; see [annotations.md](annotations.md#coupling--mutual-inductance).
+  bumps face each other; see [annotations.md](annotations.md#coupled-coils).
 - **The ground stub stops at bar 1**, not at the segment's end, so it never
   runs past the shifted bars.
 
@@ -223,7 +223,7 @@ size at 45° as at 0°, and corner fillets use the real angle between segments.
 axis**, so it is the grid × √2 long and both ends land on grid points. The body
 does not change; the longer edge only means more wire either side of it.
 
-| edge, on the recommended grid of 3 ([input.md](input.md#coordinates-and-the-grid)) | length | wire each side |
+| edge, on the recommended grid of 3 ([placement.md](placement.md#a-part-goes-between-two-points)) | length | wire each side |
 |---|---|---|
 | orthogonal, one cell | 3.000 | 1.110 |
 | diagonal, one cell each way | 4.243 | 1.731 |

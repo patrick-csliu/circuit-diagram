@@ -109,6 +109,7 @@ The sources live in `figures/`:
 | `figures/annotations.py` | the dressing sheets |
 | `figures/opamps.py` | the op-amp circuits |
 | `figures/coupling.py` | the mutual-inductance circuits |
+| `docs_figures.py` | the concept figures of the docs, drawn when the site is built. A page asks for one in a comment, `concept: name` |
 | `figures/partial.py` | circuits with only some of their parts placed |
 | `figures/parts.py` | circuits with parts drawn in SVG files |
 | `figures/layouts.py` | the coordinate views |

@@ -13,13 +13,13 @@ runs **down**:
 
 <!-- concept: coordinates -->
 
-```python draw
+```python
 from circuit_diagram import draw
 
 netlist = [
-    ('V',   'V1', ('in', '0'),   'V_1'),
-    ('R',   'R1', ('in', 'out'), 'R_1'),
-    ('C',   'C1', ('out', '0'),  'C_1'),
+    ('V', 'V1', ('a', '0'), 'V_1'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('C', 'C1', ('b', '0'), 'C_1'),
 ]
 placement = {
     'V1': '(0,0)-(0,3)',
@@ -103,7 +103,7 @@ draw(netlist, placement, "ground.svg", label_sides=label_sides)
 
 Give a ground two points to choose its stem's length and direction. A **port**
 has two ends, like any other part: see
-[terminals](components.md#terminals).
+[terminals](components.md#ground-and-terminals).
 
 ## Use a pin's name for its point
 

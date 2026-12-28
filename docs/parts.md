@@ -135,7 +135,7 @@ id="pin2-n"   ->  second in the row,         D1.n
 ```
 
 The number is its place in the row. The name is what a placement calls it, as in
-[naming a pin](input.md#naming-a-pin-instead-of-a-number). Its centre is **exactly
+[naming a pin](placement.md#use-a-pins-name-for-its-point). Its centre is **exactly
 where the wire touches**, and the edge it is on is the way the wire leaves.
 
 | pins | where they go | placed by |

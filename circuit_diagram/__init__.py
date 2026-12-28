@@ -26,7 +26,7 @@ __version__ = "0.1.0"
 
 from .components import TYPES as COMPONENT_TYPES
 from .at import At
-from .annotate import Coupling, Current, Mesh, Note, Voltage
+from .annotate import AnnotationError, Coupling, Current, Mesh, Note, Voltage
 from .box import Box
 from .opamp import OpAmp
 from .part import Part, PartError
@@ -39,7 +39,7 @@ from .schematic import (SchematicError, draw_schematic, load_schematic,
                         save_schematic)
 from .sketch import sketch, write_sketch
 from .switch import Switch
-from .text import LabelWarning, TextStyle
+from .text import LabelError, LabelWarning, TextStyle
 from .topology import PlanarityError, TopologyError
 from .validate import Issue, ValidationError, check, problems
 from .wires import RoutingError
@@ -65,7 +65,7 @@ __all__ = [
     # checking
     "problems", "check",
     # errors
-    "NetlistError", "LabelWarning",
+    "NetlistError", "LabelError", "LabelWarning", "AnnotationError",
     "PlacementError", "ValidationError", "SchematicError",
     "TopologyError", "PlanarityError", "LayoutError", "RoutingError",
     "PartError",

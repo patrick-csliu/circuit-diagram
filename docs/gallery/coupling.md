@@ -2,7 +2,7 @@
 
 A `K` line couples two coils. It names the **coils**, not nets.
 Its options, drawn side by side:
-[Annotations](../annotations.md#coupling--mutual-inductance).
+[Annotations](../annotations.md#coupled-coils).
 
 ## Coupled coils
 

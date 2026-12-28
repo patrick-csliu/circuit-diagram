@@ -234,7 +234,7 @@ through them.
 
 | module | what it does |
 |---|---|
-| `validate.py` | Cross-checks drawing against netlist: `unplaced`, `short`, `split`, `dangling`. Understands T-junctions. See [validation.md](validation.md). |
+| `validate.py` | Cross-checks drawing against netlist: `unplaced`, `short`, `split`, `dangling`. Understands T-junctions. See [troubleshooting.md](troubleshooting.md). |
 | `sketch.py` | The layout view of a *placement*: components as boxes on a numbered grid, every pin, wire and net named, problems captioned. Never raises. |
 
 ### 5. The art

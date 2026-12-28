@@ -164,8 +164,8 @@ def stack(rows: list[str]) -> str:
 
 # --- the figures -------------------------------------------------------------
 
-_RC = [('V', 'V1', ('in', '0'), 'V_1'), ('R', 'R1', ('in', 'out'), 'R_1'),
-       ('C', 'C1', ('out', '0'), 'C_1')]
+_RC = [('V', 'V1', ('a', '0'), 'V_1'), ('R', 'R1', ('a', 'b'), 'R_1'),
+       ('C', 'C1', ('b', '0'), 'C_1')]
 
 
 def coordinates() -> str:
@@ -186,6 +186,35 @@ def coordinates() -> str:
         [("'R1': '", INK), ("(0,0)-(3,0)", FIRST), ("'      along the top", INK)],
         [("'C1': '", INK), ("(3,0)-(3,3)", FIRST), ("'      down the right", INK)]],
         marks, grid=True, pad=(0.9, 0.3, 1.0, 0.7))])
+
+
+THIRD = "#1f5fbf"
+
+
+def nets() -> str:
+    """Parts that share a node are connected there."""
+    figure = Diagram(_RC, {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
+                           'C1': '(3,0)-(3,3)', 'W1': '(0,3)-(3,3)'},
+                     label_sides={'V1': 'left'})
+
+    def run(d, color):
+        return (f'<path d="{d}" fill="none" stroke="{color}" '
+                f'stroke-width="0.12" stroke-linecap="round" '
+                f'stroke-linejoin="round"/>')
+    marks = [run("M 0,0.92 V 0 H 1.02", FIRST),
+             run("M 1.98,0 H 3 V 1.3", SECOND),
+             run("M 0,2.08 V 3 H 3 V 1.7", THIRD),
+             say(-0.1, -0.2, "a", FIRST, 0.4), say(3.1, -0.2, "b", SECOND, 0.4),
+             say(1.5, 3.5, "0", THIRD, 0.4)]
+    a, b, zero = ("'a'", FIRST), ("'b'", SECOND), ("'0'", THIRD)
+
+    def row(kind, name, one, two, label):
+        return [(f"('{kind}', '{name}', (", INK), one, (", ", INK), two,
+                (f"), '{label}')", INK)]
+    return compose([Panel(figure, [row('V', 'V1', a, zero, 'V_1'),
+                                   row('R', 'R1', a, b, 'R_1'),
+                                   row('C', 'C1', b, zero, 'C_1')],
+                          marks, pad=(0.2, 0.1, 0.3, 0.4))])
 
 
 def _both(kind, name, label, at, title, second="0"):
@@ -301,20 +330,6 @@ def order() -> str:
                                'V1': '(6,0)-(6,3)'})])
 
 
-def label_sides() -> str:
-    """The four sides, and which of them a part has."""
-    def one(at, title, sides):
-        figures = []
-        for side in sides:
-            figures.append(Panel(
-                Diagram([('R', 'R1', ('a', 'b'), 'R_1')], {'R1': at},
-                        label_sides={'R1': side}),
-                [f"'{side}'"], [], title, pad=(0.3, 0.3, 0.3, 0.3)))
-        return figures
-    return compose([*one('(0,0)-(0,3)', "upright", ("left", "right")),
-                    *one('(0,0)-(3,0)', "flat", ("above", "below"))])
-
-
 def opamp_pins() -> str:
     """An op-amp's pins, by name."""
     spec = OpAmp(at='(3,3)', inp='(1,U1.inp)', inn='(1,U1.inn)', out='(5,3)')
@@ -355,11 +370,17 @@ def marks() -> str:
         return Panel(Diagram(net, at, annotations=[mark],
                              label_sides={'V1': 'left'}), [line], [], title,
                      pad=(0.1, 0.1, 0.1, 0.1))
-    return compose([
-        one("a voltage", Voltage('R1', 'v', side='left'), "Voltage('R1', 'v')"),
-        one("a current", Current('W1', 'i'), "Current('W1', 'i')"),
-        one("a mesh", Mesh((1.5, 1.5), 'i_1'), "Mesh((1.5, 1.5), 'i_1')"),
-        one("a word", Note('a', at='R1.p', side='above'), "Note('a', at='R1.p')")])
+    return stack([
+        compose([
+            one("a voltage", Voltage('R1', 'v', side='left'),
+                "Voltage('R1', 'v')"),
+            one("a current", Current('R1', 'i', side='left'),
+                "Current('R1', 'i')")]),
+        compose([
+            one("a mesh loop", Mesh((1.5, 1.5), 'i_1'),
+                "Mesh((1.5, 1.5), 'i_1')"),
+            one("a word", Note('a', at='R1.p', side='above'),
+                "Note('a', at='R1.p')")])])
 
 
 def upright() -> str:
@@ -409,6 +430,6 @@ def upright() -> str:
 FIGURES = {
     "coordinates": coordinates, "first-and-second": first_and_second,
     "joined": joined, "current": current, "voltage": voltage,
-    "how-much": how_much, "order": order, "label-sides": label_sides,
+    "how-much": how_much, "order": order, "nets": nets,
     "pins": opamp_pins, "marks": marks, "upright": upright,
 }

@@ -245,7 +245,11 @@ def concepts() -> dict[str, str]:
 
 def concept_says(name: str) -> str:
     """What a concept figure shows, for a reader who cannot see it."""
-    return _concept_figures()[name].__doc__.strip().split("\n")[0]
+    known = _concept_figures()
+    if name not in known:
+        raise ValueError(f"there is no concept figure {name!r} in "
+                         f"docs_figures.py; there are {', '.join(known)}")
+    return known[name].__doc__.strip().split("\n")[0]
 
 
 # --- MkDocs -----------------------------------------------------------------
@@ -270,6 +274,21 @@ def on_files(files, config):
         files.append(File.generated(config, f"figures/concept-{name}.svg",
                                     content=svg))
     return files
+
+
+#: Pages that have moved, and where to.
+MOVED = {"input": "netlist", "validation": "troubleshooting"}
+
+
+def on_post_build(config):
+    """Leave a page at each old address that sends the reader on."""
+    for old, new in MOVED.items():
+        folder = Path(config["site_dir"], old)
+        folder.mkdir(exist_ok=True)
+        (folder / "index.html").write_text(
+            f'<!DOCTYPE html>\n<meta charset="utf-8">\n<title>Moved</title>\n'
+            f'<meta http-equiv="refresh" content="0; url=../{new}/">\n'
+            f'<a href="../{new}/">This page has moved.</a>\n', encoding="utf-8")
 
 
 def on_page_markdown(markdown, page, config, files):

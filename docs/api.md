@@ -2,6 +2,9 @@
 
 [← documentation index](index.md)
 
+For looking things up: every function, argument and default. To learn how to use
+them, read the Guide, beginning with [The netlist](netlist.md).
+
 Everything public imports from the package itself, whichever module it lives in:
 
 ```python
@@ -18,11 +21,13 @@ Signatures below are taken from the code. Every name in
 | [Parsing and checking](#parsing-and-checking) | `parse_netlist`, `parse_placement`, `problems`, `check`, `Issue` |
 | [Debugging a placement](#debugging-a-placement) | `sketch`, `write_sketch` |
 | [Annotations](#annotations) | `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` |
+| [Text](#text) | `TextStyle` |
+| [Placing by object](#op-amps) | `OpAmp`, `Switch`, `Box` |
 | [Parts of your own](#parts-of-your-own) | `Part`, `At` |
 | [The circuit model](#the-circuit-model) | `Circuit`, `Component`, `Net`, `COMPONENT_TYPES` |
 | [Geometry](#geometry) | `Placement`, `Point` |
 | [The drawing](#the-drawing) | `Drawing` |
-| [Errors](#errors) | `NetlistError`, `PlacementError`, `ValidationError`, `SchematicError`, `TopologyError`, `PlanarityError`, `LayoutError`, `RoutingError`, `PartError` |
+| [Errors](#errors) | `NetlistError`, `PlacementError`, `ValidationError`, `SchematicError`, `TopologyError`, `PlanarityError`, `LayoutError`, `RoutingError`, `PartError`, `LabelError`, `AnnotationError`, `LabelWarning` |
 
 Coordinates are grid units with `y` growing **downward**, as in SVG. The
 solvers work on a grid of 3.
@@ -45,7 +50,7 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 
 | argument | meaning |
 |---|---|
-| `netlist` | list of `(type, name, nodes, label)` rows — see [input.md](input.md) |
+| `netlist` | list of `(type, name, nodes, label)` rows — see [netlist.md](netlist.md) |
 | `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file whose placement is used |
 | `path` | write the SVG here |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
@@ -69,9 +74,6 @@ Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=()
         parts=None)
 ```
 
-```python
-```
-
 One figure: a netlist, its geometry, and what they render to. The geometry is
 resolved in the constructor, choosing the engine from what `placement` holds:
 
@@ -88,7 +90,7 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 
 | argument | type | meaning |
 |---|---|---|
-| `netlist` | list of rows | required; see [input.md](input.md#1-netlist) |
+| `netlist` | list of rows | required; see [netlist.md](netlist.md) |
 | `placement` | mapping, path, or `None` | see the table above |
 | `title` | `str` or `None` | written into the SVG `<title>` |
 | `label_sides` | `{name: side}` | move a label off its default side. `side` is one of `"left"`, `"right"`, `"above"`, `"below"`. Default is `"right"` for an upright component, `"above"` for a flat one. Ignored for a `square`, whose label is written inside it |
@@ -96,7 +98,7 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 | `text` | `TextStyle` or `None` | the figure's text style: size, font, colour, italic |
 | `label_styles` | `{name: TextStyle}` | override `text` for one component's label |
 | `label_offsets` | `{name: (dx, dy)}` | move one label by hand, in grid units. Keys are component names, or an annotation label's name (`"R1-v"`, `"W1-i"`, `"mesh-2"`). A label given an offset is not slid automatically |
-| `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [input.md](input.md#component_scale-the-same-placement-drawn-denser) |
+| `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [settings.md](settings.md#tighter-or-bigger) |
 | `parts` | iterable of `Part`, of SVG file names, or a folder | component types of your own: see [`Part`](#part) |
 
 A `placement` may also hold network boxes — `Box` values, placement-only like a
@@ -132,7 +134,7 @@ wire. A figure with one must be placed in full, wires included.
 
 | method | returns | meaning |
 |---|---|---|
-| `problems()` | `list[Issue]` | every disagreement between netlist and drawing; empty when they match; never raises — see [validation.md](validation.md) |
+| `problems()` | `list[Issue]` | every disagreement between netlist and drawing; empty when they match; never raises — see [troubleshooting.md](troubleshooting.md) |
 | `check()` | `None` | the same, but raises `ValidationError` |
 | `build()` | `Drawing` | positioned primitives, dots, labels; cached until a setting is changed |
 | `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
@@ -160,6 +162,20 @@ component that is not there.
 
 A schematic is a circuit *and* its geometry in one JSON file. Format and
 examples: [schematic.md](schematic.md).
+
+### The file
+
+| key | needed | what it is |
+|---|---|---|
+| `version` | yes | `1` |
+| `netlist` | yes | the rows, as lists |
+| `placement` | yes | the mapping you would pass in Python. An `OpAmp`, `Switch`, `At` or `Box` is an object: `{"opamp": {...}}`, `{"switch": {...}}`, `{"part": {...}}`, `{"box": {...}}` |
+| `parts` | no | parts of your own that the figure uses |
+| `title`, `component_scale`, `label_sides`, `label_offsets` | no | as given to `draw` |
+| `text`, `label_styles` | no | `TextStyle`s, as objects of the fields that are set |
+| `annotations` | no | objects with a `kind` — `"voltage"`, `"current"`, `"mesh"`, `"note"` or `"coupling"` — and the fields given |
+
+An unknown key, kind or version is refused by name.
 
 ### `save_schematic`
 
@@ -312,7 +328,7 @@ One disagreement between the drawing and its netlist.
 
 | field | meaning |
 |---|---|
-| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"` or `"scale"` — see [validation.md](validation.md#the-issues) |
+| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"` or `"scale"` — see [troubleshooting.md](troubleshooting.md) |
 | `message` | names the nets, components and points involved |
 
 ---
@@ -408,7 +424,7 @@ Current(segment: str, label: str, at=None, toward: str | None = None,
 ```
 
 A current's direction: a small filled triangle on a wire or a component. See
-[annotations.md](annotations.md#current--a-currents-direction) for the spots.
+[annotations.md](annotations.md#current) for the spots.
 
 | argument | default | meaning |
 |---|---|---|
@@ -489,7 +505,7 @@ Goes in the placement in place of a segment: an op-amp's five pins do not fit on
 two endpoints. Every point is `"(x,y)"` or `(x, y)`.
 
 Its pins can be named wherever a placement takes a coordinate, as any
-component's can: `"(0,U1.inn)"` is level with a pin and `"U1.inn"` is the pin. See [input.md](input.md#naming-a-pin-instead-of-a-number).
+component's can: `"(0,U1.inn)"` is level with a pin and `"U1.inn"` is the pin. See [placement.md](placement.md#use-a-pins-name-for-its-point).
 
 | argument | default | meaning |
 |---|---|---|
@@ -738,14 +754,16 @@ ValueError
 ├── SchematicError
 ├── RoutingError
 ├── PartError
+├── LabelError
+├── AnnotationError
 └── TopologyError
     ├── PlanarityError
     └── LayoutError
 ```
 
-A mistake in a label, a style or an annotation is a plain `ValueError`. It is
-raised when the figure is drawn — by `svg`, `save`, `show` or `build` — not when
-the `Diagram` is made. So is a `scale` that is not a positive number, a colour
+A mistake in a label or an annotation is found when the figure is drawn — by
+`svg`, `save`, `show` or `build` — not when the `Diagram` is made. So is a mistake
+in a style or a side, which is a plain `ValueError`, as is a `scale` that is not a positive number, a colour
 that is not one, and a file name ending in `.png`, `.pdf` or another format a
 figure is not written as.
 
@@ -763,6 +781,8 @@ it. It is a `UserWarning`, importable from `circuit_diagram`.
 | `PlanarityError` | `Diagram` | the circuit cannot be laid out without a crossing; the message names the components |
 | `LayoutError` | `Diagram` | pins that cannot all hold, a self-loop, or a netlist with nothing to lay out |
 | `RoutingError` | `Diagram` | every component placed, but a missing wire has no clean route — add it by hand |
+| `LabelError` | `Diagram.svg` | a label is not LaTeX that can be set |
+| `AnnotationError` | `Diagram.svg` | a mark names a part or a pin that is not in the figure |
 | `PartError` | `Part`, `Diagram` | a part of your own breaks a rule, or its file cannot be read; the message says which and what to do |
 
 ---

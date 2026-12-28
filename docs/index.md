@@ -31,7 +31,7 @@ Leave out the file name and nothing is saved:
 | a `.py` script | `draw(netlist).show()` | the picture opens in your web browser |
 | either | `draw(netlist, path="rc.svg")` | the picture is saved |
 
-More: [Seeing a figure](tutorial.md#seeing-it-without-saving-it).
+
 
 ## Install
 
@@ -56,12 +56,12 @@ that cross, you say where things go: see [Placing parts](placement.md).
 |---|---|
 | find a circuit like yours and copy it | [Gallery](gallery/index.md) |
 | learn it step by step | [Tutorial](tutorial.md) |
-| know every way to write something | [What you write](input.md) |
+| know what goes in a row | [The netlist](netlist.md) |
 | look up a component | [Every component](gallery/components.md) |
 | use a component that is not built in | [Make your own part](parts.md) |
 | put parts where you want them | [Placing parts](placement.md) |
 | say a little, and have the rest worked out | [Letting it lay out](layout.md) |
 | change the size, background or spacing | [Figure settings](settings.md) |
 | look up a function or an argument | [API](api.md) |
-| find out why a drawing is refused | [When something goes wrong](troubleshooting.md), [Checking a drawing](validation.md) |
+| find out why a drawing is refused | [When something goes wrong](troubleshooting.md) |
 | work on the package itself | [Development](development.md), [How it is built](architecture.md) |
