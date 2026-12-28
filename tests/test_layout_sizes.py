@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from circuit_diagram import Diagram                         # noqa: E402
 from figures import topologies                              # noqa: E402
 
-#: (columns, rows) of grid points under the default, prefer="balanced".
+#: (columns, rows) of grid points.
 SIZES = {
     "series-chain": (2, 3),
     "parallel-2": (3, 2),
@@ -53,10 +53,10 @@ SIZES = {
 #: Where every component and wire was put, under the default. A figure can be
 #: rearranged without changing size: the twin-T was.
 ARRANGEMENTS = {
-    "series-chain": "5c84a69e96",
-    "parallel-2": "c7a0b608a1",
-    "parallel-4": "9354f1cd1c",
-    "parallel-8": "3e8a9bc60b",
+    "series-chain": "3e199fabf0",
+    "parallel-2": "27e54bb379",
+    "parallel-4": "ed294ec9f8",
+    "parallel-8": "f315e87ba1",
     "ladder": "7d822fbca3",
     "ladder-1-bridge": "e08b770328",
     "ladder-2-bridges": "713c6a670a",
@@ -66,24 +66,18 @@ ARRANGEMENTS = {
     "star": "084cd089e0",
     "tree": "96ab4b2a10",
     "cut-edge": "fc1ba3fdb2",
-    "wheatstone": "d81e1a9d39",
+    "wheatstone": "1b281b2f6c",
     "twin-t": "507ce234d5",
-    "lattice": "683c2ab3ee",
+    "lattice": "d7a7417393",
     "one-port": "05d9c5d832",
     "two-port": "4de7517a68",
     "many-sources": "cf35bf46f8",
     "every-type": "c1964d84bb",
     "random-5": "2e9871212b",
     "random-7": "7227b7b33c",
-    "random-9": "ffb73fde66",
-    "random-12": "32f5335083",
+    "random-9": "7db435ccc3",
+    "random-12": "5f48788eeb",
 }
-
-#: Where prefer="compact" comes out different. Everywhere else it is the same.
-COMPACT = {"parallel-4": (3, 3)}
-
-#: The figures "compact" is drawn for as well: one of each kind.
-BOTH = ("parallel-4", "ladder", "wheatstone", "twin-t", "two-port", "random-9")
 
 
 def _cells(figure):
@@ -107,7 +101,6 @@ def catalogue():
 
 def test_the_table_covers_every_automatic_figure(catalogue):
     assert set(SIZES) == set(ARRANGEMENTS) == set(catalogue)
-    assert set(COMPACT) <= set(BOTH) <= set(SIZES)
 
 
 @pytest.mark.parametrize("stem", sorted(SIZES))
@@ -121,15 +114,6 @@ def test_a_figure_is_as_it_was(catalogue, stem):
         f"{stem} is the same size but arranged differently (now "
         f"{_fingerprint(figure)!r}): look at it in the gallery, then update "
         f"ARRANGEMENTS")
-
-
-@pytest.mark.parametrize("stem", BOTH)
-def test_compact_is_never_larger_than_the_default(catalogue, stem):
-    figure = Diagram(catalogue[stem], prefer="compact")
-    assert figure.problems() == []
-    columns, rows = _cells(figure)
-    assert (columns, rows) == COMPACT.get(stem, SIZES[stem])
-    assert columns * rows <= SIZES[stem][0] * SIZES[stem][1]
 
 
 def test_the_twin_t_keeps_the_arrangement_the_construction_gave_it(catalogue):

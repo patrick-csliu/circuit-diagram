@@ -39,6 +39,13 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   smaller, never by being tidier at the same size, and the search from the
   best candidate comes first. Without it the twin-T was swapped for a drawing
   of the same size with a capacitor lying in the ground row.
+- **2026-12-28** — `Ask` and `build_compact_layout(..., asks=[...])`: single
+  components that are to stand upright or lie flat, one way round, and in an
+  order. It is what draws a placement that names some of the parts. And a
+  quicker "balanced" level: a quick construction, more and shorter attempts,
+  and no grid tried again that another search of the same topology failed on.
+  The same sizes on the 24 figures and 53 random circuits, in a fifth of the
+  time.
 
 ## Re-sync
 

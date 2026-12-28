@@ -6,6 +6,7 @@ from circuit_diagram import (
     Diagram, parse_netlist, parse_placement, problems,
 )
 from circuit_diagram.autoplace import LayoutError, solve
+from circuit_diagram.place import PlacementError
 from circuit_diagram.topology import PlanarityError
 import sample_circuits
 
@@ -172,8 +173,8 @@ def test_nothing_is_ever_drawn_under_the_ground(netlist):
                                   product(ways, ways)):
         try:
             placed = _completed(netlist, {a: p, b: q})
-        except LayoutError:
-            continue                # pins that cannot all hold are refused
+        except PlacementError:
+            continue                # two parts given one place
         drawn += 1
         assert _under_the_ground(placed) == [], (a, p, b, q)
     assert drawn > 10
@@ -267,12 +268,14 @@ def test_pins_still_produce_a_crossing_free_drawing():
     assert _crosses(placed) == []
 
 
-def test_a_pin_that_cannot_be_honoured_says_why():
-    """R1 runs between net 1 and ground, and ground never joins a rail, so it
-    cannot be drawn horizontal."""
+def test_a_part_to_ground_may_lie_flat():
+    """R1 runs between net 1 and ground, which this module's own solver never
+    lays flat. The engine's search does."""
     from sample_circuits import jpa
-    with pytest.raises(LayoutError, match="pinned horizontal"):
-        solve(parse_netlist(jpa.netlist), {'R1': '(0,0)-(3,0)'})
+    circuit = parse_netlist(jpa.netlist)
+    at = parse_placement(solve(circuit, {'R1': '(0,0)-(3,0)'}), circuit)
+    assert at['R1'].start.y == at['R1'].end.y
+    assert problems(circuit, at) == []
 
 
 def test_pinning_a_wire_is_refused():
@@ -333,47 +336,27 @@ def test_the_contraction_heuristic_holds(name, count, inside):
 
 # --- ordering pins and the port convention ----------------------------------
 
-def test_every_drawable_ordering_is_honoured():
-    """A branch's left-to-right place comes from the planar embedding, not from
-    the x numbers, so ordering pins are honoured by permuting the embedding.
-
-    Of the 24 orderings of jpa's four branches only 8 are drawable: `C1` lies
-    inside the rail, so nets 1 and 2 each own one unbroken stretch of it and an
-    order interleaving their branches has no drawing at all.
-    """
+def test_every_ordering_is_honoured():
+    """All 24 orders of jpa's four branches. In 8 of them nets 1 and 2 each
+    own one unbroken stretch of the top rail; the others interleave them, and
+    take a drawing that is not two rails and the branches between."""
     import itertools
 
     from sample_circuits import jpa
     circuit = parse_netlist(jpa.netlist)
-    net1, net2 = {'P1', 'R1'}, {'Lj1', 'C2'}
-
-    def unbroken(order, group):
-        at = [i for i, n in enumerate(order) if n in group]
-        return at == list(range(min(at), max(at) + 1))
-
-    honoured = drawn_anyway = 0
     for order in itertools.permutations(['P1', 'R1', 'Lj1', 'C2']):
         pinned = {n: f"({3 * i},0)-({3 * i},3)" for i, n in enumerate(order)}
-        try:
-            placed = parse_placement(solve(circuit, pinned), circuit)
-            got = sorted(pinned, key=lambda n: _mid_x(placed, n))
-            ok = got == list(order)
-        except LayoutError:
-            ok = False
-        if unbroken(order, net1) and unbroken(order, net2):
-            honoured += ok
-        else:
-            drawn_anyway += ok
-    assert honoured == 8
-    assert drawn_anyway == 0
+        placed = parse_placement(solve(circuit, pinned), circuit)
+        assert sorted(pinned, key=lambda n: _mid_x(placed, n)) == list(order)
 
 
-def test_a_cross_rail_ordering_pin_is_refused():
+def test_parts_on_different_rails_may_be_ordered():
     from sample_circuits import test13
-    with pytest.raises(LayoutError, match="different rails"):
-        solve(parse_netlist(test13.netlist),
-              {'R1': '(0,3)-(0,6)', 'R4': '(9,0)-(9,3)',
-               'I1': '(3,0)-(3,6)'})
+    circuit = parse_netlist(test13.netlist)
+    at = parse_placement(solve(
+        circuit, {'R1': '(0,3)-(0,6)', 'R4': '(9,0)-(9,3)',
+                  'I1': '(3,0)-(3,6)'}), circuit)
+    assert _mid_x(at, 'R1') < _mid_x(at, 'I1') < _mid_x(at, 'R4')
 
 
 def test_one_port_goes_on_the_left():

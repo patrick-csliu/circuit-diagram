@@ -8,8 +8,9 @@ What changed for someone who uses the package. New entries go on top.
   searched for a tighter arrangement after it is laid out. Circuits with no
   regular pattern come out about a fifth smaller; ladders, grids and parts in
   parallel keep their shape. A figure may be arranged differently from before.
-- **`prefer`**: `draw(netlist, prefer="compact")` makes the figure as small as
-  it can, even where that folds a row of parts.
+- **`'left'` and `'right'`**: `draw(netlist, {'V1': 'left'})` puts a part at
+  that edge of the figure, and `{'V1': 'left', 'R4': 'right'}` two. Coordinates
+  still say how a part stands and in what order.
 
 Fixed, after three people used the package from its docs alone:
 
@@ -23,9 +24,11 @@ Fixed, after three people used the package from its docs alone:
 - **Labels** keep off wires and other parts' leads, keep a little room from
   what they move for, and may step out or change sides where sliding does not
   clear them. A label with nowhere to go gives a `LabelWarning`.
-- **A few parts pinned**: the figure comes out the way round it was written,
-  not its mirror image, and pinning a part where it would have stood anyway no
-  longer fails.
+- **Placing some of the parts** works for nearly anything you ask. Any part
+  can be laid flat or stood up, either way round, and put in any order; before,
+  most such requests were refused. Parts in a row get their full width, and the
+  figure comes out the way round it was written, not its mirror image.
+- **A lone loop with no ground** has its source's `+` on top.
 - **Coupled coils in two circuits** laid out automatically stand facing each
   other.
 - **A wire that ends on a component's lead** is joined there, and no second

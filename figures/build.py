@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from figures import (annotations, book, components,   # noqa: E402
-                     coupling, layouts, octilinear, opamps, parts, topologies)
+                     coupling, layouts, octilinear, opamps, partial, parts,
+                     topologies)
 
 
 def build(out: Path) -> dict:
@@ -30,6 +31,7 @@ def build(out: Path) -> dict:
         "components": components.build(out / "components"),
         "annotations": annotations.build(out / "annotations"),
         "opamps": opamps.build(out / "opamps"),
+        "partial": partial.build(out / "partial"),
         "coupling": coupling.build(out / "coupling"),
         "parts": parts.build(out / "parts"),
         "layouts": layouts.build(out / "layouts"),
@@ -150,6 +152,12 @@ Every wire should run straight into its pin, with no small step on the way; the
 last two are one placement at two component scales. The sources are in
 <code>figures/opamps.py</code>.</p>
 <div class="grid">{_tiles("opamps", made["opamps"], opamps.captions())}</div>
+
+<h2>Some of the parts placed</h2>
+<p class="note">The parts named under each figure were placed and the rest was
+worked out. Each should stand as it was asked to, and the whole should still
+read as a circuit. The sources are in <code>figures/partial.py</code>.</p>
+<div class="grid">{_tiles("partial", made["partial"], partial.captions())}</div>
 
 <h2>Mutual inductance</h2>
 <p class="note">A <code>K</code> row couples two coils and draws the mark

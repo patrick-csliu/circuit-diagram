@@ -467,30 +467,16 @@ def _cells(figure):
     return (max(xs) - min(xs)) / 3 + 1, (max(ys) - min(ys)) / 3 + 1
 
 
-def test_prefer_says_what_a_smaller_figure_is_worth():
-    """Four parts in parallel are a row of five. The default keeps the row;
-    `compact` folds it, which is smaller."""
-    bank = BANK[:5]
-    balanced, compact = (Diagram(bank, prefer=p)
-                         for p in ("balanced", "compact"))
-    for figure in (balanced, compact):
-        assert figure.problems() == []
-    assert _cells(balanced) == (5, 2)
-    area = lambda f: _cells(f)[0] * _cells(f)[1]
-    assert area(compact) < area(balanced)
-    assert Diagram(bank).svg() == balanced.svg()
+def test_a_bank_stays_a_row_until_a_fold_pays_for_itself():
+    """Four parts in parallel are a row of five, though a block of three by
+    three would be a point smaller: a bend is taken only for more than that."""
+    figure = Diagram(BANK[:5])
+    assert figure.problems() == []
+    assert _cells(figure) == (5, 2)
 
 
-def test_the_engine_s_shape_preference_is_not_offered():
-    with pytest.raises(ValueError, match="'balanced', 'compact'"):
-        Diagram(BANK, prefer="shape")
-
-
-def test_prefer_is_checked_even_where_it_is_not_used():
-    with pytest.raises(ValueError, match="'balanced', 'compact'"):
-        Diagram(BANK, prefer="tidy")
-    placed = {'V1': '(0,0)-(0,3)', **{f'R{k}': f'({3 * k + 3},0)-({3 * k + 3},3)'
-                                      for k in range(8)}}
-    with pytest.raises(ValueError, match="prefer"):
-        Diagram(BANK, placed, prefer="tidy")
-    assert Diagram(BANK, placed, prefer="compact").problems() == []
+@pytest.mark.parametrize("load", ["R", "C", "L"])
+def test_a_source_stands_right_way_up_without_a_ground(load):
+    net = [("V", "V1", ("a", "b"), None), (load, "X1", ("a", "b"), None)]
+    at = Diagram(net).placements["V1"]
+    assert at.start.x == at.end.x and at.start.y < at.end.y      # + on top

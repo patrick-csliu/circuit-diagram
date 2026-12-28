@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from ._engine import (Constraints, build_compact_layout,
                       check_planar_topology, set_search_level,
                       verify_drawing)
-from .autoplace import GND_STUB, PITCH, LayoutError, check_preference
+from .autoplace import GND_STUB, PITCH, LayoutError
 from .model import Circuit
 from .place import ends, fresh
 from .topology import NetGraph, PlanarityError, net_graph
@@ -293,6 +293,15 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             out[name] = f"({x * PITCH:g},{y * PITCH:g})"
             continue
         if spot is None:
+            # Something on every other side: up is the one way left.
+            above = _spot(name, blobs[index[net]].points, attached[net], drawn,
+                          centre, (0, -1), taken, must=False)
+            if above is not None:
+                top, lead = above
+                if lead is not None:
+                    add(f"{wire}{name}_side", seg(lead, top))
+                out[name] = seg(top, (top[0], top[1] - GND_STUB / PITCH))
+                continue
             top = max(attached[net] or blobs[index[net]].points,
                       key=lambda p: (p[1], -abs(p[0] - centre), p[0]))
         else:
@@ -421,7 +430,7 @@ class _Drawn:
     routed: list
 
 
-def _draw(circuit: Circuit, prefer: str = "balanced",
+def _draw(circuit: Circuit,
           hold: dict[str, str] | None = None) -> _Drawn:
     """The layout, chosen and transcribed. See :func:`solve`.
 
@@ -459,7 +468,7 @@ def _draw(circuit: Circuit, prefer: str = "balanced",
         at = {graph.edges[j][0]: i for i, j in enumerate(order)}
         border = {side: [at[name]] for side, name in wanted.items()}
         grid, blobs, routed, report = build_compact_layout(
-            len(nets), edges, cons, border, prefer)
+            len(nets), edges, cons, border)
         columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
                    for e in routed}
         score = (_unmet(wanted, columns, grid) + len(report.get("warnings", ())),
@@ -473,6 +482,74 @@ def _draw(circuit: Circuit, prefer: str = "balanced",
     return _Drawn(
         placement=_placement(circuit, graph, nets, order, blobs, routed, grid),
         nodes=len(nets), edges=edges, grid=grid, blobs=blobs, routed=routed)
+
+
+def solve_asked(circuit: Circuit, placement: dict
+                ) -> dict[str, str] | None:
+    """A drawing in which single components stand as ``placement`` asks, or
+    ``None``. See :mod:`circuit_diagram.partial` for what that means.
+
+    The engine's search is asked for it together with the usual conventions,
+    and then with fewer of them: the ports or the source at the borders are
+    given up first, then the way along the page a flat part runs, and last the
+    ground along the bottom.
+    """
+    from . import partial
+
+    graph = net_graph(circuit)
+    refuse_self_loops(graph)
+    if not graph.edges:
+        return None
+    _tune()
+    nets, index = _topology(graph)
+    edges = [_Edge(i, index[u], index[v])
+             for i, (_, u, v) in enumerate(graph.edges)]
+    _check_planar(circuit, graph, nets, edges)
+    number = {name: i for i, (name, _u, _v) in enumerate(graph.edges)}
+    order = list(range(len(edges)))
+    ground = _ground(graph)
+    sides = partial.words(placement)
+
+    usual = dict(zip(("left", "right"),
+                     (n for n in _bordered(circuit)
+                      if n in number and n not in placement)))
+    usual = {s: n for s, n in usual.items() if s not in sides} | sides
+    tries = [(True, usual, True), (True, sides, True), (True, sides, False),
+             (False, sides, True), (False, sides, False)]
+    done = set()
+    set_search_level("fast")
+    try:
+        for grounded, border, along in tries:
+            asks = partial.engine_asks(circuit, placement, graph.edges, index,
+                                       along)
+            what = (grounded and ground is not None, tuple(sorted(border.items())),
+                    tuple((a.edge, a.first) for a in asks))
+            if what in done:
+                continue
+            done.add(what)
+            held = {s: (edges[number[n]].u, edges[number[n]].v)
+                    for s, n in border.items()}
+            cons = Constraints(
+                bottom=index[ground] if what[0] else None,
+                left=held.get("left", ()), right=held.get("right", ()))
+            grid, blobs, routed, report = build_compact_layout(
+                len(nets), edges, cons,
+                {s: [number[n]] for s, n in border.items()}, asks=asks)
+            if report.get("unasked") or report.get("warnings"):
+                continue
+            columns = {graph.edges[e.id][0]: e.component_edge[0][0]
+                       for e in routed}
+            if any(columns[n] != (0 if s == "left" else grid.width - 1)
+                   for s, n in sides.items()):
+                continue
+            try:
+                return _placement(circuit, graph, nets, order, blobs, routed,
+                                  grid)
+            except LayoutError:
+                continue
+    finally:
+        set_search_level(SEARCH)
+    return None
 
 
 def verified(circuit: Circuit) -> tuple[dict[str, str], list[str]]:
@@ -648,6 +725,24 @@ def _turned(placement: dict[str, str], across: bool, over: bool
             for name, text in placement.items()}
 
 
+def _plus_up(circuit: Circuit, placement: dict[str, str]) -> dict[str, str]:
+    """``placement``, top for bottom where that stands the first source the
+    right way up. Only in a circuit with no ground, which nothing else holds:
+    a ground says which way is down, and then the source follows it."""
+    from .partial import may_mirror
+    from .place import parse_segment
+
+    sources = circuit.behaving("source")
+    if (not sources or circuit.behaving("port", "grey port", "tap")
+            or not may_mirror(circuit)
+            or _ground(net_graph(circuit)) is not None):
+        return placement
+    a, b = parse_segment(placement[sources[0].name], sources[0].name)
+    if a.x == b.x and a.y > b.y:
+        return _turned(placement, False, True)
+    return placement
+
+
 def _coupled_to(circuit: Circuit, names: list[str], others: set[str]
                 ) -> str | None:
     """The first coil among ``names`` that a ``K`` couples to one of ``others``."""
@@ -724,8 +819,8 @@ def _as_placed(pieces: list[list[str]], placement: dict) -> list[list[str]]:
     return out
 
 
-def solve(circuit: Circuit, placement: dict | None = None,
-          prefer: str = "balanced") -> dict[str, str]:
+def solve(circuit: Circuit, placement: dict | None = None
+          ) -> dict[str, str]:
     """Place every component in ``circuit`` from its topology alone.
 
     Returns the mapping :func:`circuit_diagram.parse_placement` wants, with
@@ -744,15 +839,13 @@ def solve(circuit: Circuit, placement: dict | None = None,
     ``placement`` holds what a caller placed by hand in a figure of several
     circuits: a circuit with something in it is worked out around that, by
     :mod:`circuit_diagram.autoplace`, and is not turned.
-
-    ``prefer`` says what the compact search may give up for a smaller figure:
-    ``"balanced"`` a bend for more than a cell; ``"compact"`` anything.
     """
-    check_preference(prefer)
+    from . import partial
+
     parts = pieces(circuit)
     placement = placement or {}
     if len(parts) < 2:
-        return _draw(circuit, prefer).placement
+        return _plus_up(circuit, _draw(circuit).placement)
     if placement:
         parts = _as_placed(parts, placement)
 
@@ -764,6 +857,9 @@ def solve(circuit: Circuit, placement: dict | None = None,
         if given:
             from .autoplace import solve as around
             drawn, facing = around(sub, given), False
+            turned, faces = _facing_partner(circuit, names, drawn, set(out))
+            if faces and not partial.missed(sub, given, turned)[0]:
+                drawn, facing = turned, True
         else:
             # A coil coupled to a neighbouring circuit stands at the border
             # next to it, where the circuit's own conventions allow.
@@ -774,7 +870,7 @@ def solve(circuit: Circuit, placement: dict | None = None,
                 coil = _coupled_to(circuit, names, others)
                 if coil is not None and coil not in hold.values():
                     hold[side] = coil
-            drawn = _draw(sub, prefer, hold).placement
+            drawn = _plus_up(sub, _draw(sub, hold).placement)
             drawn, facing = _facing_partner(circuit, names, drawn, set(out))
         if right is None:
             left = 0.0

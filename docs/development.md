@@ -83,6 +83,7 @@ Figures to look at, not assertions. This writes `out/`:
 | `out/annotations/` | the dressing: voltage marks and their spans and offset, current arrows, mesh loops, notes, labels on several lines, terminals and the grey run-out, text styles, network boxes, the two-way switch, `component_scale` |
 | `out/opamps/` | op-amp circuits placed with pin names: every wire should run straight into its pin |
 | `out/coupling/` | circuits with mutual inductance |
+| `out/partial/` | circuits with some parts placed: each stands as the caption asks, and the rest reads as a circuit |
 | `out/parts/` | circuits with parts from `examples/parts/`: every wire should meet them with no gap |
 | `out/layouts/` | figures seen both ways: `sketch()`, and `svg(grid=True)` |
 | `out/book/` | the reference book's figures redrawn, `book-N` for figure N, each captioned with what it leaves out |
@@ -108,6 +109,7 @@ The sources live in `figures/`:
 | `figures/annotations.py` | the dressing sheets |
 | `figures/opamps.py` | the op-amp circuits |
 | `figures/coupling.py` | the mutual-inductance circuits |
+| `figures/partial.py` | circuits with only some of their parts placed |
 | `figures/parts.py` | circuits with parts drawn in SVG files |
 | `figures/layouts.py` | the coordinate views |
 | `figures/book.py` | the book figures, as data, and `figure(name)` to draw one |

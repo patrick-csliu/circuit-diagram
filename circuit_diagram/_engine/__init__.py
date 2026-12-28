@@ -27,7 +27,7 @@ lives is an implementation detail and has already changed once.
     from circuitdraw import generate_topology, build_orthogonal_layout, render_svg
 """
 
-from .compact import build_compact_layout
+from .compact import Ask, build_compact_layout
 from .model import Blob, Grid, RoutedEdge, edge_key, simple_pairs
 from .octilinear import build_octilinear_layout
 from .orthogonal import build_orthogonal_layout, orthogonal_candidates
@@ -40,7 +40,7 @@ from .visibility import (SEARCH_LEVELS, Constraints, LayoutError,
                          set_search_level)
 
 __all__ = [
-    "Blob", "Constraints", "Grid", "LayoutError", "RoutedEdge",
+    "Ask", "Blob", "Constraints", "Grid", "LayoutError", "RoutedEdge",
     "SEARCH_LEVELS", "TOPOLOGY_FORMAT_VERSION", "TopoEdge",
     "build_compact_layout", "build_octilinear_layout",
     "build_orthogonal_layout",

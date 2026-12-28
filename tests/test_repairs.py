@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from circuit_diagram import (At, Current, Diagram, LayoutError, Note, OpAmp,
+from circuit_diagram import (At, Current, Diagram, Note, OpAmp,
                              Part, PartError, PlacementError, RoutingError,
                              TextStyle, ValidationError, Voltage, load_schematic,
                              parse_netlist, parse_placement, problems)
@@ -231,7 +231,7 @@ def test_two_parts_placed_in_one_column_stay_in_it():
            ('R', 'R2', ('b', '0'), None), ('C', 'C1', ('a', '0'), None)]
     at = Diagram(net, {'R1': '(3,0)-(3,3)', 'R2': '(3,3)-(3,6)'}).placements
     assert at['R1'].start.x == at['R2'].start.x
-    with pytest.raises(LayoutError, match='cannot all hold|did not come out'):
+    with pytest.raises(PlacementError, match='the same place'):
         Diagram([*LOOP, ('C', 'C1', ('a', '0'), None)],
                 {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(0,3)'})
 

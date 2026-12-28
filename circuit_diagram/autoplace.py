@@ -42,17 +42,6 @@ PITCH = 3.0
 GND_STUB = GROUND_STEM
 
 
-#: What a smaller figure is worth: the choices ``Diagram(prefer=...)`` takes.
-#: The engine has a third, ``"shape"``, which this package does not offer.
-PREFERENCES = ("balanced", "compact")
-
-
-def check_preference(prefer: str) -> None:
-    if prefer not in PREFERENCES:
-        raise ValueError(f"prefer={prefer!r} must be one of "
-                         f"{', '.join(map(repr, PREFERENCES))}")
-
-
 class LayoutError(TopologyError):
     """The circuit is planar, but this layout cannot draw it yet."""
 
@@ -642,9 +631,9 @@ def _rail_layout(m: Multi, rails: Rails, cols: dict[str, int],
 
 def _positions(order: list[str], at: dict[str, list[float]]
                ) -> dict[str, tuple[float, float]]:
-    """Each net's span along its rail. A net with no branch of its own sits
-    midway between its neighbours -- it is a junction between two in-rail
-    components and nothing else."""
+    """Each net's span along its rail. Nets with no branch of their own are
+    junctions between two in-rail components and nothing else, and share the
+    room between their neighbours evenly."""
     span: dict[str, tuple[float, float]] = {}
     for net in order:
         xs = at[net]
@@ -655,172 +644,110 @@ def _positions(order: list[str], at: dict[str, list[float]]
             continue
         before = next((span[order[j]][1] for j in range(i - 1, -1, -1)
                        if order[j] in span), None)
-        after = next((span[order[j]][0] for j in range(i + 1, len(order))
+        ahead = next((j for j in range(i + 1, len(order))
                       if order[j] in span), None)
+        after = None if ahead is None else span[order[ahead]][0]
         if before is None and after is None:
             here = 0.0
         elif before is None:
-            here = after - PITCH
+            here = after - PITCH * (ahead - i)
         elif after is None:
             here = before + PITCH
         else:
-            here = (before + after) / 2.0
+            here = before + (after - before) / (ahead - i + 1)
         span[net] = (here, here)
     return span
+
+
+def _widths(order_of: dict[str, list[str]],
+            at: dict[str, dict[str, list[float]]],
+            columns: list[float]) -> dict[float, float]:
+    """Where each column goes, so that every part lying in a rail has a cell
+    of its own: two columns stand as many cells apart as there are parts in a
+    row between them. The order of the columns, and so the drawing, is kept.
+    """
+    needs: list[tuple[float, float, float]] = []
+    for rail, order in order_of.items():
+        held = [(i, at[rail][net]) for i, net in enumerate(order) if at[rail][net]]
+        needs += [(a[-1], b[0], PITCH * (j - i))
+                  for (i, a), (j, b) in zip(held, held[1:])]
+    out: dict[float, float] = {}
+    last = None
+    for x in columns:
+        here = x if last is None else out[last] + (x - last)
+        for a, b, room in needs:
+            if b == x:
+                here = max(here, out[a] + room)
+        out[x] = here
+        last = x
+    return out
 
 
 def _segment(a: tuple[float, float], b: tuple[float, float]) -> str:
     return f"({a[0]:g},{a[1]:g})-({b[0]:g},{b[1]:g})"
 
 
-def _spans(circuit: Circuit, placement: dict) -> dict:
-    """Each two-pin component of ``placement``, as its two end points."""
-    from .place import parse_segment
-
-    out = {}
-    for name, text in placement.items():
-        comp = circuit.components.get(name)
-        if (comp is not None and isinstance(text, str) and "-" in text
-                and len([n for n in comp.nodes if n is not None]) == 2):
-            out[name] = parse_segment(text, name)
-    return out
-
-
-def _may_mirror(circuit: Circuit) -> bool:
-    """A part of the user's own that hangs from one point is drawn to face
-    one way only, so a figure with one has no mirror image."""
-    return not any(c.type.art is not None and c.type.hang
-                   for c in circuit.components.values())
-
-
-def _honours(circuit: Circuit, placement: dict, solved: dict) -> bool:
-    """Does the drawing ``solved`` keep what ``placement`` asks for?
-
-    The same reading as :func:`read_pins`: which way each pinned component
-    runs, which of its ends is uppermost, and how the upright ones sit from
-    left to right.
-    """
-    asked, drawn = _spans(circuit, placement), _spans(circuit, solved)
-    middle = {}
-    for name, (a, b) in asked.items():
-        if name not in drawn:
-            return False
-        c, d = drawn[name]
-        upright = abs(b.y - a.y) >= abs(b.x - a.x)
-        if upright != (abs(d.y - c.y) >= abs(d.x - c.x)):
-            return False
-        if upright:
-            if (a.y < b.y) != (c.y < d.y):
-                return False
-            middle[name] = ((a.x + b.x) / 2.0, (c.x + d.x) / 2.0)
-    names = sorted(middle)
-    for i, first in enumerate(names):
-        for second in names[i + 1:]:
-            was = middle[first][0] - middle[second][0]
-            now = middle[first][1] - middle[second][1]
-            if abs(was) < 1e-9:
-                if abs(now) > 1e-9:
-                    return False
-            elif was * now <= 0:
-                return False
-    return True
-
-
-def _as_written(circuit: Circuit, placement: dict, solved: dict) -> dict:
-    """``solved``, or its mirror image where that is what was written.
-
-    Left and right are a free choice to the solver: a drawing and its mirror
-    image honour the same relations. To whoever wrote the placement they are
-    not, so the one whose pinned components run left to right in the written
-    order is kept. Where their order does not say, it is the one that leaves
-    them nearer the columns they were written in; and failing that, a single
-    source goes to the left, as it does in a figure with nothing pinned.
-    """
-    from .network_layout import _turned
-
-    asked = _spans(circuit, placement)
-    if not asked or not _may_mirror(circuit):
-        return solved
-    other = _turned(solved, True, False)
-    if not _honours(circuit, placement, other):
-        return solved
-
-    def agreement(drawing) -> int:
-        drawn = _spans(circuit, drawing)
-        at = {n: ((asked[n][0].x + asked[n][1].x) / 2.0,
-                  (drawn[n][0].x + drawn[n][1].x) / 2.0) for n in asked}
-        names, score = sorted(at), 0
-        for i, first in enumerate(names):
-            for second in names[i + 1:]:
-                was = at[first][0] - at[second][0]
-                now = at[first][1] - at[second][1]
-                if abs(was) > 1e-9 and abs(now) > 1e-9:
-                    score += 1 if was * now > 0 else -1
-        return score
-
-    def source_at(drawing) -> float:
-        sources = circuit.behaving("source")
-        if len(sources) != 1 or circuit.behaving("port"):
-            return 0.0
-        a, b = _spans(circuit, drawing)[sources[0].name]
-        return (a.x + b.x) / 2.0
-
-    def moved(drawing) -> float:
-        drawn = _spans(circuit, drawing)
-        return sum(abs((asked[n][0].x + asked[n][1].x)
-                       - (drawn[n][0].x + drawn[n][1].x)) / 2.0 for n in asked)
-
-    def rank(drawing) -> tuple:
-        return (-agreement(drawing), round(moved(drawing), 6),
-                source_at(drawing))
-
-    return other if rank(other) < rank(solved) else solved
-
-
-def _automatic(circuit: Circuit, placement: dict, prefer: str) -> dict | None:
-    """The drawing made with nothing pinned, if it keeps the pins anyway."""
-    from . import network_layout
-    from .topology import PlanarityError
-
-    try:
-        drawn = network_layout.solve(circuit, prefer=prefer)
-    except (LayoutError, PlanarityError):
-        return None
-    if _honours(circuit, placement, drawn):
-        return drawn
-    if _may_mirror(circuit):
-        other = network_layout._turned(drawn, True, False)
-        if _honours(circuit, placement, other):
-            return other
-    return None
-
-
-def solve(circuit: Circuit, placement: dict | None = None,
-          prefer: str = "balanced") -> dict[str, str]:
+def solve(circuit: Circuit, placement: dict | None = None
+          ) -> dict[str, str]:
     """A placement for ``circuit``, in the form ``parse_placement`` takes.
 
-    Where the pins are beyond the solver that works around them, the drawing
-    made with nothing pinned is used if it keeps them as it stands: a part
-    pinned where it would have stood anyway asks for nothing.
+    ``placement`` may name some of the components; :mod:`.partial` says what
+    that asks for. Three things are tried, and the first drawing that keeps
+    all of it is the answer: this module's own solver, which works around the
+    pins; the drawing made with nothing placed, which often keeps them as it
+    stands; and the layout engine's search, asked for exactly this.
+
+    Raises :class:`LayoutError` when none of them does, saying what was asked.
     """
-    from . import network_layout
+    from . import network_layout, partial
+    from .topology import PlanarityError
 
     if not placement or len(network_layout.pieces(circuit)) > 1:
-        return _solve(circuit, placement, prefer)
-    try:
-        solved = _solve(circuit, placement, prefer)
-    except LayoutError as error:
-        if "placement-only wire" in str(error):
+        return _solve(circuit, placement)
+    for name in placement:
+        if name not in circuit.components:
+            read_pins(circuit, placement)               # says so, and raises
+    network_layout.refuse_self_loops(net_graph(circuit))
+    partial.check_words(circuit, placement)
+    partial.check_apart(circuit, placement)
+
+    def around():
+        return _solve(circuit, placement)
+
+    def alone():
+        return network_layout.solve(circuit)
+
+    def asked():
+        return network_layout.solve_asked(circuit, placement)
+
+    edges = partial.words(placement)
+    second = None
+    for attempt in ((alone, asked) if edges else (around, alone, asked)):
+        try:
+            solved = attempt()
+        except PlanarityError:
             raise
-        solved = _automatic(circuit, placement, prefer)
+        except LayoutError:
+            continue
         if solved is None:
-            raise
-        return solved
-    return _as_written(circuit, placement, solved)
+            continue
+        solved = partial.as_written(circuit, placement, solved)
+        broken, lesser = partial.missed(circuit, placement, solved)
+        if broken:
+            continue
+        if not lesser:
+            return solved
+        second = second or solved
+    if second is not None:
+        return second
+    raise LayoutError(
+        f"no drawing was found that keeps all of this: "
+        f"{partial.wishes(circuit, placement)}. Leave one of them out, or "
+        f"place every part")
 
 
-def _solve(circuit: Circuit, placement: dict | None = None,
-           prefer: str = "balanced") -> dict[str, str]:
+def _solve(circuit: Circuit, placement: dict | None = None
+           ) -> dict[str, str]:
     """A placement for ``circuit``, in the form ``parse_placement`` takes.
 
     ``placement`` may name only some of the components. Those are read as
@@ -841,7 +768,7 @@ def _solve(circuit: Circuit, placement: dict | None = None,
 
     pins = read_pins(circuit, placement) if placement else Pins()
     if len(network_layout.pieces(circuit)) > 1:
-        return network_layout.solve(circuit, placement, prefer)
+        return network_layout.solve(circuit, placement)
     orig = {name: (u, v) for name, u, v in graph.edges}
     grounds = {n for _, n in graph.pendants}
     inside = _choose_inside(graph, grounds, pins)
@@ -893,7 +820,8 @@ def _solve(circuit: Circuit, placement: dict | None = None,
                     except LayoutError as exc:
                         failures.append(exc)
                         continue
-                    penalty = _port_penalty(circuit, out, pinned)
+                    penalty = (_port_penalty(circuit, out, pinned)
+                               + _source_penalty(circuit, out))
                     if penalty == 0:
                         return out
                     if best is None or penalty < best[0]:
@@ -930,6 +858,10 @@ def _attempt(circuit: Circuit, graph: NetGraph, orig, m: Multi, rails: Rails,
     y_of = {rail: (deepest - n) * PITCH for rail, n in layer.items()}
 
     order_of, at = _rail_layout(m, rails, cols, orig)
+    where = _widths(order_of, at, sorted({c * PITCH for c in cols.values()}))
+    cols = {name: where[c * PITCH] / PITCH for name, c in cols.items()}
+    at = {rail: {net: [where[x] for x in xs] for net, xs in nets.items()}
+          for rail, nets in at.items()}
     span = {rail: _positions(order_of[rail], at[rail]) for rail in order_of}
 
     from .place import fresh
@@ -1138,6 +1070,21 @@ def _port_penalty(circuit: Circuit, out: dict[str, str],
     if len(ports) > 1:
         penalty += len(order) - 1 - order.index(ports[-1])
     return penalty
+
+
+def _source_penalty(circuit: Circuit, out: dict[str, str]) -> int:
+    """One if a lone source, with no port beside it, is not at an edge."""
+    from .place import parse_segment
+
+    sources = circuit.behaving("source")
+    if len(sources) != 1 or circuit.behaving("port"):
+        return 0
+    xs = [p.x for name, text in out.items()
+          if (c := circuit.components.get(name)) is not None
+          and len(c.connected_pins) == 2 for p in parse_segment(text, name)]
+    a, b = parse_segment(out[sources[0].name], sources[0].name)
+    edge = min(a.x, b.x) <= min(xs) + 1e-9 or max(a.x, b.x) >= max(xs) - 1e-9
+    return 0 if edge else 1
 
 
 def _bundles(m: Multi) -> dict[frozenset, list[str]]:

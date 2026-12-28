@@ -45,11 +45,6 @@ class Diagram:
     ``label_sides`` moves individual labels off their default side;
     ``annotations`` are anchored by component name, never by coordinate.
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
-
-    ``prefer`` matters when the geometry is worked out for you: what a smaller
-    figure is worth. ``"balanced"``, the default, gives up a straight wire
-    only for more room than the bend takes; ``"compact"`` makes the figure as
-    small as it can.
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
@@ -57,8 +52,7 @@ class Diagram:
                  annotations=(), text=None,
                  label_styles: dict | None = None,
                  label_offsets: dict | None = None,
-                 component_scale: float = 1.0, parts=None,
-                 prefer: str = "balanced") -> None:
+                 component_scale: float = 1.0, parts=None) -> None:
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
             # Not a mapping, so it names a schematic file. Its placement is
@@ -76,9 +70,7 @@ class Diagram:
                 f"component_scale must be a positive number, got "
                 f"{component_scale!r}")
         from .at import bind
-        from .autoplace import check_preference
         from .box import split
-        check_preference(prefer)
         from .pinref import names_pins, resolved
         #: The placement as written, and the entries in it that name a pin:
         #: those are looked up again at each scale, and saved as written.
@@ -86,6 +78,8 @@ class Diagram:
         placement = bind(placement, self.circuit)
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
+        from .partial import check_words
+        edges = check_words(self.circuit, placement)
         placement, self.boxes = split(resolved(placement, self.circuit))
         self._filled: set[str] = set()
         named = set(placement or ())
@@ -112,7 +106,7 @@ class Diagram:
                 f"nothing about the rest of the circuit: a figure with one "
                 f"needs the whole placement, wires included -- "
                 f"{', '.join(missing)} unplaced")
-        if placement and not missing:
+        if placement and not missing and not edges:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still
             # needs are filled in -- and none are, if you wrote them all.
@@ -130,14 +124,14 @@ class Diagram:
             # orientation, which net is above, left-to-right order -- and the
             # rest is worked out around them.
             from .autoplace import solve
-            self._take_solved(solve(self.circuit, placement, prefer))
+            self._take_solved(solve(self.circuit, placement))
         else:
             # Nothing placed: the netlist is the whole input. This goes to
             # the vendored layout engine, which draws every planar topology
             # without exception -- see network_layout. A circuit that needs a
             # crossing raises, because crossings are not implemented.
             from .network_layout import solve
-            self._take_solved(solve(self.circuit, prefer=prefer))
+            self._take_solved(solve(self.circuit))
         self.title = title
         self.label_sides = label_sides
         self.annotations = _several(annotations)
@@ -145,7 +139,6 @@ class Diagram:
         self.label_styles = label_styles
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
-        self.prefer = prefer
         self._drawing: Drawing | None = None
         self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
@@ -427,9 +420,10 @@ def _check_names(circuit, placement, missing) -> None:
     wires = [n for n in strangers if n not in taken]
     one = len(missing) == 1
     if wires:
-        why = (f"The placement has wires in it ({', '.join(wires[:4])}"
-               f"{', ...' if len(wires) > 4 else ''}), and wires can only be "
-               f"given when every component is placed: place "
+        why = (f"The placement also names {', '.join(wires[:4])}"
+               f"{', ...' if len(wires) > 4 else ''}, which the netlist does "
+               f"not have, so it is read as a wire, and wires can only be "
+               f"given when every component is placed. Place "
                f"{'it' if one else 'them'} too, or leave the wires out to "
                f"have the rest worked out")
     else:
@@ -473,7 +467,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
          label_sides: dict[str, str] | None = None, annotations=(),
          text=None, label_styles: dict | None = None,
          label_offsets: dict | None = None, component_scale: float = 1.0,
-         parts=None, prefer: str = "balanced", schematic_path=None,
+         parts=None, schematic_path=None,
          scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
          grid: bool = False) -> Diagram:
@@ -504,8 +498,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       label_sides=label_sides, annotations=annotations,
                       text=text, label_styles=label_styles,
                       label_offsets=label_offsets,
-                      component_scale=component_scale, parts=parts,
-                      prefer=prefer)
+                      component_scale=component_scale, parts=parts)
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
     if path is not None:

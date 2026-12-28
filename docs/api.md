@@ -36,7 +36,7 @@ solvers work on a grid of 3.
 ```python
 draw(netlist, placement=None, path=None, *, title=None, label_sides=None,
      annotations=(), text=None, label_styles=None, label_offsets=None,
-     component_scale=1.0, parts=None, prefer="balanced", schematic_path=None,
+     component_scale=1.0, parts=None, schematic_path=None,
      scale=None,
      background="#ffffff", validate=True, grid=False) -> Diagram
 ```
@@ -66,12 +66,8 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 ```python
 Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=(),
         text=None, label_styles=None, label_offsets=None, component_scale=1.0,
-        parts=None, prefer="balanced")
+        parts=None)
 ```
-
-`prefer` is `"balanced"` or `"compact"`: what a smaller figure is
-worth when the layout is worked out for you. See
-[Placement](placement.md#choosing-shape-or-size).
 
 ```python
 ```

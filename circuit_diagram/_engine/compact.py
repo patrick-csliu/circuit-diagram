@@ -71,16 +71,23 @@ from .visibility import Constraints, _constraint_report
 
 # (moves per grid point for one attempt, fresh starts per grid, grids that may
 # fail before the search stops). Counts, so a topology always draws the same.
+# An attempt that works out does so early; one that does not spends all it is
+# given. So "balanced" makes more short attempts rather than fewer long ones:
+# measured on 24 circuits, the same sizes in a quarter of the time.
 LEVELS = {
     "fast": (600, 1, 2),
-    "balanced": (2500, 2, 4),
+    "balanced": (600, 3, 4),
     "thorough": (6000, 3, 8),
 }
 
 #: How many of the construction's candidates the search is started from. More
 #: than one also hands each preference the results of the stricter ones - see
 #: build_compact_layout.
-STARTS = {"fast": 1, "balanced": 2, "thorough": 3}
+STARTS = {"fast": 1, "balanced": 3, "thorough": 3}
+
+#: The level the construction itself is searched at. What it leaves loose the
+#: squeezing takes back, so below "thorough" a quick one does as well.
+BUILD = {"fast": "fast", "balanced": "fast", "thorough": "thorough"}
 
 #: What a bend costs, in grid points, by what the caller prefers. "shape" asks
 #: for more than a price can say - see `compact`.
@@ -104,6 +111,121 @@ HOT, COLD = 3.0, 0.15
 
 
 # --------------------------------------------------------------------------
+# asking for components to stand a certain way
+# --------------------------------------------------------------------------
+
+class Ask:
+    """How one component is to be drawn: `edge` its id, `upright` or flat,
+    `first` the node at its upper or left end (None: either), and `rank` its
+    place among the others that stand the same way - upright ones from left to
+    right, flat ones from top to bottom. Upright components of one rank share
+    a column; flat ones of one rank ask nothing of each other."""
+
+    __slots__ = ("edge", "upright", "first", "rank")
+
+    def __init__(self, edge, upright, first=None, rank=0):
+        self.edge, self.upright, self.first, self.rank = edge, upright, first, rank
+
+
+class _Asks:
+    """The asks of a drawing, sorted, and how many of them a grid meets.
+
+    A `spot` is a grid edge between two nodes, told apart by the way it runs
+    and which node is at its upper or left end; what counts is how many there
+    are in each column, for the upright ones, or each row."""
+
+    def __init__(self, asks, edges):
+        by_id = {e.id: e for e in edges}
+        self.groups = {True: [], False: []}
+        self.pairs = set()
+        for upright in (True, False):
+            ranks = {}
+            for a in asks:
+                if a.upright == upright:
+                    u, v = by_id[a.edge].u, by_id[a.edge].v
+                    self.pairs.add((min(u, v), max(u, v)))
+                    if a.first is None:
+                        ways = ((upright, u, v), (upright, v, u))
+                    else:
+                        ways = ((upright, a.first, v if a.first == u else u),)
+                    ranks.setdefault(a.rank, []).append((a.edge, ways))
+            # The hardest to please first: those that take one way only.
+            self.groups[upright] = [sorted(ranks[r], key=lambda it: (len(it[1]), it[0]))
+                                    for r in sorted(ranks)]
+
+    def settle(self, spots):
+        """(how much is not met, {edge id: (way, column or row)}). The place
+        nearest the left or the top is always taken, which leaves the most
+        room for what comes after it."""
+        missed, given, used = 0, {}, Counter()
+
+        def way_at(ways, at):
+            for way in ways:
+                if spots.get(way, {}).get(at, 0) > used[way, at]:
+                    return way
+            return None
+
+        def places(ways, after):
+            return sorted({at for way in ways for at, k in spots.get(way, {}).items()
+                           if k > used[way, at] and at > after})
+
+        for upright, groups in self.groups.items():
+            after = -1
+            for group in groups:
+                if upright and len(group) > 1:          # all in one column
+                    done = None
+                    for at in places(group[0][1], after):
+                        took = []
+                        for eid, ways in group:
+                            way = way_at(ways, at)
+                            if way is None:
+                                break
+                            used[way, at] += 1
+                            took.append((eid, way))
+                        if len(took) == len(group):
+                            done = at
+                            given.update((eid, (way, at)) for eid, way in took)
+                            break
+                        for _eid, way in took:
+                            used[way, at] -= 1
+                    if done is not None:
+                        after = done
+                        continue
+                    missed += sum(1 if places(ways, -1) else 2 for _e, ways in group)
+                    continue
+                furthest = after
+                for eid, ways in group:
+                    there = places(ways, after)
+                    if there:
+                        way = way_at(ways, there[0])
+                        used[way, there[0]] += 1
+                        given[eid] = (way, there[0])
+                        furthest = max(furthest, there[0])
+                    else:
+                        missed += 1 if places(ways, -1) else 2
+                after = furthest
+        return missed, given
+
+
+def _spots_of(rows, pairs):
+    """The spots of a grid of owners, for the pairs of nodes asked about."""
+    spots = {}
+    height, width = len(rows), len(rows[0])
+    for y in range(height):
+        for x in range(width):
+            v = rows[y][x]
+            if v < 0:
+                continue
+            for upright, q in ((False, (x + 1, y)), (True, (x, y + 1))):
+                if q[0] < width and q[1] < height:
+                    w = rows[q[1]][q[0]]
+                    if w >= 0 and w != v and (min(v, w), max(v, w)) in pairs:
+                        at = spots.setdefault((upright, v, w), Counter())
+                        at[x if upright else y] += 1
+    return spots
+
+
+# --------------------------------------------------------------------------
 # the drawing being searched
 # --------------------------------------------------------------------------
 
@@ -114,7 +236,11 @@ class _State:
     to date by `give`, so that asking for it costs nothing.
     """
 
-    def __init__(self, n, need, width, height, cons, border=(), allow=None):
+    def __init__(self, n, need, width, height, cons, border=(), allow=None,
+                 asks=None):
+        self.asks = asks
+        self.watched = asks.pairs if asks else ()
+        self.spots, self._unasked = {}, None
         self.n, self.width, self.height = n, width, height
         self.count = width * height
         self.near, self.beside, self.over = [], [], []
@@ -158,6 +284,17 @@ class _State:
             if c < 0:
                 continue
             stands = edge and (j - i == self.width or i - j == self.width)
+            if self.watched:
+                for node, step in ((a, -1), (b, 1)):
+                    if node >= 0 and c != node and (
+                            (node, c) if node < c else (c, node)) in self.watched:
+                        upright = abs(j - i) == self.width
+                        lo, hi = (node, c) if i < j else (c, node)
+                        at = min(i, j)
+                        at = at % self.width if upright else at // self.width
+                        here = self.spots.setdefault((upright, lo, hi), Counter())
+                        here[at] += step
+                        self._unasked = None
             if a >= 0 and c != a:
                 key = (a, c) if a < c else (c, a)
                 had = touch[key]
@@ -229,6 +366,14 @@ class _State:
             missed += self.upright[where] <= 0
         return missed
 
+    def unasked(self):
+        """How much of what was asked of single components is not met."""
+        if self.asks is None:
+            return 0
+        if self._unasked is None:
+            self._unasked = self.asks.settle(self.spots)[0]
+        return self._unasked
+
     def astray(self):
         """Points of the bottom node that are not on the bottom row."""
         if self.bottom < 0:
@@ -236,7 +381,7 @@ class _State:
         return self.size[self.bottom] - self.on_bottom[self.bottom]
 
     def wrong(self):
-        wrong = self.missing + self.pins_missed() + self.astray()
+        wrong = self.missing + self.pins_missed() + self.astray() + self.unasked()
         if self.allow is not None and self.bends > self.allow:
             wrong += self.bends - self.allow
         return wrong
@@ -556,9 +701,14 @@ def _starts(rows, width, height):
 # the search
 # --------------------------------------------------------------------------
 
-def _squeeze(n, need, cons, border, rows, level, seed, prefer="balanced"):
+def _squeeze(n, need, cons, border, rows, level, seed, prefer="balanced",
+             asks=None, known=None):
     """The smallest right drawing found, as rows of owners, starting from the
-    right drawing `rows`. Returns `rows` itself if nothing smaller turned up."""
+    right drawing `rows`. Returns `rows` itself if nothing smaller turned up.
+
+    `known` is a list shared by the searches of one topology: the grids that
+    failed, with the bends they allowed. One that an earlier search has tried
+    from scratch and in vain is not tried again."""
     per_point, fresh_starts, patience = LEVELS[level]
     degree = Counter()
     for (u, v), k in need.items():
@@ -567,7 +717,8 @@ def _squeeze(n, need, cons, border, rows, level, seed, prefer="balanced"):
     weight = PREFER[prefer]
     # Shape first: the figure is never made wider or taller to save points.
     within = (len(rows[0]), len(rows)) if prefer == "shape" else None
-    symmetric = cons.is_empty() and not border and within is None
+    symmetric = (cons.is_empty() and not border and within is None
+                 and asks is None)
 
     def fits(w, h):
         return _could_fit(n, need, degree, w, h)
@@ -580,13 +731,24 @@ def _squeeze(n, need, cons, border, rows, level, seed, prefer="balanced"):
         for w, h in _targets(width, height, cost, failed, symmetric, fits,
                              weight, within):
             allow = _allowance(cost, w * h, weight)
+            if known is not None and any(
+                    w <= kw and h <= kh and (ka is None or (
+                        allow is not None and allow <= ka))
+                    for kw, kh, ka in known):
+                failed.append((w, h, allow))
+                failures += 1
+                if failures >= patience:
+                    break
+                continue
             found = _fill(n, need, cons, border, rows, w, h, per_point,
                           fresh_starts,
                           random.Random(seed * 1000003 + w * 1009 + h + cost * 7),
-                          allow, symmetric)
+                          allow, symmetric, asks)
             if found is not None:
                 break
             failed.append((w, h, allow))
+            if known is not None:
+                known.append((w, h, allow))
             failures += 1
             if failures >= patience:
                 break
@@ -612,7 +774,7 @@ def _bends(rows):
 
 
 def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
-          rng, allow=None, turn=False):
+          rng, allow=None, turn=False, asks=None):
     """A right drawing on a width x height grid with at most `allow` bends, or
     None. One that is found is then polished: fewer bends, less wire. `turn`
     says the drawing may also be started from on its side."""
@@ -624,7 +786,7 @@ def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
     warm = []
     for source in sources:
         for grid in _starts(source, width, height):
-            state = _State(n, need, width, height, cons, border, allow)
+            state = _State(n, need, width, height, cons, border, allow, asks)
             if _load(state, grid, n, need):
                 warm.append((state.cost(), len(warm), state))
     warm.sort(key=lambda entry: entry[:2])
@@ -639,7 +801,7 @@ def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
         if _anneal(state, moves, rng):
             return finished(state)
     for _ in range(fresh_starts):
-        state = _State(n, need, width, height, cons, border, allow)
+        state = _State(n, need, width, height, cons, border, allow, asks)
         _fresh(state, n, need, rng)
         if _anneal(state, moves, rng):
             return finished(state)
@@ -681,7 +843,7 @@ def _on_border(rows, column, pair):
     return out
 
 
-def _drawing(n, edges, cons, rows, sides=None):
+def _drawing(n, edges, cons, rows, sides=None, asks=None):
     """Rows of owners as (Grid, blobs, routed, report), each component on a
     grid edge between its two nodes - and one named in `sides` on an upright
     edge of its border, where there is one."""
@@ -700,6 +862,17 @@ def _drawing(n, edges, cons, rows, sides=None):
     blobs = {v: Blob(node=v, points=_walk(pts)) for v, pts in sorted(cells.items())}
     placed, standing = {}, []
     by_id = {e.id: e for e in edges}
+    unasked = 0
+    if asks is not None:
+        unasked, given = asks.settle(_spots_of(rows, asks.pairs))
+        for eid, ((upright, first, second), at) in sorted(given.items()):
+            pair = (min(first, second), max(first, second))
+            there = [c for c in free.get(pair, ())
+                     if (c[0][0] == c[1][0]) == upright
+                     and c[0][0 if upright else 1] == at
+                     and rows[c[0][1]][c[0][0]] == first]
+            free[pair].remove(there[0])
+            placed[eid] = there[0]
     for side, ids in sorted((sides or {}).items()):
         column = 0 if side == "left" else width - 1
         for eid in ids:
@@ -722,6 +895,8 @@ def _drawing(n, edges, cons, rows, sides=None):
     report = {"lines": lines, "warnings": warnings}
     if sides:
         report["border"] = standing
+    if asks is not None:
+        report["unasked"] = unasked
     return Grid(width=width, height=height), blobs, routed, report
 
 
@@ -734,6 +909,7 @@ def _key(cons, rows, report, border=(), weight=1):
     components into a block: one point smaller, and both rails turned into
     combs. A drawing has to be smaller by more than the bends it adds."""
     unmet = sum(1 for line in report.get("lines", ()) if not line[2])
+    unmet += report.get("unasked", 0)
     for side, pair in border:
         unmet += not _on_border(rows, 0 if side == "left" else len(rows[0]) - 1, pair)
     astray = cons.bottom is not None and any(
@@ -750,18 +926,19 @@ def _seed(n, edges):
     return seed
 
 
-def _trimmed(n, edges, need, cons, pairs, sides, rows, drawing, key, start_key):
+def _trimmed(n, edges, need, cons, pairs, sides, rows, drawing, key, start_key,
+             asks=None):
     """`drawing` with every point it does not need given up, nothing moved and
     no bend added: a component that hung from a long wire is pulled in to the
     rail. `drawing` itself when there is nothing to give up."""
-    state = _State(n, dict(need), len(rows[0]), len(rows), cons, pairs)
+    state = _State(n, dict(need), len(rows[0]), len(rows), cons, pairs, None, asks)
     if not _load(state, rows, n, need) or state.wrong():
         return drawing
     points = state.points
     _tidy(state)
     if state.points >= points:
         return drawing
-    found = _drawing(n, edges, cons, _grid_of(state), sides)
+    found = _drawing(n, edges, cons, _grid_of(state), sides, asks)
     if (key(_grid_of(state), found[3])[:2] > start_key[:2]
             or verify_drawing(n, edges, found[0], found[1], found[2])):
         return drawing
@@ -769,7 +946,8 @@ def _trimmed(n, edges, need, cons, pairs, sides, rows, drawing, key, start_key):
     return found
 
 
-def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
+def compact(n, edges, constraints, drawing, border=None, prefer="balanced",
+            asks=None, known=None):
     """`drawing` squeezed. Returns a (Grid, blobs, routed, report) that is
     better by `_key`, or `drawing` itself. `border` and `prefer` are as for
     build_compact_layout."""
@@ -792,6 +970,11 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
 
     rows = _rows_of(grid, blobs, routed, cons.bottom)
     given = rows
+    if asks:
+        asks = _Asks(asks, edges)
+        report = dict(report, unasked=asks.settle(_spots_of(rows, asks.pairs))[0])
+    else:
+        asks = None
     level = getattr(visibility, "SEARCH_LEVEL", "thorough")
     if grid.width * grid.height > LARGE:
         level = "fast"
@@ -800,35 +983,47 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
         # A pin is missed, or the bottom node strays from its row: a drawing of
         # the same size that puts that right is better, so the search may stay
         # put.
-        state = _State(n, dict(need), grid.width, grid.height, cons, pairs)
+        state = _State(n, dict(need), grid.width, grid.height, cons, pairs, None, asks)
         moves = LEVELS[level][0] * state.count
         if _load(state, rows, n, need) and _anneal(
                 state, moves, random.Random(_seed(n, edges))):
             _tidy(state)
             rows = _grid_of(state)
-    if key(rows, _drawing(n, edges, cons, rows)[3])[:2] != (0, 0):
+    if key(rows, _drawing(n, edges, cons, rows, None, asks)[3])[:2] != (0, 0):
         # Not at this size. Pins outrank size, so a little more room is tried
         # before giving up; the squeeze below takes back what it can.
         per_point, fresh_starts, _patience = LEVELS[level]
-        for wider, taller in ((1, 0), (0, 1), (1, 1), (2, 0), (2, 1)):
+        room = ((1, 0), (0, 1), (1, 1), (2, 0), (2, 1))
+        if asks is not None:
+            room += ((1, 2), (2, 2), (3, 1), (3, 2), (1, 3), (2, 3))
+        for wider, taller in room:
             width, height = grid.width + wider, grid.height + taller
             if width * height > MAX_POINTS:
                 continue
             found = _fill(n, dict(need), cons, pairs, rows, width, height,
                           per_point, fresh_starts,
-                          random.Random(_seed(n, edges) + 7 * wider + taller))
+                          random.Random(_seed(n, edges) + 7 * wider + taller),
+                          asks=asks)
             if found is not None:
                 rows = found
                 break
-    if key(rows, _drawing(n, edges, cons, rows)[3])[:2] == (0, 0):
+    if key(rows, _drawing(n, edges, cons, rows, None, asks)[3])[:2] == (0, 0):
         rows = _squeeze(n, dict(need), cons, pairs, rows, level, _seed(n, edges),
-                        prefer)
-    if (cons.is_empty() and not pairs and prefer != "shape"
+                        prefer, asks, known)
+    if (cons.is_empty() and not pairs and asks is None and prefer != "shape"
             and len(rows) > len(rows[0])):
         rows = [list(col) for col in zip(*rows)]        # wider than tall
 
-    found = _drawing(n, edges, cons, rows, sides)
+    found = _drawing(n, edges, cons, rows, sides, asks)
     found_key = key(rows, found[3])
+    if asks is not None and start_key <= found_key:
+        # The drawing it began with asks for nothing more: the same figure,
+        # with the components that were asked about on the places that suit.
+        found = _drawing(n, edges, cons, given, sides, asks)
+        if verify_drawing(n, edges, found[0], found[1], found[2]):
+            return drawing
+        return _trimmed(n, edges, need, cons, pairs, sides, given, found,
+                        key, start_key, asks)
     smaller = found[0].width * found[0].height < grid.width * grid.height
     if found_key >= start_key or (found_key[:2] == start_key[:2] and not smaller):
         # No better - or only tidier at the same size, and the construction's
@@ -836,7 +1031,7 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
         # chains run along rows. It is given up for room, not for tidiness.
         # What it can still lose is wire: points no component needs.
         return _trimmed(n, edges, need, cons, pairs, sides, given, drawing,
-                        key, start_key)
+                        key, start_key, asks)
     if verify_drawing(n, edges, found[0], found[1], found[2]):
         return drawing                          # never believed unchecked
     found[3]["compact"] = (grid.width * grid.height, found[0].width * found[0].height)
@@ -844,7 +1039,7 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced"):
 
 
 def build_compact_layout(n, edges, constraints=None, border=None,
-                         prefer="balanced"):
+                         prefer="balanced", asks=None):
     """The orthogonal drawing, squeezed. Same arguments and return shape as
     build_orthogonal_layout; call it only after check_planar_topology.
 
@@ -857,6 +1052,12 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     [edge ids]} names components that should stand upright on that border, as
     a port or a source does at the edge of a circuit. Pinning their nodes
     only brings each node to the border somewhere. It ranks with the pins.
+
+    `asks` is a list of `Ask`s: single components that are to stand upright
+    or lie flat, one way round, and in an order. They rank with the pins, and
+    report["unasked"] is how much of them the drawing misses - 0 when it
+    keeps them all. A drawing is then searched for from one candidate, and on
+    somewhat larger grids too if it does not come out at this size.
 
     `prefer` says what a smaller drawing is worth:
 
@@ -887,8 +1088,12 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     if prefer not in PREFER:
         raise ValueError(f"unknown preference {prefer!r}; expected one of "
                          f"{', '.join(PREFER)}")
-    candidates = orthogonal_candidates(n, edges, constraints)
     level = getattr(visibility, "SEARCH_LEVEL", "thorough")
+    visibility.set_search_level(BUILD.get(level, level))
+    try:
+        candidates = orthogonal_candidates(n, edges, constraints)
+    finally:
+        visibility.set_search_level(level)
     starts = STARTS.get(level, 1)
     large = min(d[0].width * d[0].height for d in candidates) > LARGE
     if large:
@@ -915,6 +1120,8 @@ def build_compact_layout(n, edges, constraints=None, border=None,
                 best = drawing
         return best
 
+    known = []                  # grids that failed, shared by every search
+
     def squeezed(stage):
         """The search run from each of the best few candidates, best first.
         "shape" has one start: it promises a figure no wider or taller than
@@ -922,9 +1129,15 @@ def build_compact_layout(n, edges, constraints=None, border=None,
         weight = PREFER[stage]
         ranked = sorted(range(len(candidates)),
                         key=lambda i: (key(candidates[i], weight), i))
-        return [compact(n, edges, constraints, candidates[i], border, stage)
+        return [compact(n, edges, constraints, candidates[i], border, stage,
+                        known=known)
                 for i in ranked[:1 if stage == "shape" else starts]]
 
+    if asks:
+        first = min(range(len(candidates)),
+                    key=lambda i: (key(candidates[i], PREFER[prefer]), i))
+        return compact(n, edges, constraints, candidates[first], border,
+                       prefer, asks)
     if starts == 1 and not large:
         return squeezed(prefer)[0]          # "fast": one search, nothing more
 
@@ -940,7 +1153,7 @@ def build_compact_layout(n, edges, constraints=None, border=None,
         found = squeezed(stage)
         if best is not None:
             again = [] if large else [compact(n, edges, constraints, best,
-                                              border, stage)]
+                                              border, stage, known=known)]
             found = found + [best] + again
         best = pick(found, PREFER[stage])
         if stage == prefer:
