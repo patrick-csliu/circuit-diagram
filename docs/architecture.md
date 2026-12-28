@@ -32,8 +32,8 @@ The three paths in full:
 
 - **Netlist only:** `model` → `network_layout` + `_engine` (places components
   *and* wires) → `place` → `validate` → `layout` → `render`
-- **Some components pinned:** `model` → `autoplace` + `topology` (places
-  components *and* wires) → `place` → `validate` → `layout` → `render`
+- **Some components placed:** `model` → `partial` + `autoplace` + `topology`,
+  with `network_layout` where those cannot (places components *and* wires) → `place` → `validate` → `layout` → `render`
 - **Everything placed:** `model` → `place` → `wires` (adds only missing wires) →
   `validate` → `layout` → `render`
 
@@ -43,9 +43,150 @@ knows where the wires go. Laying out (choosing positions) and routing
 (connecting positions that are already fixed) are different problems, which is
 why they are different modules: the rails-and-branches solver reads a pin as a
 *relation* and would move your components onto its own grid — see
-[placement.md](placement.md#every-component-given).
+[below](#every-part-placed).
 
 You never choose between them: `Diagram` picks from what you pass.
+
+---
+
+## How a layout is worked out
+
+What a reader of the guide does not need. For what a user sees, see
+[Letting it lay out](layout.md).
+
+### Why that engine
+
+Its model is already this project's model. A topology *node* is a connected
+region of grid points; a *component* is the one grid edge where two regions
+touch. That is "a net is a rail, a component hangs between two rails", so the
+conversion is a transcription:
+
+| the engine's | ours |
+|---|---|
+| a node's bar | that net's wires, one per straight run |
+| a component's grid edge | the component's segment |
+| the rest of its path | the lead wires either side |
+| bottom / left / right pins | the ground and port conventions |
+
+Underneath is a *visibility representation* (Tamassia–Tollis), plus the pieces
+this package never had: biconnectivity augmentation, so a circuit full of cut
+vertices still st-numbers; compaction; a search across embeddings, outer faces
+and pole pairs; and the contraction pass described below. Its search budget is a
+**count, not a clock**, so one netlist always draws one figure.
+
+`octilinear.py` is copied but never called, so **no automatic placement is ever
+diagonal** — asserted over the whole 336-case corpus, not sampled. A diagonal
+appears only where you put one; see [art.md](art.md#diagonal-components) for how
+long a hand-placed 45° edge should be, and `figures/octilinear.py` for figures
+that follow it.
+
+### Ladders and grids come out flat
+
+A plain visibility representation makes every component *vertical* — the
+construction guarantees it, since a component always runs from a lower row to a
+higher one. A ladder would then climb a staircase instead of lying flat.
+
+The engine contracts a set of disjoint paths into single nodes, lays the
+contracted topology out with the construction unchanged, then expands each
+supernode's bar back into sub-bars — and the contracted components land on the
+*horizontal* grid edges between them. Nothing in that rule knows what a ladder
+is; "contract nothing" is always one of the candidates, so rule 1 is untouched.
+
+A five-stage ladder:
+
+```
+1───L───2───L───3───L───4───L───5
+│       │       │       │       │
+C       C       C       C       C
+│       │       │       │       │
+0───────┴───────┴───────┴───────┘
+```
+
+Stacked contracted paths are stacked rows, which is a grid — so an R×C grid
+network draws as an R×C grid, by the same rule. The figure gallery shows both —
+`out/topologies/ladder.svg` and the grids beside it, built by
+`python figures/build.py` (see [development.md](development.md#circuit-diagram-tests)).
+
+### Then it is squeezed
+
+The construction builds a figure out of rows, which suits a ladder and wastes
+room on a circuit with no pattern to it: a chain that could turn a corner is
+drawn straight, and the corner stays empty. So the engine then searches for a
+smaller drawing of the same circuit, in which a net may be any connected shape
+and not only a bar. What it finds replaces the construction's drawing only if:
+
+- it passes the same independent check;
+- it is **smaller**, by more than the bends it adds to the wires — so parts in
+  parallel stay side by side, and are not folded into a block to save a cell;
+- it keeps every convention below. The ground stays a rail along the bottom,
+  which is what keeps a ladder a ladder.
+
+A drawing the same size is never swapped for a tidier one. It is only trimmed:
+a wire longer than it needs to be is shortened, so a part hanging from the top
+of the figure is pulled down beside the rail it joins. On random circuits of
+five to eleven parts the figures come out about a fifth smaller. Like the rest,
+the search is a count of steps and not a clock: a netlist always draws the same
+figure.
+
+### Planarity
+
+Nets become vertices and two-terminal components become edges, and that graph is
+tested with Demoucron's path-addition algorithm. The test yields a
+**combinatorial embedding** — the cyclic order of components around each net —
+which the layout needs; a yes/no answer would not be enough.
+
+Parallel components and self-loops never affect planarity, so the test runs on
+the simple graph and puts them back afterwards.
+
+### Rails and branches
+
+A schematic is nets as **rails** — horizontal lines — with components as
+**branches** hanging between them.
+
+1. **Contract** chosen components into rails, in the embedding. A component
+   inside a rail is drawn *along* it, horizontally — this is what makes a ladder
+   look like a ladder rather than a staircase. The choice is greedy, preferring
+   to join the two lowest-degree nets: a high-degree net is already a rail and
+   should not swallow its neighbours. Ground never joins one.
+2. **st-number** the result from ground, by ear decomposition.
+3. **Lay out**: a rail's `y` is its longest path from the source; a branch's `x`
+   comes from the same argument on the **dual**. The dual is what keeps a branch
+   clear of every rail it does not touch.
+4. **Expand** the rails back into their nets and emit segments.
+
+The result goes through `parse_placement` and `validate.check` like any
+hand-written placement — it is held to the same standard.
+
+### Some of the parts placed
+
+`partial.py` reads such a placement: how each part stands, the order of the
+upright parts and of the flat ones, and the edges asked for by `'left'` and
+`'right'`. `autoplace.solve` then tries three ways to a drawing, and takes the
+first that keeps all of it (`partial.missed` says what a drawing does not keep):
+
+1. the rails-and-branches solver above, which works around the parts. It is
+   quick, and cannot lay a part flat beside another between the same two nets,
+   or put branches of different rails in any order;
+2. the figure drawn with nothing placed, which often keeps the request as it is;
+3. the engine's search with `asks`: one `Ask` for each part placed. The usual
+   conventions are asked for with them, and given up one at a time -- the border
+   parts, then the way a flat part runs, then the ground along the bottom.
+
+Left and right are the solver's free choice and not the user's, so of a drawing
+and its mirror image the one that keeps more of what was written is used.
+
+Of 156 odd requests that can be drawn (`temp/partial/`, not part of the
+project), the first way alone drew 80 and the three together draw all.
+
+### Every part placed
+
+Nothing moves: `wires.py` adds only the wire that is missing. what gets routed, per net:
+
+- pins sharing a `y` (or an `x`) — a straight run between consecutive ones,
+  which is the ordinary rail;
+- exactly two pins out of line — an L through whichever corner crosses nothing;
+- anything else — refused by name, because where that wire should run is a
+  judgement call that belongs to you.
 
 ---
 
@@ -84,6 +225,7 @@ through them.
 |---|---|
 | `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, plus the ground, port and source conventions — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |
+| `partial.py` | **Some components placed.** What such a placement asks for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
 | `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
 | `topology.py` | Net graph and planar embedding for `autoplace`. Also `net_graph`, which `network_layout` reuses to split components into two-pin edges and one-pin ground markers. |
 | `wires.py` | **Every component placed, wires missing.** Adds straight or L-shaped wires to join each net without moving any component, and refuses a route it cannot draw cleanly. |

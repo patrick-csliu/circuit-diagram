@@ -28,7 +28,6 @@ theme:
       toggle: {icon: material/weather-sunny, name: Light}
   features:
     - content.code.copy
-    - navigation.tabs
     - navigation.top
     - navigation.indexes
     - toc.follow
@@ -40,6 +39,10 @@ extra_css:
 # under it.
 hooks:
   - docs_hooks.py
+
+# The concept figures are redrawn when their source changes.
+watch:
+  - docs_figures.py
 
 markdown_extensions:
   - admonition
@@ -75,7 +78,8 @@ nav:
   - Guide:
       - What you write: input.md
       - Components: components.md
-      - Placement: placement.md
+      - Placing parts: placement.md
+      - Letting it lay out: layout.md
       - Annotations: annotations.md
       - Figure settings: settings.md
       - Schematic files: schematic.md

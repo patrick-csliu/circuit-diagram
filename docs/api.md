@@ -82,7 +82,7 @@ resolved in the constructor, choosing the engine from what `placement` holds:
 | names **every** component | coordinates kept exactly; missing wires added | `False` |
 | not a mapping | treated as a path to a schematic file; its `placement` is used | per the above |
 
-See [placement.md](placement.md) for what each engine does.
+See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 
 **Arguments**
 

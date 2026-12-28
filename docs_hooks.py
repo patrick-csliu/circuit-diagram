@@ -33,6 +33,9 @@ A block that opens ` ```xml diode.svg ` is a file of that name, there for every
 block on the page to load. ``<!-- sizes -->`` becomes a picture of the built-in
 symbols beside a part, at one scale.
 
+``<!-- concept: name -->`` becomes that figure of ``docs_figures.py``: an idea
+drawn, with no code shown for how.
+
 ``<!-- gallery -->`` becomes a card for every figure on the
 gallery pages.
 """
@@ -53,6 +56,7 @@ GALLERY = ("basic", "placing", "labels", "opamps", "switches", "coupling",
 
 _FENCE = re.compile(r"^```python (draw|row|base|compare|step)\n(.*?)^```$", re.S | re.M)
 _FILE = re.compile(r"^```xml (\S+\.svg)\n(.*?)^```$", re.S | re.M)
+_CONCEPT = re.compile(r"<!-- concept: ([\w-]+) -->")
 _HEADING = re.compile(r"^##+ (.+)$", re.M)
 
 
@@ -224,6 +228,26 @@ def sizes() -> str:
     return preview(diode, ("R", "C", "L", "square", "V", "v"), sizes=True)
 
 
+def _concept_figures() -> dict:
+    import sys
+
+    here = str(Path(__file__).parent)
+    if here not in sys.path:                    # MkDocs loads this by its path
+        sys.path.insert(0, here)
+    import docs_figures
+    return docs_figures.FIGURES
+
+
+def concepts() -> dict[str, str]:
+    """Every concept figure, drawn."""
+    return {name: make() for name, make in _concept_figures().items()}
+
+
+def concept_says(name: str) -> str:
+    """What a concept figure shows, for a reader who cannot see it."""
+    return _concept_figures()[name].__doc__.strip().split("\n")[0]
+
+
 # --- MkDocs -----------------------------------------------------------------
 
 _drawn: dict[str, list[Block]] = {}
@@ -242,6 +266,9 @@ def on_files(files, config):
         for example in (e for block in found for e in block.figures):
             files.append(File.generated(config, example.uri, content=example.svg))
     files.append(File.generated(config, "figures/sizes.svg", content=sizes()))
+    for name, svg in concepts().items():
+        files.append(File.generated(config, f"figures/concept-{name}.svg",
+                                    content=svg))
     return files
 
 
@@ -286,6 +313,9 @@ def on_page_markdown(markdown, page, config, files):
 
     markdown = _FENCE.sub(picture, markdown)
     markdown = _FILE.sub(r'```xml title="\1"\n\2```', markdown)
+    markdown = _CONCEPT.sub(
+        lambda m: f"![{concept_says(m.group(1))}]({up}figures/concept-"
+                  f"{m.group(1)}.svg){{ .figure .concept }}", markdown)
     markdown = markdown.replace(
         "<!-- sizes -->", f"![Built-in symbols and a part at one scale]({up}"
         f"figures/sizes.svg){{ .figure .wide }}")

@@ -164,8 +164,7 @@ Optional. What happens depends on how much of it you give:
 | **some** components | those are read as *relations* — which way each runs, what sits above or beside what, left-to-right order — and the rest is fitted around them, so a pinned component keeps its arrangement but may move |
 | **every** component | the coordinates are kept exactly; any wires the drawing still needs are added |
 
-How the geometry is worked out in the first two cases is described in
-[placement.md](placement.md).
+The first two are described in [Letting it lay out](layout.md).
 
 Each entry maps a name to where it goes.
 

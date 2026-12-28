@@ -93,7 +93,7 @@ grid=True
 ```
 
 The numbers are the ones you write in the placement. To see the pins, wires and
-nets by name as well, use [`sketch`](placement.md#seeing-what-a-placement-says).
+nets by name as well, use [`sketch`](placement.md#see-the-coordinates).
 
 ## `validate`
 
