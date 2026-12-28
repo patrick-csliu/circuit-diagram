@@ -13,7 +13,6 @@ where a lead stops: all fixed in ``style.py`` and ``symbols.py``, documented in
 """
 from __future__ import annotations
 
-import re
 from numbers import Real
 
 from .layout import Drawing, build
@@ -144,36 +143,6 @@ class Diagram:
         self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
         self._output: dict = {}
-        if self.auto:
-            self._make_room()
-
-    def _make_room(self) -> None:
-        """Move the columns of a worked-out figure apart where a label does
-        not fit between two of them."""
-        from .layout import room_wanted
-
-        point = re.compile(r"\(([-\d.e]+),")
-        for _ in range(12):
-            try:
-                placements, annotations, dress = self._drawn()
-                drawing = build(self.circuit, placements, self.label_sides,
-                                annotations, **dress)
-            except (ValueError, TypeError):
-                return              # it is said when the figure is drawn
-            if not drawing.crowded:
-                return
-            wanted = room_wanted(placements, drawing, self.circuit)
-            if wanted is None:
-                return
-            at, extra = (v * self.component_scale for v in wanted)
-
-            def moved(match):
-                x = float(match.group(1))
-                return f"({x + extra if x > at - 1e-6 else x:g},"
-            entries = {n: point.sub(moved, text)
-                       for n, text in self._entries.items()}
-            self.placements = parse_placement(entries, self.circuit)
-            self._entries = entries
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have

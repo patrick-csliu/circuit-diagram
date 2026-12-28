@@ -326,21 +326,12 @@ LONG = [('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
 
 
 @pytest.mark.parametrize('placement', [None, {'R1': '(0,0)-(3,0)'}])
-@pytest.mark.parametrize('scale', [1, 1.5])
-def test_a_worked_out_figure_makes_room_for_a_long_label(placement, scale):
-    figure = Diagram(LONG, placement, component_scale=scale)
-    assert figure.problems() == []
-    assert not _warned(LabelWarning, figure.svg)
-    drawing = figure.build()
-    boxes = [t.bounds() for t in drawing.labels]
-    assert not any(_hits(a, b) for i, a in enumerate(boxes)
-                   for b in boxes[i + 1:])
-
-
-def test_a_figure_with_short_labels_is_not_widened():
-    short = [(*row[:3], row[1][0]) for row in LONG]
-    bare = [(*row[:3], None) for row in LONG]
-    assert Diagram(short).placements == Diagram(bare).placements
+def test_a_long_label_is_said_and_never_changes_the_layout(placement):
+    figure = Diagram(LONG, placement)
+    bare = Diagram([(*row[:3], None) for row in LONG], placement)
+    assert figure.placements == bare.placements
+    [said] = _warned(LabelWarning, figure.svg)
+    assert 'too long for the space beside it' in said
 
 
 def test_a_figure_placed_by_hand_is_never_widened_and_names_what_is_covered():

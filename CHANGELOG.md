@@ -25,7 +25,6 @@ Fixed, after three people used the package from its docs alone:
   what they move for, and may step out or change sides where sliding does not
   clear them. A label with nowhere to go gives a `LabelWarning`, which names
   what it is drawn over.
-- **A long label** gets the room it needs where the figure is laid out for you.
 - **Labels in Chinese**, Japanese or Korean are drawn, in a font the computer
   has; they used to come out as boxes. Put LaTeX on a line of its own.
 - **`show()`** deletes the pages it left behind earlier, and a missing output

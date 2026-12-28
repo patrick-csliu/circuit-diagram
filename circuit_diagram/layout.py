@@ -874,49 +874,6 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     return drawing
 
 
-def room_wanted(placements: dict[str, Placement], drawing: Drawing,
-                circuit: Circuit) -> tuple[float, float] | None:
-    """How to make room for one label that has none: ``(x, extra)``, to move
-    everything from ``x`` rightward by ``extra``. ``None`` when no width helps.
-    """
-    columns = sorted({round(p.x, 6) for pl in placements.values()
-                      for p in pl.endpoints()})
-    for label in drawing.crowded:
-        placement = placements.get(label.name)
-        if placement is None or not label.side or placement.spec is not None:
-            continue
-        x0, y0, x1, y1 = label.box
-        a, b = sorted((placement.start.x, placement.end.x))
-        if label.side in ("above", "below"):
-            extra, at = (x1 - x0) + 2 * _CLEARANCE - (b - a), b
-        else:
-            right = label.side == "right"
-            nearest = None
-            for name, pl in placements.items():
-                x = pl.start.x
-                low, high = sorted((pl.start.y, pl.end.y))
-                if (abs(pl.end.x - x) > EPS or low >= y1 or high <= y0
-                        or (x <= a + EPS if right else x >= a - EPS)):
-                    continue
-                comp = circuit.components.get(name)
-                half = (across_half(comp) if comp is not None
-                        else STROKE / 2.0) + _CLEARANCE
-                edge = x - half if right else x + half
-                if nearest is None or (edge < nearest if right
-                                       else edge > nearest):
-                    nearest = edge
-            if nearest is None:
-                continue
-            extra = x1 - nearest if right else nearest - x0
-            after = [c for c in columns if c > a + EPS]
-            if right and not after:
-                continue
-            at = after[0] if right else a
-        if extra > EPS:
-            return at, math.ceil(extra * 2.0 - 1e-9) / 2.0
-    return None
-
-
 def bounds(circuit: Circuit, placements: dict[str, Placement],
            drawing: Drawing | None = None
            ) -> tuple[float, float, float, float]:

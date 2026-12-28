@@ -134,8 +134,8 @@ kept). If nowhere is clear the label is left where it was, and a `LabelWarning`
 says what it is drawn over. Annotation labels themselves are not moved, only
 warned about: give them a `side` or an `offset`.
 
-Where the figure is laid out for you, the parts are moved apart until a long
-label fits.
+A label never changes the layout: the parts stay where they are, however long
+it is.
 Here `R_2` moves down when a mesh loop comes near:
 
 ```python compare
