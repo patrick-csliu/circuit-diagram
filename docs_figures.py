@@ -36,13 +36,16 @@ class Panel:
     title: str = ""
     grid: bool = False
     pad: tuple = (0.35, 0.35, 0.35, 0.35)       # left, top, right, bottom
+    caption: str = ""                           # words under it, not code
+    wide: float = 0.0                           # at least this wide, in px
+    zoom: float = 1.0
 
 
 # --- marks, in grid units ---------------------------------------------------
 
-def dot(x, y, color, r=0.13):
+def dot(x, y, color, r=0.13, edge=0.04):
     return (f'<circle cx="{x}" cy="{y}" r="{r}" fill="{color}" stroke="#fff" '
-            f'stroke-width="0.04"/>')
+            f'stroke-width="{edge}"/>')
 
 
 def say(x, y, text, color=INK, size=0.3, anchor="middle", mono=False,
@@ -102,18 +105,18 @@ def _drawing(panel: Panel) -> tuple[str, float, float]:
     svg = svg[:svg.rindex("</g></svg>")] + "".join(panel.marks) + "</g></svg>"
     w, h = w + left + right, h + top + bottom
     svg = re.sub(r'width="\S+" height="\S+" viewBox="0 0 \S+ \S+"',
-                 f'width="{w:g}" height="{h:g}" viewBox="{-left:g} {-top:g} '
-                 f'{w:g} {h:g}"', svg, count=1)
-    return svg, w, h
+                 f'width="{w * panel.zoom:g}" height="{h * panel.zoom:g}" '
+                 f'viewBox="{-left:g} {-top:g} {w:g} {h:g}"', svg, count=1)
+    return svg, w * panel.zoom, h * panel.zoom
 
 
 def compose(panels: list[Panel], gap: float = 26.0) -> str:
     made = [_drawing(p) for p in panels]
-    wides = [max(w, *(_wide(line) for line in p.code), 0.0) if p.code else w
+    wides = [max(w, p.wide, *map(_wide, p.code)) if p.code else max(w, p.wide)
              for p, (_s, w, _h) in zip(panels, made)]
     head = 26.0 if any(p.title for p in panels) else 0.0
     tall = max(h for _s, _w, h in made)
-    lines = max(len(p.code) for p in panels)
+    lines = max(len(p.code) + bool(p.caption) for p in panels)
     width = sum(wides) + gap * (len(panels) - 1) + 20
     height = head + tall + (lines * _LINE + 12 if lines else 0) + 12
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:g}" '
@@ -133,8 +136,30 @@ def compose(panels: list[Panel], gap: float = 26.0) -> str:
         for k, line in enumerate(panel.code):
             out.append(_line(line, x + (wide - max(map(_wide, panel.code))) / 2,
                              head + tall + 18 + k * _LINE))
+        if panel.caption:
+            out.append(f'<text x="{x + wide / 2:g}" y="{head + tall + 18:g}" '
+                       f'font-family="{_SANS}" font-size="15" fill="{GREY}" '
+                       f'text-anchor="middle">{escape(panel.caption)}</text>')
         x += wide + gap
     return "".join(out) + "</svg>"
+
+
+def stack(rows: list[str]) -> str:
+    """Rows of panels, one under another, with a line between."""
+    sizes = [tuple(map(float, re.search(r'viewBox="0 0 (\S+) (\S+)"', row)
+                       .groups())) for row in rows]
+    width, height = max(w for w, _h in sizes), sum(h for _w, h in sizes)
+    out, y = [], 0.0
+    for row, (_w, h) in zip(rows, sizes):
+        if y:
+            out.append(f'<path d="M 10,{y:g} H {width - 10:g}" stroke="#d9dee3" '
+                       f'stroke-width="1"/>')
+        out.append(row.replace("<svg ", f'<svg y="{y:g}" ', 1))
+        y += h
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:g}" '
+            f'height="{height:g}" viewBox="0 0 {width:g} {height:g}">'
+            f'<rect width="{width:g}" height="{height:g}" fill="#ffffff"/>'
+            + "".join(out) + "</svg>")
 
 
 # --- the figures -------------------------------------------------------------
@@ -338,23 +363,47 @@ def marks() -> str:
 
 
 def upright() -> str:
-    """The shape turns with its wire, and an upright mark does not."""
+    """A part turns with its wire, and each upright mark is turned back."""
     pins = {'p': (0, 5), 'n': (10, 5)}
     ring = "M 0,5 A 5,5 0 1 0 10,5 A 5,5 0 1 0 0,5 Z"
-    letter = "M 3,3 L 5,7.4 L 7,3"
 
-    def one(title, line, at, **shape):
-        part = Part('meter', pins=pins, **shape)
-        return Panel(Diagram([('meter', 'M1', ('a', 'b'), None)], {'M1': at},
-                             parts=[part]), [line], [], title,
-                     pad=(0.5, 0.3, 0.5, 0.3))
-    return compose([
-        one("as you draw it", "lying flat", '(0,0)-(3,0)', path=ring,
-            upright=letter),
-        one("the V in path=", "it turns with the wire", '(0,0)-(0,3)',
-            path=f"{ring} {letter}"),
-        one("the V in upright=", "it stays level", '(0,0)-(0,3)', path=ring,
-            upright=letter)])
+    def one(title, caption, drawn, middles, on_end):
+        """The ring in black and its marks in red, a green dot at the middle
+        of each. ``middles`` are how far along the part the marks sit."""
+        part = Part('meter', pins=pins, path=ring, upright=drawn, color=FIRST)
+        figure = Diagram([('meter', 'M1', ('a', 'b'), None)],
+                         {'M1': '(0,0)-(0,2)' if on_end else '(0,0)-(2,0)'},
+                         parts=[part])
+        draw = figure.svg
+
+        def recoloured(**kw):                   # the ring is drawn first
+            return draw(**kw).replace(f'stroke="{FIRST}"', 'stroke="#000000"', 1)
+        figure.svg = recoloured
+        dots = [dot(*((0, 1.0 + m) if on_end else (1.0 + m, 0)), SECOND,
+                    0.045, 0) for m in middles]
+        return Panel(figure, [], dots, title, pad=(-0.2, -0.3, -0.2, -0.3),
+                     caption=caption, wide=290, zoom=1.9)
+
+    letter, turned = "M 3,2.8 L 5,7.2 L 7,2.8", "M 7.2,3 L 2.8,5 L 7.2,7"
+    plus, minus = "M 1.2,5 H 4 M 2.6,3.6 V 6.4", "M 6,5 H 8.8"
+    bar = "M 7.4,3.6 V 6.4"
+    both = (-0.24, 0.24)
+    return stack([
+        compose([
+            one("1. You draw it flat", "black is path, red is upright", letter,
+                [0], False),
+            one("2. The part stands up", "everything turns with the wire",
+                turned, [0], True),
+            one("3. The mark turns back", "about its own middle (green)",
+                letter, [0], True)]),
+        compose([
+            one("Two marks", "a + and a \N{MINUS SIGN}", [plus, minus], both,
+                False),
+            one("They turn with the part",
+                "the \N{MINUS SIGN} has become a bar", [plus, bar], both, True),
+            one("Each turns back",
+                "+ stays at its end, \N{MINUS SIGN} at the other",
+                [plus, minus], both, True)])])
 
 
 FIGURES = {

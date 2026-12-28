@@ -150,8 +150,9 @@ as an LED's arrows, has that side move over when it is turned round.
 
 ## A letter or a sign that stays level
 
-A part turns with its wire, and so does a letter drawn in it. Put the letter in
-`upright` instead, and it stays the way you drew it:
+A part turns with its wire, and a letter drawn in it would turn as well. Put the
+letter in `upright`, and it is turned back about its own middle, so it always
+reads the way you drew it:
 
 <!-- concept: upright -->
 
@@ -170,8 +171,8 @@ draw([
 ], path="meter.svg", parts=[meter])
 ```
 
-**Several marks** go in a list. Each keeps its own place on the part, so a `+`
-stays at the first pin and a `−` at the second:
+**Several marks** go in a list. Each is turned back on its own, as in the lower row
+of the picture, so a `+` stays at the first pin and a `−` at the second:
 
 ```python draw
 from circuit_diagram import Part, draw
