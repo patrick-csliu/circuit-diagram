@@ -316,3 +316,101 @@ def test_coupled_coils_in_two_circuits_stand_facing_each_other():
     # the second at the left edge of its own.
     assert not [x for x in others if one.start.x < x < two.start.x]
     assert one.start.x < two.start.x
+
+
+# --- long labels, and other alphabets --------------------------------------------
+
+LONG = [('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
+        ('R', 'R2', ('b', '0'), r'\mathrm{shunt\ resistor\ 10\,k\Omega}'),
+        ('C', 'C1', ('b', '0'), r'\mathrm{decoupling\ 100\,nF}')]
+
+
+@pytest.mark.parametrize('placement', [None, {'R1': '(0,0)-(3,0)'}])
+@pytest.mark.parametrize('scale', [1, 1.5])
+def test_a_worked_out_figure_makes_room_for_a_long_label(placement, scale):
+    figure = Diagram(LONG, placement, component_scale=scale)
+    assert figure.problems() == []
+    assert not _warned(LabelWarning, figure.svg)
+    drawing = figure.build()
+    boxes = [t.bounds() for t in drawing.labels]
+    assert not any(_hits(a, b) for i, a in enumerate(boxes)
+                   for b in boxes[i + 1:])
+
+
+def test_a_figure_with_short_labels_is_not_widened():
+    short = [(*row[:3], row[1][0]) for row in LONG]
+    bare = [(*row[:3], None) for row in LONG]
+    assert Diagram(short).placements == Diagram(bare).placements
+
+
+def test_a_figure_placed_by_hand_is_never_widened_and_names_what_is_covered():
+    net = [LOOP[0], ('R', 'R1', ('a', '0'), r'\mathrm{a\ very\ long\ label}'),
+           ('R', 'R2', ('a', '0'), None)]
+    at = {'V1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)', 'R2': '(5,0)-(5,3)',
+          'W1': '(0,0)-(5,0)', 'W2': '(0,3)-(5,3)'}
+    figure = Diagram(net, at, label_sides={'R1': 'right'})
+    assert figure.placements['R2'].start.x == 5
+    [said] = _warned(LabelWarning, figure.svg)
+    assert 'label of R1 is too long' in said and 'over R2' in said
+
+
+def test_a_mark_over_a_neighbour_is_said_too():
+    long = r'v_{a\ voltage\ with\ much\ to\ say}'
+    figure = Diagram(LOOP, BOX, annotations=[Voltage('V1', long, side='right')])
+    assert any('over R1' in said for said in _warned(LabelWarning, figure.svg))
+    fits = Diagram(LOOP, BOX, annotations=[Voltage('R1', 'v')])
+    assert not _warned(LabelWarning, fits.svg)
+
+
+def _has_chinese() -> bool:
+    from matplotlib import font_manager
+
+    from circuit_diagram.text import _WIDE_FONTS
+    return any(0x96fb in font_manager.get_font(f.fname).get_charmap()
+               for f in font_manager.fontManager.ttflist
+               if f.name in _WIDE_FONTS)
+
+
+def test_a_label_in_chinese_is_set_or_refused_and_never_boxes():
+    net = [('R', 'R1', ('a', 'b'), ('電阻', 'R_1'))]
+    if not _has_chinese():
+        with pytest.raises(ValueError, match='電阻'):
+            Diagram(net).svg()
+        return
+    figure = Diagram(net)
+    first, again = figure.svg(), Diagram(net).svg()
+    assert first == again                   # and not only the first time
+    from circuit_diagram.text import typeset
+    assert typeset('電阻', 1).d != typeset('電容', 1).d
+
+
+def test_chinese_and_latex_go_on_separate_lines():
+    for _ in range(2):                      # the second time as well
+        with pytest.raises(ValueError, match='as a tuple'):
+            Diagram([('R', 'R1', ('a', 'b'), '電阻R_1')]).svg()
+
+
+def test_a_missing_folder_is_said_before_the_layout_runs(tmp_path, monkeypatch):
+    from circuit_diagram import network_layout
+    monkeypatch.setattr(network_layout, "solve",
+                        lambda *a, **k: pytest.fail("the layout ran"))
+    for where in ({'path': tmp_path / 'no' / 'fig.svg'},
+                  {'schematic_path': tmp_path / 'no' / 'fig.json'}):
+        with pytest.raises(FileNotFoundError, match="Make it first"):
+            draw(LOOP, **where)
+
+
+def test_show_clears_up_after_earlier_calls(tmp_path, monkeypatch):
+    import os
+    import tempfile
+    import webbrowser
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(webbrowser, "open", lambda url: True)
+    figure = Diagram(LOOP, BOX)
+    figure.show()
+    [old] = tmp_path.glob("*.html")
+    figure.show()
+    assert old.exists() and len(list(tmp_path.glob("*.html"))) == 2
+    os.utime(old, (0, 0))                       # long ago
+    figure.show()
+    assert not old.exists() and len(list(tmp_path.glob("*.html"))) == 2

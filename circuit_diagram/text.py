@@ -9,6 +9,7 @@ into the drawing as they are.
 """
 from __future__ import annotations
 
+import logging
 import re
 import threading
 from collections.abc import Sequence
@@ -233,11 +234,75 @@ _MATHS = ("normal" if matplotlib.rcParamsDefault["mathtext.default"] == "normal"
           else "it")
 
 
+#: Fonts to look for when a label has letters the maths fonts lack, such as
+#: Chinese: what Windows, macOS and Linux come with, in that order.
+_WIDE_FONTS = (
+    "Microsoft JhengHei", "Microsoft YaHei", "PingFang TC", "PingFang SC",
+    "Heiti TC", "Noto Sans CJK TC", "Noto Sans CJK SC", "Noto Sans CJK JP",
+    "Noto Sans TC", "Noto Sans SC", "Source Han Sans TC", "WenQuanYi Zen Hei",
+    "SimSun", "Yu Gothic", "Hiragino Sans", "Malgun Gothic",
+    "Apple SD Gothic Neo", "Arial Unicode MS", "Segoe UI", "Arial",
+    "DejaVu Sans")
+
+
+#: The letters each line was found to have that the maths fonts lack. They are
+#: only told once: matplotlib remembers a line it has parsed.
+_lacking: dict[str, list[str]] = {}
+
+
+class _Missing(logging.Handler):
+    """Notes the letters the maths fonts turned out not to have."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.letters: list[str] = []
+
+    def emit(self, record) -> None:
+        found = re.search(r"\[U\+([0-9a-fA-F]+)\]", record.getMessage())
+        if found:
+            self.letters.append(chr(int(found.group(1), 16)))
+
+
+def _in_a_wide_font(line: str, size: float, letters: list[str]) -> MPath:
+    """``line`` set as plain text in a font that has every letter of it.
+
+    Only a line with no LaTeX in it can be: what would be maths, and what
+    words, is not for this to guess."""
+    from matplotlib import font_manager
+
+    plain = line.strip()
+    said = "".join(dict.fromkeys(letters))
+    if re.search(r"[\\$^_{}]", plain):
+        raise LabelError(
+            f"cannot typeset the label {line!r}: the maths fonts have no "
+            f"{said}. A line with such letters must be plain text; put the "
+            f"LaTeX on a line of its own, as a tuple: ({said!r}, 'R_1')")
+    there = {f.name: f.fname for f in font_manager.fontManager.ttflist}
+    for name in _WIDE_FONTS:
+        if name in there:
+            face = font_manager.get_font(there[name])
+            if all(c.isspace() or ord(c) in face.get_charmap() for c in plain):
+                return TextPath((0, 0), plain, size=size,
+                                prop=FontProperties(fname=there[name]))
+    raise LabelError(
+        f"cannot typeset the label {line!r}: no font on this computer that "
+        f"this package knows of has {said}")
+
+
 def _set(line: str, size: float, prop: FontProperties) -> MPath | None:
     """The line's outline, or ``None`` where it is only spacing (``\\,``)."""
+    missing, log = _Missing(), logging.getLogger("matplotlib.mathtext")
+    if not line.isascii():
+        log.addHandler(missing)
+        aloud, log.propagate = log.propagate, False
     try:
         path = TextPath((0, 0), _wrap(line), size=size, prop=prop)
+        lacking = _lacking.setdefault(line, missing.letters)
+        if lacking:
+            path = _in_a_wide_font(line, size, lacking)
         return path if len(path.vertices) else None
+    except LabelError:
+        raise
     except AttributeError:
         return None         # matplotlib has no outline to build a path from
     except (ValueError, RuntimeError) as error:
@@ -246,6 +311,10 @@ def _set(line: str, size: float, prop: FontProperties) -> MPath | None:
             f"cannot typeset the label {line!r}: {why}. A label is LaTeX maths, "
             f"so a plain %, # or $ is written \\%, \\# or \\$, and _ and ^ need "
             f"something after them") from None
+    finally:
+        if not line.isascii():
+            log.removeHandler(missing)
+            log.propagate = aloud
 
 
 def typeset(latex: str | Sequence[str] | None, size: float,

@@ -135,12 +135,8 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
                              **dress)
     if drawing.crowded:
         import warnings
-        names = ", ".join(drawing.crowded)
-        warnings.warn(
-            f"the label of {names} is drawn over something, because nowhere "
-            f"beside {'it' if len(drawing.crowded) == 1 else 'them'} is "
-            f"clear. Move it with label_sides or label_offsets, shorten it, or "
-            f"give the parts more room", LabelWarning, stacklevel=4)
+        for label in drawing.crowded:
+            warnings.warn(label.message, LabelWarning, stacklevel=4)
     x0, y0, x1, y1 = bounds(circuit, placements, drawing)
     x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
     if grid:

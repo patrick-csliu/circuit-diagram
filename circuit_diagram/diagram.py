@@ -13,6 +13,7 @@ where a lead stops: all fixed in ``style.py`` and ``symbols.py``, documented in
 """
 from __future__ import annotations
 
+import re
 from numbers import Real
 
 from .layout import Drawing, build
@@ -143,6 +144,36 @@ class Diagram:
         self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
         self._output: dict = {}
+        if self.auto:
+            self._make_room()
+
+    def _make_room(self) -> None:
+        """Move the columns of a worked-out figure apart where a label does
+        not fit between two of them."""
+        from .layout import room_wanted
+
+        point = re.compile(r"\(([-\d.e]+),")
+        for _ in range(12):
+            try:
+                placements, annotations, dress = self._drawn()
+                drawing = build(self.circuit, placements, self.label_sides,
+                                annotations, **dress)
+            except (ValueError, TypeError):
+                return              # it is said when the figure is drawn
+            if not drawing.crowded:
+                return
+            wanted = room_wanted(placements, drawing, self.circuit)
+            if wanted is None:
+                return
+            at, extra = (v * self.component_scale for v in wanted)
+
+            def moved(match):
+                x = float(match.group(1))
+                return f"({x + extra if x > at - 1e-6 else x:g},"
+            entries = {n: point.sub(moved, text)
+                       for n, text in self._entries.items()}
+            self.placements = parse_placement(entries, self.circuit)
+            self._entries = entries
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
@@ -373,6 +404,16 @@ def _check_file_type(path) -> None:
             f"that to {suffix[1:].upper()} with a browser's print or Inkscape")
 
 
+def _check_folder(path) -> None:
+    """Refuse a path whose folder is not there."""
+    import os
+    folder = os.path.dirname(os.fspath(path))
+    if folder and not os.path.isdir(folder):
+        raise FileNotFoundError(
+            f"cannot write {os.fspath(path)!r}: there is no folder {folder!r}. "
+            f"Make it first")
+
+
 def _not_a_figure_file(placement) -> None:
     """Say so when the placement is the name of a figure to write.
 
@@ -494,6 +535,12 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
 
     For the SVG as a string, use ``Diagram(...).svg()``.
     """
+    # Before the layout, which may take a while, rather than after it.
+    if path is not None:
+        _check_file_type(path)
+        _check_folder(path)
+    if schematic_path is not None:
+        _check_folder(schematic_path)
     diagram = Diagram(netlist, placement, title=title,
                       label_sides=label_sides, annotations=annotations,
                       text=text, label_styles=label_styles,

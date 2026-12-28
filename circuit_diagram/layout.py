@@ -70,6 +70,34 @@ class PlacedText:
         return self.bx, self.by, self.bx + self.bw, self.by + self.bh
 
 
+@dataclass(frozen=True)
+class Crowded:
+    """A label that is drawn over something, and what it is over."""
+
+    name: str
+    over: str
+    #: Where the label is, and the side of its component it is on.
+    box: tuple[float, float, float, float]
+    side: str = ""
+
+    @property
+    def message(self) -> str:
+        """What to tell whoever wrote the label."""
+        long = self.side and self.box[2] - self.box[0] > _LONG
+        why = ("is too long for the space beside it, so it" if long else
+               "has no clear space beside it, so it" if self.side else "")
+        return (f"the label of {self.name} {why + ' ' if why else ''}is drawn "
+                f"over {self.over}. "
+                + ("Shorten it, or move it with label_sides or label_offsets"
+                   if self.side else "Give it another side or an offset, or "
+                   "shorten it"))
+
+
+#: A label wider than this is the reason it does not fit: it is what one cell
+#: leaves between two symbols.
+_LONG = 2.0
+
+
 @dataclass
 class Drawing:
     #: One entry per placed segment, wires first (see :func:`build`). Corner
@@ -87,8 +115,8 @@ class Drawing:
     corners: list[Primitive] = field(default_factory=list)
     #: Component types encountered with no symbol builder yet.
     skipped: list[str] = field(default_factory=list)
-    #: Components whose label is drawn over something, with nowhere clear.
-    crowded: list[str] = field(default_factory=list)
+    #: Labels drawn over something, with nowhere clear to go.
+    crowded: list["Crowded"] = field(default_factory=list)
     #: Ink boxes ``(x0, y0, x1, y1)`` of the annotations and network boxes --
     #: what component labels keep clear of, and part of the page's extent.
     marks: list[tuple[float, float, float, float]] = field(default_factory=list)
@@ -495,6 +523,14 @@ def _crosses(box: Box_, seg: Line_) -> bool:
     return True
 
 
+def _meet(a: Line_, b: Line_) -> bool:
+    """Do two upright or level segments cross or touch?"""
+    return (min(a[0], a[2]) <= max(b[0], b[2]) + 1e-9
+            and min(b[0], b[2]) <= max(a[0], a[2]) + 1e-9
+            and min(a[1], a[3]) <= max(b[1], b[3]) + 1e-9
+            and min(b[1], b[3]) <= max(a[1], a[3]) + 1e-9)
+
+
 @dataclass
 class _Around:
     """What a label keeps clear of: boxes of ink, and the lines of wires."""
@@ -519,8 +555,14 @@ def _shift_clear(text: PlacedText, ux: float, uy: float, limit: float,
                  ) -> tuple[float, PlacedText] | None:
     """The smallest move along ``(ux, uy)`` that clears, and how far it is."""
     k = 1
+    x0, y0, x1, y1 = text.bounds()
+    middle = ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
     while k * _SLIDE_STEP <= limit + 1e-9:
         d = k * _SLIDE_STEP
+        if not both and any(
+                _meet((*middle, middle[0] + ux * d, middle[1] + uy * d), s)
+                for s in around.lines):
+            return None         # past a wire it would read as something else's
         for s in ((d, -d) if both else (d,)):
             moved = _moved(text, ux * s, uy * s)
             if not around.blocks(moved, _CLEARANCE):
@@ -769,7 +811,21 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 for name, pl in placements.items()
                 if pl.spec is None and pl.length > EPS}
     settled: list[PlacedText] = []
-    crowded: list[str] = []
+    crowded: list[Crowded] = []
+
+    def under(text: PlacedText, own: str) -> str | None:
+        """What a label lies over, by name."""
+        box = text.bounds()
+        for n, b in bodies_at.items():
+            if n != own and _hits(box, b):
+                return n
+        for t in settled:
+            if t.name != own and _hits(box, t.bounds()):
+                return f"the label of {t.name}"
+        for n, line in lines_at.items():
+            if n != own and _crosses(box, line):
+                return n if n in circuit.components else "a wire"
+        return None
     for placed, name, placement, fixed in component_labels:
         if name in label_offsets:
             placed = _moved(placed, *label_offsets[name])
@@ -786,7 +842,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             clear = _settle(placed, placement, label_side[name], around,
                             [t for t in elsewhere.get(name, ()) if t])
             if clear is None:
-                crowded.append(name)
+                crowded.append(Crowded(name, under(placed, name) or "a mark",
+                                       placed.bounds(), label_side[name]))
             else:
                 placed = clear
         settled.append(placed)
@@ -796,6 +853,15 @@ def build(circuit: Circuit, placements: dict[str, Placement],
         for label in group:
             if label.name in label_offsets:
                 label = _moved(label, *label_offsets[label.name])
+            elif group is note_labels:
+                # An annotation stays where it was asked for, and says so
+                # when that is on top of a symbol or another label.
+                own = label.name.rsplit("-", 1)[0]
+                over = under(label, own)
+                if over is not None and over != "a wire" and not (
+                        over in circuit.components
+                        and not _hits(label.bounds(), bodies_at[over])):
+                    crowded.append(Crowded(label.name, over, label.bounds()))
             settled.append(label)
     drawing.labels = settled
     for what, given in (("label_sides", label_sides),
@@ -806,6 +872,49 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 raise ValueError(f"{what} names {name!r}, which is not in the "
                                  f"figure{did_you_mean(name, known)}")
     return drawing
+
+
+def room_wanted(placements: dict[str, Placement], drawing: Drawing,
+                circuit: Circuit) -> tuple[float, float] | None:
+    """How to make room for one label that has none: ``(x, extra)``, to move
+    everything from ``x`` rightward by ``extra``. ``None`` when no width helps.
+    """
+    columns = sorted({round(p.x, 6) for pl in placements.values()
+                      for p in pl.endpoints()})
+    for label in drawing.crowded:
+        placement = placements.get(label.name)
+        if placement is None or not label.side or placement.spec is not None:
+            continue
+        x0, y0, x1, y1 = label.box
+        a, b = sorted((placement.start.x, placement.end.x))
+        if label.side in ("above", "below"):
+            extra, at = (x1 - x0) + 2 * _CLEARANCE - (b - a), b
+        else:
+            right = label.side == "right"
+            nearest = None
+            for name, pl in placements.items():
+                x = pl.start.x
+                low, high = sorted((pl.start.y, pl.end.y))
+                if (abs(pl.end.x - x) > EPS or low >= y1 or high <= y0
+                        or (x <= a + EPS if right else x >= a - EPS)):
+                    continue
+                comp = circuit.components.get(name)
+                half = (across_half(comp) if comp is not None
+                        else STROKE / 2.0) + _CLEARANCE
+                edge = x - half if right else x + half
+                if nearest is None or (edge < nearest if right
+                                       else edge > nearest):
+                    nearest = edge
+            if nearest is None:
+                continue
+            extra = x1 - nearest if right else nearest - x0
+            after = [c for c in columns if c > a + EPS]
+            if right and not after:
+                continue
+            at = after[0] if right else a
+        if extra > EPS:
+            return at, math.ceil(extra * 2.0 - 1e-9) / 2.0
+    return None
 
 
 def bounds(circuit: Circuit, placements: dict[str, Placement],

@@ -68,6 +68,15 @@ standard convention:
 ('R', 'R1', ('in', 'out'), r'1\,k\Omega')
 ```
 
+### Chinese and other alphabets
+
+A line of plain Chinese, Japanese or Korean is drawn in a font your computer
+has. LaTeX goes on a line of its own:
+
+```python
+('R', 'R1', ('a', 'b'), ('電阻', 'R_1'))
+```
+
 ### More than one line
 
 A label may run to several lines — a value over the power it dissipates, say.
@@ -121,9 +130,12 @@ A label also keeps off **wires and other components' leads**, and one that has
 moved keeps a little room from what it moved for. Where no short slide clears
 it, the label may instead **step straight out** past whatever is in the way, or
 go to the **other side** of its component (a side you set with `label_sides` is
-kept). If nowhere is clear the label is left where it was and a `LabelWarning`
-names it. Annotation labels themselves are not moved: give them a `side` or an
-`offset`.
+kept). If nowhere is clear the label is left where it was, and a `LabelWarning`
+says what it is drawn over. Annotation labels themselves are not moved, only
+warned about: give them a `side` or an `offset`.
+
+Where the figure is laid out for you, the parts are moved apart until a long
+label fits.
 Here `R_2` moves down when a mesh loop comes near:
 
 ```python compare

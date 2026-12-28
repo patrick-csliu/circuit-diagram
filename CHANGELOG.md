@@ -23,7 +23,13 @@ Fixed, after three people used the package from its docs alone:
   `U1.cc` or `U1.ee` on a flipped op-amp is drawn differently.
 - **Labels** keep off wires and other parts' leads, keep a little room from
   what they move for, and may step out or change sides where sliding does not
-  clear them. A label with nowhere to go gives a `LabelWarning`.
+  clear them. A label with nowhere to go gives a `LabelWarning`, which names
+  what it is drawn over.
+- **A long label** gets the room it needs where the figure is laid out for you.
+- **Labels in Chinese**, Japanese or Korean are drawn, in a font the computer
+  has; they used to come out as boxes. Put LaTeX on a line of its own.
+- **`show()`** deletes the pages it left behind earlier, and a missing output
+  folder is said before the layout runs rather than after.
 - **Placing some of the parts** works for nearly anything you ask. Any part
   can be laid flat or stood up, either way round, and put in any order; before,
   most such requests were refused. Parts in a row get their full width, and the

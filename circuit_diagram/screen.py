@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import time
 import webbrowser
 from html import escape
 from pathlib import Path
@@ -19,8 +20,9 @@ def show(svg: str, title: str | None = None) -> None:
         display(SVG(svg))
         return
     # A page rather than a bare .svg, which may open in a drawing program. The
-    # browser reads the file after this returns, so it cannot be deleted here;
-    # it is in the temporary folder, for the system to clear.
+    # browser reads the file after this returns, so it cannot be deleted here:
+    # the ones from earlier calls are, once a browser has long had them.
+    _clear_old()
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False,
                                      prefix="circuit-diagram-",
                                      suffix=".html") as page:
@@ -28,6 +30,21 @@ def show(svg: str, title: str | None = None) -> None:
                    f"<title>{escape(title or 'circuit-diagram')}</title>\n{svg}")
     if not webbrowser.open(Path(page.name).as_uri()):
         print(f"No web browser could be opened. The figure is in {page.name}")
+
+
+#: How long a page is left for the browser, in seconds.
+_KEEP = 3600.0
+
+
+def _clear_old() -> None:
+    """Delete the pages earlier calls left in the temporary folder."""
+    now = time.time()
+    for page in Path(tempfile.gettempdir()).glob("circuit-diagram-*.html"):
+        try:
+            if now - page.stat().st_mtime > _KEEP:
+                page.unlink()
+        except OSError:
+            pass                    # someone else's, or open: leave it
 
 
 def in_notebook() -> bool:
