@@ -236,6 +236,7 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 | constant | value | sets |
 |---|---|---|
 | `NODE_RADIUS` | `0.085` | a junction dot, and a `port`'s or `tap`'s filled dot |
+| `CROSSING_BUMP`, `CROSSING_GAP` | `0.22`, `0.15` | the radius of a bump where wires cross, and half of a gap |
 | `TERMINAL_RADIUS` / `GREY_TERMINAL_STROKE` | `0.146` / `0.68 × STROKE` | a `gport`'s or `gtap`'s hollow ring |
 | `LABEL_SIZE` | `0.545` of the body | the em height of all text |
 | `LINE_HEIGHT` | `1.43` ems | baseline to baseline on a label of several lines |

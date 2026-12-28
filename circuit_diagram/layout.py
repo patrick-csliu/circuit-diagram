@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from . import corners, symbols
+from . import corners, crossings, symbols
 from .model import Circuit, Component
 from .place import EPS, Placement, Point, did_you_mean, is_wire
 from .style import (BLACK, BODY_LENGTH, BOX_TEXT_PAD, CORNER_RADIUS,
@@ -640,7 +640,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
           text: TextStyle | None = None,
           label_styles: dict[str, TextStyle] | None = None,
           label_offsets: dict[str, tuple[float, float]] | None = None,
-          boxes: dict | None = None) -> Drawing:
+          boxes: dict | None = None, crossing: str = "plain") -> Drawing:
     """Turn a validated placement into positioned primitives.
 
     ``label_sides`` overrides where individual labels sit; anything unnamed
@@ -657,8 +657,10 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     component. A component label that lands on another label, an annotation
     or a neighbour's symbol slides along its component until it is clear;
     ``label_offsets`` moves any label by hand instead, by its name. ``boxes``
-    are network boxes, drawn over the wires that end on them.
+    are network boxes, drawn over the wires that end on them. ``crossing`` is how
+    two wires that cross unjoined are drawn: see :mod:`.crossings`.
     """
+    crossings.check_crossing(crossing)
     label_sides = label_sides or {}
     label_styles = label_styles or {}
     label_offsets = label_offsets or {}
@@ -766,7 +768,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
         if label is not None:
             box_labels.append(label)
 
-    drawing.items = wires + bodies
+    drawing.items, given_way = crossings.draw(wires + bodies, junctions,
+                                              crossing)
 
     # Relations have no placement, so the loop above never sees them. A K
     # draws itself as a mark between the coils it couples -- unless the caller
@@ -803,7 +806,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     bodies_at = {name: _body_box(circuit.components[name], pl)
                  for name, pl in placements.items()
                  if name in circuit.components}
-    fixed_boxes = (list(drawing.marks)
+    fixed_boxes = (given_way + list(drawing.marks)
                    + [t.bounds() for t in note_labels + box_labels])
     # Every wire, and every other component from end to end: a label is no
     # better across a lead than across the symbol on it.

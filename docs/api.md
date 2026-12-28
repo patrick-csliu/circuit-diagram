@@ -41,7 +41,7 @@ solvers work on a grid of 3.
 ```python
 draw(netlist, placement=None, path=None, *, title=None, label_sides=None,
      annotations=(), text=None, label_styles=None, label_offsets=None,
-     component_scale=1.0, parts=None, schematic_path=None,
+     component_scale=1.0, parts=None, crossing="plain", schematic_path=None,
      scale=None,
      background="#ffffff", validate=True, grid=False) -> Diagram
 ```
@@ -71,7 +71,7 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 ```python
 Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=(),
         text=None, label_styles=None, label_offsets=None, component_scale=1.0,
-        parts=None)
+        parts=None, crossing="plain")
 ```
 
 One figure: a netlist, its geometry, and what they render to. The geometry is
@@ -98,6 +98,7 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 | `text` | `TextStyle` or `None` | the figure's text style: size, font, colour, italic |
 | `label_styles` | `{name: TextStyle}` | override `text` for one component's label |
 | `label_offsets` | `{name: (dx, dy)}` | move one label by hand, in grid units. Keys are component names, or an annotation label's name (`"R1-v"`, `"W1-i"`, `"mesh-2"`). A label given an offset is not slid automatically |
+| `crossing` | `str` | how wires that cross unjoined are drawn: `"plain"`, `"gap"` or `"bump"`. See [placement.md](placement.md#wires-that-cross) |
 | `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [settings.md](settings.md#tighter-or-bigger) |
 | `parts` | iterable of `Part`, of SVG file names, or a folder | component types of your own: see [`Part`](#part) |
 
@@ -128,7 +129,7 @@ wire. A figure with one must be placed in full, wires included.
 | `label_sides` | `dict` or `None` | as given |
 | `annotations` | `tuple` | as given |
 | `boxes` | `dict[str, Box]` | the network boxes found in the placement |
-| `text`, `label_styles`, `label_offsets`, `component_scale` | | as given |
+| `text`, `label_styles`, `label_offsets`, `component_scale`, `crossing` | | as given |
 
 **Methods**
 
@@ -171,7 +172,7 @@ examples: [schematic.md](schematic.md).
 | `netlist` | yes | the rows, as lists |
 | `placement` | yes | the mapping you would pass in Python. An `OpAmp`, `Switch`, `At` or `Box` is an object: `{"opamp": {...}}`, `{"switch": {...}}`, `{"part": {...}}`, `{"box": {...}}` |
 | `parts` | no | parts of your own that the figure uses |
-| `title`, `component_scale`, `label_sides`, `label_offsets` | no | as given to `draw` |
+| `title`, `component_scale`, `crossing`, `label_sides`, `label_offsets` | no | as given to `draw` |
 | `text`, `label_styles` | no | `TextStyle`s, as objects of the fields that are set |
 | `annotations` | no | objects with a `kind` — `"voltage"`, `"current"`, `"mesh"`, `"note"` or `"coupling"` — and the fields given |
 
@@ -212,7 +213,7 @@ The result is a dict:
 |---|---|---|
 | `version` | always | the format version, so the dict can be handed back to `load_schematic` or `draw_schematic` |
 | `netlist`, `placement` | always | the rows, and the placement (network boxes back as `Box`) |
-| `title`, `label_sides`, `component_scale` | if the file has them | as written |
+| `title`, `label_sides`, `component_scale`, `crossing` | if the file has them | as written |
 | `text`, `label_styles` | if the file has them | `TextStyle` objects |
 | `label_offsets` | if the file has it | name → `(dx, dy)` |
 | `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh`, `Coupling` and `Note` objects |

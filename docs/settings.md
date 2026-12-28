@@ -12,6 +12,7 @@ draw(netlist, placement, "figure.svg", component_scale=1.5, background=None)
 |---|---|---|
 | `component_scale` | [shorter wires](#tighter-or-bigger), same symbols | `1` |
 | `scale` | [a bigger or smaller picture](#tighter-or-bigger) | `54` |
+| `crossing` | [how wires that cross look](placement.md#wires-that-cross): `"plain"`, `"gap"` or `"bump"` | `"plain"` |
 | `background` | [the page colour](#background), or `None` | white |
 | `grid` | [a numbered grid](#see-the-coordinates) behind the figure | no grid |
 | `title` | names the file; it is not drawn | no title |

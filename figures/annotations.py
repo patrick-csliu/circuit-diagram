@@ -315,12 +315,30 @@ def _ladder(scale: float) -> Diagram:
                                 Current('W_b1', 'I', side='below')])
 
 
+def crossing(look: str) -> Diagram:
+    """One wire run through a loop, unjoined to it, crossing it twice."""
+    netlist = [('V', 'V1', ('a', '0'), 'V_1'), ('R', 'R1', ('a', 'b'), 'R_1'),
+               ('C', 'C1', ('b', '0'), 'C_1'), ('R', 'R2', ('b', '0'), 'R_2'),
+               ('R', 'R3', ('c', 'd'), 'R_3'), ('tap', 'T1', ('c',), 'c'),
+               ('tap', 'T2', ('d',), 'd')]
+    placement = {
+        'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(2.4,0)', 'W1': '(2.4,0)-(7,0)',
+        'C1': '(5,0)-(5,3)', 'R2': '(7,0)-(7,3)', 'W2': '(0,3)-(7,3)',
+        'T1': '(3.4,-1.2)', 'W3': '(3.4,-1.2)-(3.4,0.5)',
+        'R3': '(3.4,0.5)-(3.4,2.5)', 'W4': '(3.4,2.5)-(3.4,4.1)',
+        'T2': '(3.4,4.1)'}
+    return Diagram(netlist, placement, crossing=look,
+                   title=f"crossing={look}", label_sides={'V1': 'left'})
+
+
 FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "meshes": meshes, "labels": labels, "terminals": terminals,
            "styles": styles, "boxes": boxes, "one-port": one_port,
            "switch": switch, "switch-facings": switch_facings,
            "scale-1": lambda: _ladder(1.0),
-           "scale-1.5": lambda: _ladder(1.5)}
+           "scale-1.5": lambda: _ladder(1.5),
+           "crossing-gap": lambda: crossing("gap"),
+           "crossing-bump": lambda: crossing("bump")}
 
 
 def build(out: Path) -> list[tuple[str, str, list]]:

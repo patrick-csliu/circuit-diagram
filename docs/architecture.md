@@ -244,6 +244,7 @@ through them.
 | `style.py` | Every fixed art value: palette, body length, stroke, glyphs, corner radius, label size, box-text padding. See [art.md](art.md). |
 | `symbols.py` | One builder per component type, drawing the symbol in its own local frame with its leads, plus `lead_stop` — where a lead meets the body, which is what makes joints line up. |
 | `text.py` | Typesets LaTeX labels into SVG outlines through matplotlib, so figures need no font — one line or several — and `TextStyle`, a label's size, font, colour and italic. |
+| `crossings.py` | Finds where wires cross unjoined, and draws the flatter one with a gap or a bump when `crossing=` asks. |
 | `corners.py` | Rounds the bend where two wires or leads meet at a corner, trimming each end by the right amount. |
 | `annotate.py` | The annotations: `Voltage` (a `+`/`−` pair and a label, anchored to a component name), `Current` (an arrow on a wire or lead), `Mesh` (a loop at a point), `Note` (text at a point) and `Coupling` (the mark between two coupled coils). See [annotations.md](annotations.md). |
 

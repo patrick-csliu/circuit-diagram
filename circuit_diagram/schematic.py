@@ -293,6 +293,8 @@ def to_schematic(figure) -> dict:
         out["placement"][name] = {"box": written.as_dict()}
     if getattr(figure, "component_scale", 1.0) != 1.0:
         out["component_scale"] = figure.component_scale
+    if getattr(figure, "crossing", "plain") != "plain":
+        out["crossing"] = figure.crossing
     if figure.label_sides:
         out["label_sides"] = dict(figure.label_sides)
     if getattr(figure, "text", None) is not None:
@@ -390,7 +392,7 @@ def _read(data: dict, where: str) -> dict:
     # straight back -- to this, or to draw_schematic.
     out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
            "placement": _placement_from(data["placement"])}
-    for key in ("title", "label_sides", "component_scale"):
+    for key in ("title", "label_sides", "component_scale", "crossing"):
         if key in data:
             out[key] = data[key]
     if "parts" in data:
@@ -415,7 +417,7 @@ _HOLE = chr(0) + "row" + chr(0)
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
 _ORDER = ("version", "title", "parts", "netlist", "placement", "component_scale",
-          "label_sides", "text", "label_styles", "label_offsets",
+          "crossing", "label_sides", "text", "label_styles", "label_offsets",
           "annotations")
 
 #: Written one per line rather than one field per line.
@@ -490,7 +492,8 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
                      label_styles=parts.get("label_styles"),
                      label_offsets=parts.get("label_offsets"),
                      component_scale=parts.get("component_scale", 1.0),
-                     parts=parts.get("parts"))
+                     parts=parts.get("parts"),
+                     crossing=parts.get("crossing", "plain"))
     if path is not None:
         if sketch:
             figure.sketch(path, **kw)

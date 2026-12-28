@@ -119,6 +119,6 @@ Drawing from a file is also quick: nothing is worked out again. See
 |---|---|
 | an op-amp, a two-way switch, or a three-pin part of your own | their wires are placed by you |
 | a network box | nothing in the netlist says where it goes |
-| wires that must cross | only you can say where |
+| wires that must cross | only you can say where: see [Wires that cross](placement.md#wires-that-cross) |
 
 The message names the part, and [Placing parts](placement.md) shows how.

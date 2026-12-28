@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`circuit_diagram`: a Python (3.10+) package that draws textbook-style circuit schematics as SVG from a netlist. The netlist is authoritative; geometry (placement) is an optional separate layer referring to components by name, and the drawing is cross-checked against the netlist. The art (palette, proportions, strokes, joints, corner rounding) is fixed in code (`style.py`), never a user parameter — don't add style options.
+`circuit_diagram`: a Python (3.10+) package that draws textbook-style circuit schematics as SVG from a netlist. The netlist is authoritative; geometry (placement) is an optional separate layer referring to components by name, and the drawing is cross-checked against the netlist. The art (palette, proportions, strokes, joints, corner rounding) is fixed in code (`style.py`), never a user parameter — don't add style options (the one exception, asked for by the owner, is `crossing`: how unjoined wires that cross look, `crossings.py`).
 
 Full docs: `docs/architecture.md` (pipeline + module guide), `docs/development.md` (tests, gallery, engine re-sync), `docs/api.md`.
 

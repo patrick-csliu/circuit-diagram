@@ -72,6 +72,35 @@ What is joined and what is not:
 You can leave wires out. Those a figure still needs are added, as long as a
 straight line or one corner does it.
 
+### Wires that cross
+
+Two wires that cross are not connected, and have no dot. `crossing=` makes that
+plainer to see:
+
+```python base
+from circuit_diagram import draw
+
+netlist = [
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('c', 'd'), 'R_2'),
+]
+placement = {
+    'R1': '(0,1)-(3,1)', 'W1': '(3,1)-(5,1)',
+    'R2': '(4,1.8)-(4,4)', 'W2': '(4,-0.2)-(4,1.8)',
+}
+draw(netlist, placement, "crossing.svg")
+```
+
+```python compare
+crossing="plain"
+crossing="gap"
+crossing="bump"
+```
+
+It is set for the whole figure, and the flatter wire is always the one that gives
+way. A crossing right beside a dot, a corner or a part stays plain, as there is no
+room.
+
 ## Grounds and terminals
 
 A ground or a terminal has one pin, so it goes at one point:

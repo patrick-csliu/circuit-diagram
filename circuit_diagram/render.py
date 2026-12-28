@@ -124,7 +124,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     placement was shrunk by -- so the numbers are the ones that were written.
 
     ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
-    ``label_offsets`` and ``boxes``.
+    ``label_offsets``, ``boxes`` and ``crossing``.
     """
     background = background or None
     check_color(background, "background")

@@ -289,6 +289,12 @@ COUPLING_LABEL_GAP = LABEL_GAP
 #: Radius of a filled junction dot, in grid units.
 NODE_RADIUS = 0.085
 
+#: How far a wire gives way to one it crosses, each side of the crossing: the
+#: radius of a bump, and half of a gap. A bump stands clear of a junction dot's
+#: size, so the two are not taken for one another.
+CROSSING_BUMP = 0.22
+CROSSING_GAP = 0.15
+
 #: Radius of the hollow grey terminal ring (`gport`, `gtap`), in grid units.
 #: Black terminals are not rings: `port` and `tap` are filled dots drawn at
 #: NODE_RADIUS, like a junction. test15's grey ring measures 20 px across

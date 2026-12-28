@@ -45,6 +45,8 @@ class Diagram:
     ``label_sides`` moves individual labels off their default side;
     ``annotations`` are anchored by component name, never by coordinate.
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
+    ``crossing`` is how two wires that cross unjoined are drawn: ``"plain"``,
+    ``"gap"`` or ``"bump"``.
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
@@ -52,7 +54,8 @@ class Diagram:
                  annotations=(), text=None,
                  label_styles: dict | None = None,
                  label_offsets: dict | None = None,
-                 component_scale: float = 1.0, parts=None) -> None:
+                 component_scale: float = 1.0, parts=None,
+                 crossing: str = "plain") -> None:
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
             # Not a mapping, so it names a schematic file. Its placement is
@@ -63,6 +66,8 @@ class Diagram:
             placement = loaded["placement"]
             if parts is None:
                 parts = loaded.get("parts")     # it says what they look like
+        from .crossings import check_crossing
+        check_crossing(crossing)
         if (isinstance(component_scale, bool)
                 or not isinstance(component_scale, Real)
                 or not 0 < component_scale < float("inf")):
@@ -139,6 +144,7 @@ class Diagram:
         self.label_styles = label_styles
         self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
+        self.crossing = crossing
         self._drawing: Drawing | None = None
         self._drawn_from = ""
         #: How to show the figure: `svg` keywords, as `draw` was given them.
@@ -197,7 +203,7 @@ class Diagram:
         """
         now = repr((self.label_sides, self.annotations, self.text,
                     self.label_styles, self.label_offsets,
-                    self.component_scale))
+                    self.component_scale, self.crossing))
         if self._drawing is None or self._drawn_from != now:
             self._require_placement()
             placements, annotations, dress = self._drawn()
@@ -214,7 +220,8 @@ class Diagram:
         grid -- and with it every coordinate an annotation carries.
         """
         dress = {"text": self.text, "label_styles": self.label_styles,
-                 "label_offsets": self.label_offsets, "boxes": self.boxes}
+                 "label_offsets": self.label_offsets, "boxes": self.boxes,
+                 "crossing": self.crossing}
         from .pinref import Resolver
         k = self.component_scale
         f = 1.0 / k
@@ -477,7 +484,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
          label_sides: dict[str, str] | None = None, annotations=(),
          text=None, label_styles: dict | None = None,
          label_offsets: dict | None = None, component_scale: float = 1.0,
-         parts=None, schematic_path=None,
+         parts=None, crossing: str = "plain", schematic_path=None,
          scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
          grid: bool = False) -> Diagram:
@@ -514,7 +521,8 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
                       label_sides=label_sides, annotations=annotations,
                       text=text, label_styles=label_styles,
                       label_offsets=label_offsets,
-                      component_scale=component_scale, parts=parts)
+                      component_scale=component_scale, parts=parts,
+                      crossing=crossing)
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
     if path is not None:
