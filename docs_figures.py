@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from html import escape
 
-from circuit_diagram import (Current, Diagram, Mesh, Note, OpAmp, Switch,
+from circuit_diagram import (Current, Diagram, Mesh, Note, OpAmp, Part, Switch,
                              Voltage)
 
 FIRST, SECOND, GREY, INK = "#d12938", "#1f7a3d", "#5b6b7a", "#222222"
@@ -337,9 +337,29 @@ def marks() -> str:
         one("a word", Note('a', at='R1.p', side='above'), "Note('a', at='R1.p')")])
 
 
+def upright() -> str:
+    """The shape turns with its wire, and an upright mark does not."""
+    pins = {'p': (0, 5), 'n': (10, 5)}
+    ring = "M 0,5 A 5,5 0 1 0 10,5 A 5,5 0 1 0 0,5 Z"
+    letter = "M 3,3 L 5,7.4 L 7,3"
+
+    def one(title, line, at, **shape):
+        part = Part('meter', pins=pins, **shape)
+        return Panel(Diagram([('meter', 'M1', ('a', 'b'), None)], {'M1': at},
+                             parts=[part]), [line], [], title,
+                     pad=(0.5, 0.3, 0.5, 0.3))
+    return compose([
+        one("as you draw it", "lying flat", '(0,0)-(3,0)', path=ring,
+            upright=letter),
+        one("the V in path=", "it turns with the wire", '(0,0)-(0,3)',
+            path=f"{ring} {letter}"),
+        one("the V in upright=", "it stays level", '(0,0)-(0,3)', path=ring,
+            upright=letter)])
+
+
 FIGURES = {
     "coordinates": coordinates, "first-and-second": first_and_second,
     "joined": joined, "current": current, "voltage": voltage,
     "how-much": how_much, "order": order, "label-sides": label_sides,
-    "pins": opamp_pins, "marks": marks,
+    "pins": opamp_pins, "marks": marks, "upright": upright,
 }

@@ -53,6 +53,7 @@ pins marked, beside our own symbols.
 | **name** | needed | the word you write in the netlist |
 | **pins** | needed | each one's name, order, and the point its wire touches |
 | **shape** | needed | the drawing |
+| `upright` | optional | [a letter or a sign that stays level](#a-letter-or-a-sign-that-stays-level) |
 | `like` | optional | [how it behaves](#how-it-behaves-like) in the layout |
 | `color` | optional | black if left out |
 
@@ -147,6 +148,62 @@ where the wire touches**, and the edge it is on is the way the wire leaves.
 its second. The placement turns it. A part with something on one side only, such
 as an LED's arrows, has that side move over when it is turned round.
 
+## A letter or a sign that stays level
+
+A part turns with its wire, and so does a letter drawn in it. Put the letter in
+`upright` instead, and it stays the way you drew it:
+
+<!-- concept: upright -->
+
+```python draw
+from circuit_diagram import Part, draw
+
+meter = Part('meter', pins={'p': (0, 5), 'n': (10, 5)},
+             path="M 0,5 A 5,5 0 1 0 10,5 A 5,5 0 1 0 0,5 Z",
+             upright="M 3,3 L 5,7.4 L 7,3")
+
+draw([
+    ('V',     'V1', ('a', '0'), 'V_1'),
+    ('R',     'R1', ('a', 'b'), 'R_1'),
+    ('R',     'R2', ('b', '0'), 'R_2'),
+    ('meter', 'M1', ('b', '0'), None),
+], path="meter.svg", parts=[meter])
+```
+
+**Several marks** go in a list. Each keeps its own place on the part, so a `+`
+stays at the first pin and a `−` at the second:
+
+```python draw
+from circuit_diagram import Part, draw
+
+source = Part('source', pins={'p': (0, 5), 'n': (10, 5)},
+              path="M 0,5 A 5,5 0 1 0 10,5 A 5,5 0 1 0 0,5 Z",
+              upright=["M 1.2,5 H 4 M 2.6,3.6 V 6.4",       # the +
+                       "M 6,5 H 8.8"])                      # the -
+
+draw([
+    ('source', 'S1', ('a', '0'), 'V_1'),
+    ('source', 'S2', ('a', 'b'), 'V_2'),
+    ('R',      'R1', ('b', '0'), 'R_1'),
+], {
+    'S1': '(0,0)-(0,3)', 'S2': '(0,0)-(3,0)', 'R1': '(3,0)-(3,3)',
+}, "signs.svg", parts=[source], label_sides={'S1': 'left'})
+```
+
+**In an SVG file**, put the marks in a group called `upright`. Each thing directly
+inside it is one mark:
+
+```xml
+<g id="upright">
+  <path d="M 1.2,5 H 4 M 2.6,3.6 V 6.4" fill="none" stroke="black"/>
+  <path d="M 6,5 H 8.8" fill="none" stroke="black"/>
+</g>
+```
+
+A mark is drawn as lines. For one that is filled in, write
+`{'solid': "M ..."}` in place of the text; in a file, fill it. Keep marks short:
+one that would stick out when the part is stood on end is refused.
+
 ## The rules
 
 | rule | if it is broken |
@@ -154,6 +211,7 @@ as an LED's arrows, has that side move over when it is turned round.
 | the shape stays on its page | `the shape runs from (0,5) to (14,5), off its 10 by 10 page` |
 | a pin is on an edge, not a corner | `pin 'p' is at (3,4), which is not on an edge` |
 | two pins sit in the middle of the left and right edges | `here 'p' belongs at (0,5)` |
+| an upright mark fits the page, on end as well | `the upright mark does not fit its 10 by 4 page when the part is stood on end` |
 | the shape touches every pin | `the shape does not touch pin 'p' at (0,5)` |
 | 1 to 3 pins, counted from 1 | `the pins are numbered 1, 3` |
 | the name is not one of ours | `'R' is a built-in type` |
@@ -348,6 +406,6 @@ The notebook [`own_parts.ipynb`](../examples/own_parts.ipynb) makes a few, step 
 step. The gallery has [whole circuits](gallery/parts.md) made of parts like these.
 
 [`examples/parts/`](../examples/parts/) has a diode, an LED, a zener diode, a battery, a
-lamp, a supply arrow, an NPN transistor and the rectangular resistor. A figure
+lamp, a voltmeter, an ammeter, a supply arrow, an NPN transistor and the rectangular resistor. A figure
 saved as a [schematic file](schematic.md) carries the shapes it uses, so it opens
 on a computer that does not have them.

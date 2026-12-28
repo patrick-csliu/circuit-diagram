@@ -11,6 +11,8 @@ What changed for someone who uses the package. New entries go on top.
 - **`'left'` and `'right'`**: `draw(netlist, {'V1': 'left'})` puts a part at
   that edge of the figure, and `{'V1': 'left', 'R4': 'right'}` two. Coordinates
   still say how a part stands and in what order.
+- **A letter or a sign in a part of your own** can stay level: put it in
+  `Part(..., upright=...)`, or in a group called `upright` in its SVG file.
 
 Fixed, after three people used the package from its docs alone:
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <circle id="pin1-p" cx="0" cy="5" r="0.5" fill="#d85a30"/>
+  <circle id="pin2-n" cx="10" cy="5" r="0.5" fill="#d85a30"/>
+
+  <path d="M 0,5 A 5,5 0 0 1 10,5 A 5,5 0 0 1 0,5 Z"
+        fill="none" stroke="black" stroke-width="0.6"/>
+
+  <!-- The V stays level, whichever way the meter is placed. -->
+  <g id="upright">
+    <path d="M 3,3 L 5,7.4 L 7,3" fill="none" stroke="black" stroke-width="0.6"/>
+  </g>
+</svg>

@@ -532,7 +532,7 @@ A component type drawn by the user. [Make your own part](parts.md) is the guide.
 
 ```python
 Part(name, pins, path=None, solid=None, width=10, height=10,
-     like=None, color=None, replace=False)
+     like=None, color=None, replace=False, upright=None)
 ```
 
 | argument | meaning |
@@ -544,6 +544,7 @@ Part(name, pins, path=None, solid=None, width=10, height=10,
 | `like` | `"gnd"` or `"supply"` for one pin, `"V"` for two |
 | `color` | a colour, as in [`TextStyle`](#textstyle); black if left out |
 | `replace` | `True` to take over a built-in type's shape |
+| `upright` | path data that stays level however the part is turned, such as a letter: one mark, or a list of them. `{"solid": ...}` is a filled one |
 
 | | |
 |---|---|

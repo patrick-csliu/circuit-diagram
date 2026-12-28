@@ -81,6 +81,12 @@ class Part:
     lines and ``solid`` is filled in; both are SVG path data. The page is
     ``width`` by ``height``, 10 by 10 unless given.
 
+    ``upright`` is what has to be read, such as a letter or a sign: path data
+    drawn as lines, or a list of them, each a mark of its own. The shape turns
+    with its wire; a mark goes with it and is turned back about its own middle,
+    so it always reads the way it was drawn. ``{"solid": "M ..."}`` in place of
+    the text is a mark that is filled in.
+
     ``like`` gives it a built-in type's place in the layout, not its looks:
     ``"gnd"`` or ``"supply"`` for one pin, ``"V"`` for two.
 
@@ -97,10 +103,13 @@ class Part:
     like: str | None = None
     color: str | None = None
     replace: bool = False
+    upright: str | Mapping | list | tuple | None = None
 
     #: The shape, read: ``path`` and ``solid`` as ``outline`` segments.
     _lines: list = field(init=False, repr=False, compare=False)
     _solids: list = field(init=False, repr=False, compare=False)
+    #: The upright marks, read: lines, solids and the middle of each.
+    _marks: list = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self._check_name()
@@ -109,6 +118,7 @@ class Part:
         self._check_like()
         self._check_color()
         self._check_shape()
+        self._check_marks()
 
     def __getstate__(self) -> dict:
         """Only what was given and read; the rest is worked out again."""
@@ -121,7 +131,7 @@ class Part:
         for f in fields(self):
             value = getattr(self, f.name)
             if f.init and f.name not in out and value != f.default:
-                out[f.name] = value
+                out[f.name] = list(value) if f.name == "upright" else value
         return out
 
     # --- from a drawing, and back to one -------------------------------------
@@ -321,6 +331,56 @@ class Part:
                            f"its nearest part is {gap:.2g} away, and a wire "
                            f"would end in the air")
 
+    def _check_marks(self) -> None:
+        given = self.upright
+        if given is None or isinstance(given, (str, Mapping)):
+            given = [given] if given else []
+        if not isinstance(given, (list, tuple)):
+            self._fail(f"upright is path data, or a list of it with one entry "
+                       f"for each mark, not {given!r}")
+        kept, marks = [], []
+        for i, mark in enumerate(given, 1):
+            what = "the upright mark" if len(given) == 1 else f"upright mark {i}"
+            if isinstance(mark, str):
+                mark = {"path": mark}
+            if (not isinstance(mark, Mapping) or not mark
+                    or set(mark) - {"path", "solid"}
+                    or not all(isinstance(v, str) for v in mark.values())):
+                self._fail(f"{what} is path data such as 'M 3,3 L 5,7 L 7,3', "
+                           f"or {{'solid': ...}} for a filled one, not {mark!r}")
+            read = {}
+            for kind, text in mark.items():
+                try:
+                    read[kind] = outline.parse(text) if text else []
+                except outline.PathError as error:
+                    self._fail(f"{what}: {error}")
+            lines, solids = read.get("path", []), read.get("solid", [])
+            runs = outline.lines(lines) + outline.lines(solids)
+            if not runs:
+                self._fail(f"{what} draws nothing")
+            x0, y0, x1, y1 = outline.bounds(runs)
+            middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+            self._check_room(what, middle, (x1 - x0) / 2, (y1 - y0) / 2)
+            kept.append(mark["path"] if set(mark) == {"path"} else dict(mark))
+            marks.append((lines, solids, middle))
+        object.__setattr__(self, "upright", tuple(kept) or None)
+        object.__setattr__(self, "_marks", marks)
+
+    def _check_room(self, what: str, middle, wide: float, high: float) -> None:
+        """A mark has to fit the page as it is drawn, and -- where the part can
+        be stood on end -- across it."""
+        x, y = middle
+        ways = [(wide, high, "")]
+        if len(self.pins) > 1:
+            ways.append((high, wide, " when the part is stood on end, because "
+                         "it stays level while the shape turns"))
+        for w, h, when in ways:
+            if (x - w < -NEAR or y - h < -NEAR or x + w > self.width + NEAR
+                    or y + h > self.height + NEAR):
+                self._fail(f"{what} does not fit its {self.width:g} by "
+                           f"{self.height:g} page{when}. Make it smaller, or "
+                           f"nearer the middle")
+
     # --- what it is to the rest of the package ------------------------------
 
     @cached_property
@@ -366,6 +426,11 @@ class Part:
         ours = TYPES[self.name] if self.replace else None
         across = max(abs(y) for run in self._runs
                      for _, y in map(self._to_local, run)) + STROKE / 2
+        for quarter in (0.0, math.pi / 2):          # a mark, lying either way
+            across = max([across, *(
+                abs(y) + STROKE / 2 for lines, solids, middle in self._marks
+                for run in outline.lines(lines) + outline.lines(solids)
+                for _, y in map(self._level(middle, quarter), run))])
         stops = hang = None
         if len(self.pins) == 2:
             stops = tuple(self.reach / 2 + (STROKE / 2 if self._flat(pin) else 0)
@@ -379,6 +444,21 @@ class Part:
             behaviour=(ours.behaviour if ours else
                        LIKE[len(self.pins)].get(self.like, "plain")),
             stops=stops, across=across, body=self.reach, hang=hang, art=self)
+
+    def _level(self, middle, angle: float, put=lambda p: p):
+        """From the page to the symbol's frame, for an upright mark.
+
+        Its middle goes where ``put`` takes that point of the shape. The rest
+        is turned back by ``angle``, the way the symbol is turned on the
+        figure, so that together the two leave it as it was drawn.
+        """
+        mx, my = put(self._to_local(middle))
+        c, s = math.cos(angle), math.sin(angle)
+
+        def level(p):
+            x, y = (p[0] - middle[0]) * UNIT, (p[1] - middle[1]) * UNIT
+            return mx + c * x + s * y, my - s * x + c * y
+        return level
 
     def _flat(self, pin: str) -> bool:
         """Does the wire meet an edge here, square on, rather than a point?
@@ -406,13 +486,20 @@ class Part:
         cx = (placement.start.x + placement.end.x) / 2
         cy = (placement.start.y + placement.end.y) / 2
 
-        def put(at):
-            x, y = self._to_local(at)
-            x, y = x + shift, over * y
+        def moved(p):
+            return p[0] + shift, over * p[1]
+
+        def put(p):
+            x, y = p
             return cx + c * x - s * y, cy + s * x + c * y
 
-        x0, y0, x1, y1 = outline.bounds([[put(p) for p in run]
-                                         for run in self._runs])
+        runs = [[put(moved(self._to_local(p))) for p in run]
+                for run in self._runs]
+        for lines, solids, middle in self._marks:
+            level = self._level(middle, placement.angle, moved)
+            runs += [[put(level(p)) for p in run]
+                     for run in outline.lines(lines) + outline.lines(solids)]
+        x0, y0, x1, y1 = outline.bounds(runs)
         ink = STROKE / 2
         return x0 - ink, y0 - ink, x1 + ink, y1 + ink
 
@@ -420,27 +507,31 @@ class Part:
         """A three-pin symbol where its ``At`` puts it. Every wire reaching it is
         one of its own, so this draws no leads."""
         over = -1 if placement.spec.mirrored else 1
-        return self._body(comp.type.color, lambda p: (p[0], over * p[1]))
+        return self._body(comp.type.color, lambda p: (p[0], over * p[1]),
+                          placement.angle)
 
-    def _body(self, color: str, turn) -> list:
-        """The shape in the symbol's frame, put through ``turn``."""
+    def _body(self, color: str, turn, angle: float) -> list:
+        """The shape in the symbol's frame, put through ``turn``, and its marks
+        level on a figure where the symbol lies at ``angle``."""
         from .symbols import Path
 
-        def put(segments) -> str:
-            return outline.text(outline.moved(
-                segments, lambda p: turn(self._to_local(p))))
-
         body = []
-        if self._solids:
-            body.append(Path(put(self._solids), color, 0, fill=color))
-        if self._lines:
-            body.append(Path(put(self._lines), color, linejoin="round",
-                             linecap="round"))
+        whole = (self._lines, self._solids, lambda p: turn(self._to_local(p)))
+        for lines, solids, to in [whole, *(
+                (lines, solids, self._level(middle, angle, turn))
+                for lines, solids, middle in self._marks)]:
+            if solids:
+                body.append(Path(outline.text(outline.moved(solids, to)),
+                                 color, 0, fill=color))
+            if lines:
+                body.append(Path(outline.text(outline.moved(lines, to)),
+                                 color, linejoin="round", linecap="round"))
         return body
 
-    def draw(self, comp, length: float) -> list:
+    def draw(self, comp, length: float, angle: float = 0.0) -> list:
         """The symbol's primitives on a segment ``length`` long: the shape, then
-        its leads, which every builder in ``symbols.py`` lists last."""
+        its leads, which every builder in ``symbols.py`` lists last. ``angle``
+        is the way the segment runs, which the upright marks are told."""
         from .symbols import leads, line
 
         shift = 0.0
@@ -454,8 +545,8 @@ class Part:
         elif len(self.pins) == 2:
             wires = leads(length, comp.type.stops, BLACK)
 
-        return [*self._body(comp.type.color, lambda p: (p[0] + shift, p[1])),
-                *wires]
+        return [*self._body(comp.type.color, lambda p: (p[0] + shift, p[1]),
+                            angle), *wires]
 
 
 def _pt(at) -> str:

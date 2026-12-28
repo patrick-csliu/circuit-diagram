@@ -102,7 +102,7 @@ def from_svg(name: str, svg: str, *, like: str | None = None,
                 width=w, height=h,
                 like=like if like is not None else root.get("data-like"),
                 color=color if color is not None else root.get("data-color"),
-                replace=replace)
+                replace=replace, upright=reader.marks or None)
 
 
 def load(file, *, name: str | None = None, **settings) -> Part:
@@ -221,6 +221,8 @@ class _Reader:
         self.fail, self.rules, self.page, self.ids = fail, rules, page, ids
         self.lines: outline.Segments = []
         self.solids: outline.Segments = []
+        #: What is in the group called ``upright``: one entry for each mark.
+        self.marks: list[dict[str, str]] = []
         self.pins: dict[int, tuple[str, outline.Point]] = {}
 
     def walk(self, parent, matrix: Matrix, paint: dict) -> None:
@@ -243,7 +245,8 @@ class _Reader:
             self._check_effects(own)
             here = _times(matrix, self._transform(element.get("transform")))
             below = _painted(paint, own)
-            if self._pin(element, tag, here):
+            if self._pin(element, tag, here) or self._upright(
+                    element, tag, here, below):
                 continue
             if tag in _GROUPS:
                 self.walk(element, here, below)
@@ -315,6 +318,32 @@ class _Reader:
             x0, y0, x1, y1 = outline.bounds(runs)
             at = (x0 + x1) / 2, (y0 + y1) / 2
         self.pins[number] = (name, at)
+        return True
+
+    def _upright(self, element, tag: str, matrix: Matrix, paint: dict) -> bool:
+        """Take an element as upright marks, if it is called ``upright``: each
+        thing directly inside a group is one, and a shape on its own is one."""
+        names = [element.get("id")] + [v for k, v in element.attrib.items()
+                                       if k.endswith("}label")]
+        if "upright" not in names:
+            return False
+        for one in (list(element) if tag in _GROUPS else [element]):
+            part = _Reader(self.fail, self.rules, self.page, self.ids)
+            holder = ElementTree.Element("g")
+            copy = ElementTree.Element(one.tag, {
+                k: v for k, v in one.attrib.items()
+                if not (one is element and (k in ("id", "transform")
+                                            or k.endswith("}label")))})
+            copy.extend(one)
+            holder.append(copy)
+            part.walk(holder, matrix, paint)
+            if part.pins:
+                self.fail("a pin marker is inside the group called 'upright'. "
+                          "Move it out: it belongs to the shape")
+            mark = {kind: outline.text(segments) for kind, segments in
+                    (("path", part.lines), ("solid", part.solids)) if segments}
+            if mark:
+                self.marks.append(mark)
         return True
 
     def placed_pins(self, w: float, h: float) -> dict[str, outline.Point]:
@@ -532,10 +561,12 @@ def _reference(kind: str, cx: float, cy: float) -> str:
 def _bodies(kind: str) -> list:
     """A built-in symbol's primitives without its leads."""
     from .model import parse_netlist
-    from .symbols import BUILDERS
+    from .symbols import BUILDERS, TOLD_ANGLE
 
     comp = parse_netlist([(kind, "X", ("a", "b"), None)]).components["X"]
-    return BUILDERS[kind](comp, 0.0)
+    build = BUILDERS[kind]
+    # They are shown lying flat, which a source's signs have to be told.
+    return build(comp, 0.0, **({"angle": 0.0} if build in TOLD_ANGLE else {}))
 
 
 #: Built-in symbols to compare a part with, and their size in drawing units.
@@ -578,7 +609,9 @@ def preview(part: Part, beside=("R", "C", "V"), sizes: bool = False) -> str:
                f'height="{part.height:g}" fill="none" stroke="#bbb" '
                f'stroke-width="0.12" stroke-dasharray="0.6"/>')
     color = part.type.color
-    for segments, solid in ((part._solids, True), (part._lines, False)):
+    for segments, solid in ((part._solids, True), (part._lines, False),
+                            *((given, solid) for lines, solids, _at in part._marks
+                              for given, solid in ((solids, True), (lines, False)))):
         if segments:
             d = outline.text(outline.moved(segments,
                                            lambda p: (p[0] + x, p[1] + y)))

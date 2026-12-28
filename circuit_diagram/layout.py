@@ -717,7 +717,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                          )(comp, placement)
             elif name in facing:
                 prims = builder(comp, placement.length, facing=facing[name])
-            elif builder in symbols.TOLD_ANGLE:
+            elif comp.type.art is not None or builder in symbols.TOLD_ANGLE:
                 prims = builder(comp, placement.length, angle=placement.angle)
             else:
                 prims = builder(comp, placement.length)

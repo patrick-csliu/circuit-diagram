@@ -1,5 +1,6 @@
 """Component types of the user's own: the rules, the shape, the behaviour."""
 import math
+import re
 from itertools import product
 
 import pytest
@@ -453,3 +454,108 @@ def test_the_page_holds_a_part_that_sticks_out():
     placed = figure._drawn()[0]
     x1 = bounds(figure.circuit, placed)[2]
     assert x1 >= figure.circuit['D1'].type.art.bounds_at(placed['D1'])[2]
+
+
+# --- marks that stay level ------------------------------------------------------
+
+RING = "M 0,5 A 5,5 0 1 0 10,5 A 5,5 0 1 0 0,5 Z"
+ROUND = {'p': (0, 5), 'n': (10, 5)}
+LETTER = "M 3,3 L 5,7.4 L 7,3"
+SIGNS = ["M 1.2,5 H 4 M 2.6,3.6 V 6.4", "M 6,5 H 8.8"]
+EVERY_WAY = ['(0,0)-(3,0)', '(3,0)-(0,0)', '(0,0)-(0,3)', '(0,3)-(0,0)',
+             '(0,0)-(3,3)']
+
+
+def _drawn_marks(part, at) -> list:
+    """Each stroke after the ring, as its points on the figure."""
+    figure = Diagram([(part.name, 'X', ('a', 'b'), None)], {'X': at}, parts=[part])
+    [item] = [i for i in figure.build().items if i.name == 'X']
+    c, s = (f(math.radians(item.angle)) for f in (math.cos, math.sin))
+    out = []
+    for prim in [p for p in item.primitives if not p.under][1:]:
+        out.append([(item.cx + c * float(x) - s * float(y),
+                     item.cy + s * float(x) + c * float(y))
+                    for x, y in re.findall(r"(-?[\d.e-]+),(-?[\d.e-]+)", prim.d)])
+    return out
+
+
+@pytest.mark.parametrize('at', EVERY_WAY)
+def test_an_upright_mark_reads_the_same_whichever_way_the_part_runs(at):
+    part = Part('meter', pins=ROUND, path=RING, upright=LETTER)
+    [mark] = _drawn_marks(part, at)
+    (ax, ay), (bx, by), (cx, cy) = mark
+    assert (bx - ax, by - ay) == pytest.approx((0.2, 0.44), abs=1e-4)
+    assert (cx - bx, cy - by) == pytest.approx((0.2, -0.44), abs=1e-4)
+
+
+@pytest.mark.parametrize('at', EVERY_WAY)
+def test_each_of_several_marks_stays_at_its_own_end(at):
+    part = Part('source', pins=ROUND, path=RING, upright=SIGNS)
+    plus, minus = _drawn_marks(part, at)
+    assert plus[0][1] == pytest.approx(plus[1][1], abs=1e-4)         # both level
+    assert minus[0][1] == pytest.approx(minus[1][1], abs=1e-4)
+    first = Diagram([('source', 'X', ('a', 'b'), None)], {'X': at},
+                    parts=[part]).placements['X'].start
+
+    def far(mark):
+        x = (mark[0][0] + mark[1][0]) / 2
+        return (x - first.x) ** 2 + (mark[0][1] - first.y) ** 2
+    assert far(plus) < far(minus)
+
+
+def test_a_mark_in_the_shape_still_turns():
+    part = Part('meter', pins=ROUND, path=f"{RING} {LETTER}")
+    flat, up = (Diagram([('meter', 'X', ('a', 'b'), None)], {'X': at},
+                        parts=[part]).build().items[0].primitives[0].d
+                for at in ('(0,0)-(3,0)', '(0,0)-(0,3)'))
+    assert flat == up                       # one shape, turned as a whole
+
+
+def test_an_svg_file_marks_them_with_a_group():
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+           f'<circle id="pin1-p" cx="0" cy="5" r=".5"/>'
+           f'<circle id="pin2-n" cx="10" cy="5" r=".5"/>'
+           f'<path d="{RING}" fill="none" stroke="black"/>'
+           f'<g id="upright" transform="translate(1,0)" fill="none">'
+           f'<path d="M 1,5 H 3" stroke="black"/>'
+           f'<g><path d="M 5,5 H 7" stroke="black"/>'
+           f'<path d="M 6,4 V 6" stroke="black"/></g>'
+           f'<path d="M 4,2 L 5,3 L 3,3 Z" fill="black"/></g></svg>')
+    part = Part.from_svg('mine', svg)
+    one, two, three = part.upright
+    assert one == "M 2,5 L 4,5" and two.count("M") == 2
+    assert set(three) == {"solid"}
+    assert part.path.count("M") == 1        # and are not in the shape as well
+
+
+def test_marks_are_saved_with_the_figure(tmp_path):
+    from circuit_diagram import draw_schematic
+    part = Part('source', pins=ROUND, path=RING,
+                upright=[*SIGNS, {'solid': "M 4,8 H 6 L 5,9 Z"}])
+    assert Part(**part.as_dict()) == part
+    figure = Diagram([('source', 'S', ('a', 'b'), None)], {'S': UPRIGHT},
+                     parts=[part])
+    figure.save_schematic(tmp_path / 'one.json')
+    assert draw_schematic(tmp_path / 'one.json').svg() == figure.svg()
+
+
+def test_a_replaced_source_may_have_them_too():
+    part = Part('V', pins=ROUND, path=RING, upright=SIGNS, replace=True)
+    plus, minus = _drawn_marks(part, UPRIGHT)
+    assert plus[0][1] < minus[0][1]
+
+
+@pytest.mark.parametrize('upright, says', [
+    ("M 2,2 H 8", 'when the part is stood on end'),
+    ("M 4,1 V 6", 'does not fit'),
+    (["M 4,2 H 6", "M 1,1"], 'upright mark 2'),
+    (5, 'a list of it'),
+    ({'fill': "M 4,2 H 6"}, "'solid'"),
+])
+def test_a_mark_that_cannot_be_used_says_why(upright, says):
+    with pytest.raises(PartError, match=says):
+        Part('box', pins={'p': (0, 2), 'n': (10, 2)}, height=4,
+             path="M 0,0 H 10 V 4 H 0 Z", upright=upright)
+
+
+UPRIGHT = '(0,0)-(0,3)'

@@ -1,4 +1,5 @@
 """Parts read from SVG drawings, the starter file, and the preview."""
+import re
 from xml.etree import ElementTree
 
 import pytest
@@ -302,3 +303,10 @@ def test_the_sizes_given_for_our_symbols_are_the_real_ones():
     for kind, (w, h) in SIZES.items():
         assert any(f'`{kind}`' in line and f'{w} × {h}' in line
                    for line in page.splitlines() if line.startswith('|')), kind
+
+
+def test_the_preview_shows_our_source_with_its_signs_level():
+    from circuit_diagram.part_svg import _bodies
+    _ring, _across, _down, minus = [p for p in _bodies("V") if not p.under]
+    points = re.findall(r"(-?[\d.]+),(-?[\d.]+)", minus.d)
+    assert float(points[0][1]) == pytest.approx(float(points[1][1]))

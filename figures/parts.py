@@ -104,6 +104,15 @@ def rectangular() -> Diagram:
 
 
 #: Each figure, and the line written under it.
+def meters() -> Diagram:
+    return Diagram([
+        ('V', 'V1', ('a', '0'), r'V_s'), ('ammeter', 'A1', ('a', 'b'), None),
+        ('R', 'R1', ('b', '0'), r'R_1'), ('voltmeter', 'M1', ('b', '0'), None),
+        ('gnd', 'G1', ('0',), None)],
+        {'A1': '(0,0)-(3,0)', 'M1': '(6,0)-(6,3)'}, parts=PARTS, title="meters",
+        label_sides={'V1': 'left'})
+
+
 FIGURES = {
     "rectifier": (rectifier, "laid out from its netlist"),
     "bridge": (bridge, "diodes on the slant"),
@@ -112,6 +121,7 @@ FIGURES = {
     "supplies": (supplies, "one supply, two circuits, no wire between"),
     "amplifier": (amplifier, "an NPN transistor, placed by At"),
     "pair": (pair, "the second one with facing='left'"),
+    "meters": (meters, "the letters stay level, flat or upright"),
     "rectangular": (rectangular, "the built-in R, replaced"),
 }
 
