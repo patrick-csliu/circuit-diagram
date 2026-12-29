@@ -99,8 +99,8 @@ netlist says.
 
 | | |
 |---|---|
-| it is empty on a dark page | the lines are black: keep the white background |
-| you need a PNG or a PDF | open the SVG in a browser and print it, or use Inkscape: `inkscape figure.svg --export-type=png --export-dpi=300` |
+| it is empty on a dark page | the lines are black: use [`look="dark"`](settings.md#colours), or keep the white background |
+| you need a PNG or a PDF | end the file name in [`.png` or `.pdf`](schematic.md#as-a-picture) |
 | it is slow | a large circuit takes some seconds to lay out: [save it](schematic.md) and draw from the file |
 
 ## In a script

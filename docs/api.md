@@ -38,8 +38,8 @@ solvers work on a grid of 3.
 ```python
 draw(netlist, placement=None, path=None, *, title=None, labels=None,
      annotations=(), text=None, component_scale=1.0, parts=None,
-     crossing="plain", schematic_path=None, scale=None,
-     background="#ffffff", validate=True, grid=False) -> Diagram
+     crossing="plain", look="color", schematic_path=None, scale=None,
+     background=..., validate=True, grid=False, dpi=None) -> Diagram
 ```
 
 The one-liner. Builds a `Diagram` and writes whichever outputs you name:
@@ -48,10 +48,11 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 |---|---|
 | `netlist` | list of `(type, name, nodes, label)` rows — see [netlist.md](netlist.md) |
 | `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file: its placement, and its labels, marks and settings where none are given |
-| `path` | write the SVG here |
+| `path` | write the picture here: a `.svg`, `.pdf` or `.png` |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
-| `title`, `labels`, `annotations`, `text`, `component_scale`, `parts`, `crossing` | content — as on `Diagram` |
+| `title`, `labels`, `annotations`, `text`, `component_scale`, `parts`, `crossing`, `look` | content — as on `Diagram` |
 | `scale`, `background`, `validate`, `grid` | output — as on `Diagram.svg` |
+| `dpi` | output — as on `Diagram.save` |
 
 Returns the `Diagram` whether or not anything was written. A notebook draws it
 when it is the last value of a cell; in a script, call its `show()`.
@@ -66,7 +67,8 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 
 ```python
 Diagram(netlist, placement=None, *, title=None, labels=None, annotations=(),
-        text=None, component_scale=1.0, parts=None, crossing="plain")
+        text=None, component_scale=1.0, parts=None, crossing="plain",
+        look="color")
 ```
 
 One figure: a netlist, its geometry, and what they render to. The geometry is
@@ -92,6 +94,7 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 | `annotations` | iterable of `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` | drawn alongside the circuit |
 | `text` | `TextStyle` or `None` | the figure's text style: size, font, colour, italic |
 | `crossing` | `str` | how wires that cross unjoined are drawn: `"plain"`, `"gap"` or `"bump"`. See [placement.md](placement.md#wires-that-cross) |
+| `look` | `str` | the colours of the whole figure: `"color"`, `"black"` or `"dark"`. See [settings.md](settings.md#colours) |
 | `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [settings.md](settings.md#tighter-or-bigger) |
 | `parts` | iterable of `Part`, of SVG file names, or a folder | component types of your own: see [`Part`](#part) |
 
@@ -122,10 +125,10 @@ wire. A figure with one must be placed in full, wires included.
 | `labels` | `dict` or `None` | as given |
 | `annotations` | `tuple` | as given |
 | `boxes` | `dict[str, Box]` | the network boxes found in the placement |
-| `text`, `component_scale`, `crossing` | | as given |
+| `text`, `component_scale`, `crossing`, `look` | | as given |
 
-`title`, `labels`, `annotations`, `text`, `component_scale` and `crossing` may be
-changed; the figure is then drawn again. Any other name is an error.
+`title`, `labels`, `annotations`, `text`, `component_scale`, `crossing` and `look`
+may be changed; the figure is then drawn again. Any other name is an error.
 
 **Methods**
 
@@ -134,8 +137,8 @@ changed; the figure is then drawn again. Any other name is an error.
 | `problems()` | `list[Issue]` | every disagreement between netlist and drawing; empty when they match; never raises — see [troubleshooting.md](troubleshooting.md) |
 | `check()` | `None` | the same, but raises `ValidationError` |
 | `build()` | `Drawing` | positioned primitives, dots, labels; cached until a setting is changed |
-| `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
-| `save(path, **kw)` | `Drawing` | write the SVG; takes `svg`'s keywords |
+| `svg(*, scale=None, background=..., validate=True, grid=False)` | `str` | the SVG document |
+| `save(path, *, dpi=None, **kw)` | `Drawing` | write a `.svg`, `.pdf` or `.png`, all of one size on the page; takes `svg`'s keywords. `dpi` is for a `.png` only, the dots to the inch, `300` when left out |
 | `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
 | `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#the-layout-view) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
@@ -146,7 +149,7 @@ changed; the figure is then drawn again. Any other name is an error.
 | argument | default | meaning |
 |---|---|---|
 | `scale` | `54.0` | SVG user units per grid unit — sets the output's pixel size. `component_scale` does not change it: symbols stay the same size, the wires shorten |
-| `background` | `"#ffffff"` | page colour, written as in [`TextStyle`](#textstyle); `None` for transparent |
+| `background` | the look's | page colour, written as in [`TextStyle`](#textstyle); `None` for transparent. White, or dark grey for `look="dark"` |
 | `grid` | `False` | `True` puts a numbered coordinate grid behind the figure, in the coordinates its placement was written in |
 | `validate` | `True` | raise `ValidationError` on a mismatch; `False` draws anyway |
 
@@ -173,7 +176,7 @@ forms:
 |---|---|---|
 | a segment string | components and wires | `"(0,0)-(0,3)"` |
 | a pair of points | the same | `((0, 0), (0, 3))` |
-| a point string or pair | a `gnd`, a `tap`, a `gtap`, or a one-pin part | `"(4,1.5)"` |
+| a point string or pair | a `gnd`, a `tap`, an `otap`, a `gtap`, or a one-pin part | `"(4,1.5)"` |
 | `OpAmp`, `Switch`, `At` | the parts with more pins | `At('(6,3)')` |
 
 The first endpoint is the part's first pin, and diagonal segments are allowed.
@@ -201,13 +204,13 @@ grid, with none of the names, use `Diagram.svg(grid=True)`.
 ### `save_series`
 
 ```python
-save_series(figures: dict, *, scale=None, background="#ffffff", validate=True,
-            grid=False) -> None
+save_series(figures: dict, *, scale=None, background=..., validate=True,
+            grid=False, dpi=None) -> None
 ```
 
 Writes several figures on sheets of one size: the smallest that holds them all,
 with `(0,0)` in the same place on each. `figures` maps a file name to its
-`Diagram`. The other arguments are `svg()`'s, for every figure. Nothing is written
+`Diagram`. The other arguments are `save()`'s, for every figure. Nothing is written
 unless all of them can be drawn. See
 [settings.md](settings.md#a-series-of-one-size).
 
@@ -224,7 +227,7 @@ examples: [schematic.md](schematic.md).
 | `netlist` | yes | the rows, as lists |
 | `placement` | yes | the mapping you would pass in Python. An `OpAmp`, `Switch`, `At` or `Box` is an object: `{"opamp": {...}}`, `{"switch": {...}}`, `{"part": {...}}`, `{"box": {...}}` |
 | `parts` | no | parts of your own that the figure uses |
-| `title`, `component_scale`, `crossing` | no | as given to `draw` |
+| `title`, `component_scale`, `crossing`, `look` | no | as given to `draw` |
 | `labels` | no | a side, or an object with `side`, `offset` and `style` |
 | `text` | no | a `TextStyle`, as an object of the fields that are set |
 | `annotations` | no | objects with a `kind` — `"voltage"`, `"current"`, `"mesh"`, `"note"` or `"coupling"` — and the fields given |
@@ -249,7 +252,7 @@ The result is a dict:
 |---|---|---|
 | `version` | always | the format version, so the dict can be handed back to `load_schematic` or `draw_schematic` |
 | `netlist`, `placement` | always | the rows, and the placement (network boxes back as `Box`) |
-| `title`, `component_scale`, `crossing` | if the file has them | as written |
+| `title`, `component_scale`, `crossing`, `look` | if the file has them | as written |
 | `labels` | if the file has it | name → a side, or a `Label` |
 | `text` | if the file has it | a `TextStyle` |
 | `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh`, `Coupling` and `Note` objects |
@@ -276,7 +279,7 @@ Draws a schematic. Returns the `Diagram` whether or not `path` is given.
 | `source` | — | a path or a loaded dict, as for `load_schematic` |
 | `path` | `None` | write the drawing here |
 | `sketch` | `False` | `False` draws the circuit; `True` draws the placement view |
-| `**kw` | — | passed on to `Diagram.svg` or `Diagram.sketch` |
+| `**kw` | — | passed on to `Diagram.save` or `Diagram.sketch` |
 
 ---
 
@@ -678,7 +681,7 @@ ValueError
 A mistake in a label or an annotation is found when the figure is drawn — by
 `svg`, `save`, `show` or `build` — not when the `Diagram` is made. So is a mistake
 in a style or a side, which is a plain `ValueError`, as is a `scale` that is not a positive number, a colour
-that is not one, and a file name ending in `.png`, `.pdf` or another format a
+that is not one, and a file name ending in `.jpg` or another format a
 figure is not written as.
 
 One thing is said as a **warning**, and the figure is still drawn: a
@@ -703,12 +706,12 @@ it. It is a `UserWarning`, importable from `circuit_diagram`.
 
 ## What you can and cannot set
 
-Content — `title`, `labels`, `annotations`, `text`, `parts` and
-`component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
-`grid`, `validate` — belongs on `svg()` and `save()`.
+Content — `title`, `labels`, `annotations`, `text`, `parts`, `component_scale`,
+`crossing` and `look` — belongs on the `Diagram`. Output — `scale`, `background`,
+`grid`, `validate` — belongs on `svg()` and `save()`, and `dpi` on `save()`.
 
 Each is shown side by side in [settings.md](settings.md).
 
-Nothing else is a parameter. Palette, proportions, stroke widths, where a lead
+Nothing else is a parameter. The colour of each part, proportions, stroke widths, where a lead
 meets a body and corner rounding are fixed art — see [art.md](art.md). Text is
 the exception, because figures differ in how they set it.

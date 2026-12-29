@@ -29,6 +29,7 @@ draw(netlist, placement, "part.svg")
 ('xbox', 'X1', ('a', 'b'), 'X')
 ('amp', 'X1', ('a', 'b'), 'A')
 ('switch', 'X1', ('a', 'b'), 'S')
+('cswitch', 'X1', ('a', 'b'), 'S')
 ```
 
 All of them are drawn here with the first node on top.
@@ -39,6 +40,7 @@ All of them are drawn here with the first node on top.
   are dependent ones, diamonds.
 - **`square`** has its label inside.
 - **`Cpol`**: the straight plate is at the first node.
+- **`switch`** is open and **`cswitch`** closed.
 - **`D`**: a diode. It conducts from the first node to the second.
 
 ## Ground and terminals
@@ -47,9 +49,10 @@ All of them are drawn here with the first node on top.
 |---|---|---|
 | `gnd` | one | the ground symbol |
 | `tap` | one | a black dot with a label: a point brought out |
-| `gtap` | one | the same, as a grey ring |
+| `otap`, `gtap` | one | the same, as a black or a grey ring |
 | `port` | two | two black dots: an open pair of terminals |
-| `gport` | two | the same, as grey rings, with grey wires out to them |
+| `oport` | two | the same, as rings |
+| `gport` | two | grey rings, with grey wires out to them |
 
 ```python base
 from circuit_diagram import draw
@@ -67,6 +70,7 @@ draw(netlist, placement, "ends.svg", labels={'V1': 'left', 'R1': 'left'})
 
 ```python compare
 ('port', 'P1', ('a', '0'), None), {'P1': '(5,0)-(5,3)'}
+('oport', 'P1', ('a', '0'), None), {'P1': '(5,0)-(5,3)'}
 ('gport', 'P1', ('a', '0'), None), {'P1': '(5,0)-(5,3)'}
 ('tap', 'T1', ('a',), 'a'), {'T1': '(5,0)'}
 ```

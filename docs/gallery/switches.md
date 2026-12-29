@@ -14,6 +14,34 @@ netlist = [
 draw(netlist, path="switch.svg")
 ```
 
+## Before and after `t = 0`
+
+`switch` is open and `cswitch` is closed. Everything else stays the same.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V',      'V1', ('a', '0'), 'V_s'),
+    ('switch', 'S1', ('a', 'b'), 't<0'),
+    ('R',      'R1', ('b', 'c'), 'R'),
+    ('L',      'L1', ('c', '0'), 'L'),
+]
+draw(netlist, path="before.svg")
+```
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V',       'V1', ('a', '0'), 'V_s'),
+    ('cswitch', 'S1', ('a', 'b'), r't \geq 0'),
+    ('R',       'R1', ('b', 'c'), 'R'),
+    ('L',       'L1', ('c', '0'), 'L'),
+]
+draw(netlist, path="after.svg")
+```
+
 ## Two-way switch
 
 A third net makes it two-way: the common contact, then throw `a` and throw `b`.

@@ -69,6 +69,10 @@ Dependent:
 ('switch', 'S1', ('a', 'b'), 'S')
 ```
 
+```python row
+('cswitch', 'S1', ('a', 'b'), 'S')
+```
+
 A two-way switch and an op-amp have more pins: see [Switches](switches.md) and
 [Op-amps](opamps.md).
 
@@ -84,6 +88,12 @@ In grey, with grey wires:
 ('gport', 'P1', ('+', '-'), None)
 ```
 
+As black rings:
+
+```python row
+('oport', 'P1', ('+', '-'), None)
+```
+
 A single terminal:
 
 ```python row
@@ -92,6 +102,10 @@ A single terminal:
 
 ```python row
 ('gtap', 'T1', ('a',), 'a')
+```
+
+```python row
+('otap', 'T1', ('a',), 'a')
 ```
 
 ```python row

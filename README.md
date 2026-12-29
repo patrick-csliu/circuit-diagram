@@ -5,7 +5,7 @@
 
 ![Circuit figures drawn with circuit-diagram](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/banner.svg)
 
-Say what a circuit is, and get a textbook-style drawing of it, as SVG.
+Say what a circuit is, and get a textbook-style drawing of it, as SVG, PDF or PNG.
 
 - **You list the parts; it works out the layout.** Or place some of them, or all.
 - **It checks the drawing against the circuit.** A part the wrong way round, or a
@@ -136,7 +136,7 @@ draw(netlist, path="rectifier.svg", parts=[diode])
 |---|---|
 | **Parts** | resistors, capacitors, coils, coupled coils, transformers, diodes, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
 | **Marks** | voltages, currents, mesh currents, notes, polarity dots |
-| **Output** | SVG, a file that keeps the circuit and its layout, and a view with a grid and every name |
+| **Output** | SVG, PDF or PNG, in colour, in black or for a dark page; a file that keeps the circuit and its layout, and a view with a grid and every name |
 
 ## Limits
 

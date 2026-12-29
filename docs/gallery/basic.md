@@ -91,9 +91,35 @@ placement = {
 draw(netlist, placement, "bridge.svg")
 ```
 
+## Bridge rectifier
+
+A diode conducts from its first node to its second.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('p', 'q'), 'v_s'),
+    ('D', 'D1', ('p', '+'), 'D_1'),
+    ('D', 'D2', ('q', '+'), 'D_2'),
+    ('D', 'D3', ('-', 'p'), 'D_3'),
+    ('D', 'D4', ('-', 'q'), 'D_4'),
+    ('C', 'C1', ('+', '-'), 'C'),
+    ('R', 'RL', ('+', '-'), 'R_L'),
+]
+placement = {
+    'V1': '(0,3)-(3,3)',
+    'D1': '(0,3)-(0,0)', 'D2': '(3,3)-(3,0)',
+    'D3': '(0,6)-(0,3)', 'D4': '(3,6)-(3,3)',
+    'C1': '(6,0)-(6,6)', 'RL': '(9,0)-(9,6)',
+    'W1': '(0,0)-(9,0)', 'W2': '(0,6)-(9,6)',
+}
+draw(netlist, placement, "rectifier.svg", labels={'D1': 'left', 'D3': 'left'})
+```
+
 ## Input and output ports
 
-A `port` is a pair of open terminals.
+A `port` is a pair of open terminals, `oport` the same as rings.
 
 ```python draw
 from circuit_diagram import draw

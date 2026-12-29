@@ -113,6 +113,49 @@ sides = {'R1': 'left', 'R3': 'left'}
 draw(netlist, placement, "diamond.svg", labels=sides)
 ```
 
+## Some of the parts placed
+
+Two resistors are placed. The rest is laid out around them.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('a', 'c'), 'R_2'),
+    ('R', 'R3', ('b', '0'), 'R_3'),
+    ('R', 'R4', ('c', '0'), 'R_4'),
+    ('R', 'R5', ('b', 'c'), 'R_5'),
+]
+placement = {'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}
+draw(netlist, placement, "some-placed.svg")
+```
+
+## Wires that cross
+
+`crossing='bump'` carries one wire over the other; `'gap'` breaks it.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_1'),
+    ('V', 'V2', ('b', '0'), 'V_2'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+    ('R', 'R2', ('b', '0'), 'R_2'),
+]
+placement = {
+    'V1': '(0,3)-(0,6)', 'V2': '(3,3)-(3,6)',
+    'R2': '(6,3)-(6,6)', 'R1': '(9,3)-(9,6)',
+    'W1': '(0,3)-(0,1)', 'W2': '(0,1)-(6,1)', 'W3': '(6,1)-(6,2)',
+    'W4': '(6,2)-(9,2)', 'W5': '(9,2)-(9,3)',
+    'W6': '(3,3)-(3,0)', 'W7': '(3,0)-(7.5,0)', 'W8': '(7.5,0)-(7.5,3)',
+    'W9': '(7.5,3)-(6,3)', 'W10': '(0,6)-(9,6)',
+}
+draw(netlist, placement, "crossing.svg", crossing='bump')
+```
+
 ## A tighter figure
 
 `component_scale` shortens the wires and leaves the symbols alone. More:

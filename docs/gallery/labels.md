@@ -109,6 +109,36 @@ sides = {'V1': 'left', 'R1': 'below', 'C1': 'right'}
 draw(netlist, path="sides.svg", labels=sides)
 ```
 
+## Black for print
+
+```python draw
+from circuit_diagram import Voltage, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R'),
+    ('L', 'L1', ('b', 'c'), 'L'),
+    ('C', 'C1', ('c', '0'), 'C'),
+]
+draw(netlist, path="black.svg", look='black',
+     annotations=[Voltage('C1', 'v_C')])
+```
+
+## For a dark page
+
+```python draw
+from circuit_diagram import Voltage, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R'),
+    ('L', 'L1', ('b', 'c'), 'L'),
+    ('C', 'C1', ('c', '0'), 'C'),
+]
+draw(netlist, path="dark.svg", look='dark',
+     annotations=[Voltage('C1', 'v_C')])
+```
+
 ## Colour and font
 
 ```python draw

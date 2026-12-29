@@ -35,11 +35,17 @@ art.
 | mesh-current loop | `MESH` | `#841f27` |
 | a grey terminal and its run-out | `GREY` | `#b8b8b8` |
 | a network box's grey fill | `BOX_GREY` | `#afb0b2` |
-| background | — | white, or none with `background=None` |
+| background | — | white, or dark grey for `look="dark"`; `background=` is any other |
 
 **Sources split by quantity, not by dependence.** A voltage source is red and a
 current source dark red whether it is independent or dependent; independence
 picks the *shape* — circle or diamond — not the colour.
+
+**A look is laid over these at the end**, for the whole figure (`look.py`):
+`"black"` makes every line and letter black; `"dark"` keeps each colour's hue and
+raises its lightness, with black becoming nearly white. What is hollow, a ring or a
+box, is `PAPER`, which is whatever the page is. On a transparent page there is
+nothing to paint over a wire with, so it stops at the ring.
 
 ## Symbol sizes
 
@@ -175,7 +181,7 @@ Three more:
   amplifier's three corners — use `linejoin="round"` (the default is
   `bevel`). The rounding is half the stroke and the geometry is untouched, so
   `lead_stop` never has to chase it.
-- **The switch's contacts** are solid white and listed last, so they cover the
+- **The switch's contacts** are filled in the page's colour and listed last, so they cover the
   blade's end and the lead underneath. Paint order inside it: leads, blade,
   contacts.
 

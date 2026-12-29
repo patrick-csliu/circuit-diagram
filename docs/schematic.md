@@ -2,6 +2,35 @@
 
 [← documentation index](index.md)
 
+## As a picture
+
+The end of the file name says what is written:
+
+```python
+draw(netlist, path="filter.svg")
+draw(netlist, path="filter.pdf")
+draw(netlist, path="filter.png")
+draw(netlist, path="filter.png", dpi=150)       # a smaller file
+```
+
+| | good for |
+|---|---|
+| `.svg` | web pages, notebooks, and changing it in a drawing program |
+| `.pdf` | LaTeX, and print |
+| `.png` | Word, Google Docs and slides |
+
+All three are the same size on the page, which `scale` sets. `dpi` is only for a
+PNG: how many dots there are to the inch, `300` if left out.
+
+!!! note
+    The SVG is the original. PDF and PNG are drawn by another program,
+    matplotlib, so the very edge of a line can look slightly different from the
+    SVG in your browser.
+
+[The sketch](placement.md#see-the-coordinates) is an SVG only.
+
+## As a file to go on with
+
 A figure can be kept in one JSON file: its netlist, where everything goes, its
 labels and marks, and any part of your own that it uses.
 
@@ -24,7 +53,7 @@ Use it to:
 - **move a part**: change its points in the file, and draw it again;
 - **send a figure** to somebody else.
 
-## What to write
+### What to write
 
 | | |
 |---|---|
@@ -38,10 +67,10 @@ Use it to:
 A drawing that does not match its netlist is not saved. `validate=False` saves it
 as it is, to go on with later.
 
-`scale` and `background` are not kept: they are about the picture, not the
-circuit.
+`look` is kept too. `scale`, `background` and `dpi` are not: they are about the
+picture, not the circuit.
 
-## What is in the file
+### What is in the file
 
 ```json
 {

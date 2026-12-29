@@ -280,6 +280,8 @@ through them.
 | module | what it does |
 |---|---|
 | `layout.py` | Turns placements into positioned drawing items: builds each symbol, rotates it onto its segment, trims corners, places junction dots (none on a port terminal) and labels (inside the box for a `square`). |
+| `look.py` | The look of a whole figure: what each colour becomes, and what the page is. |
+| `export.py` | A finished SVG as PDF or PNG, drawn by matplotlib. New kinds of shapes in an SVG have to be taught to it; a test compares every gallery figure. |
 | `render.py` | Writes the SVG in layers: corners, then **all wires and leads**, then **all component bodies**, then dots, annotations and labels — so no wire ever covers a body. |
 | `screen.py` | Shows a finished SVG for `Diagram.show()`: under the cell in a notebook, in the web browser elsewhere. |
 

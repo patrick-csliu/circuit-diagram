@@ -13,7 +13,9 @@ draw(netlist, placement, "figure.svg", component_scale=1.5, background=None)
 | `component_scale` | [shorter wires](#tighter-or-bigger), same symbols | `1` |
 | `scale` | [a bigger or smaller picture](#tighter-or-bigger) | `54` |
 | `crossing` | [how wires that cross look](placement.md#wires-that-cross): `"plain"`, `"gap"` or `"bump"` | `"plain"` |
-| `background` | [the page colour](#background), or `None` | white |
+| `look` | [the colours](#colours): `"color"`, `"black"` or `"dark"` | `"color"` |
+| `background` | [the page colour](#background), or `None` | the look's own |
+| `dpi` | how finely [a PNG](schematic.md#as-a-picture) is made | `300` |
 | `grid` | [a numbered grid](#see-the-coordinates) behind the figure | no grid |
 | `title` | names the file; it is not drawn | no title |
 | `validate` | `False` draws a figure [that is wrong](troubleshooting.md#the-drawing-does-not-match) | `True` |
@@ -46,8 +48,7 @@ component_scale=2
 scale=27
 ```
 
-The picture is an SVG, so it stays sharp at any size: you can also resize it
-where you put it.
+An SVG or a PDF stays sharp at any size: you can also resize it where you put it.
 
 ## A series of one size
 
@@ -70,10 +71,24 @@ save_series({
 Settings go at the end, for all of them: `save_series(figures, background=None)`.
 Place the parts yourself, so that they keep still from one step to the next.
 
+## Colours
+
+`look` is for the whole figure:
+
+```python compare
+look="color"
+look="black"
+look="dark"
+```
+
+`"black"` is for print: every line and letter is black, also one you gave a colour.
+`"dark"` is for a dark page or slide, and draws its own dark background.
+
 ## Background
 
-`background=None` leaves the page showing through. The wires are black, so keep a
-light page behind it.
+`background` takes any colour. `None` leaves the page showing through, also inside
+rings and boxes. The lines keep the colours of the look, so on a dark page write
+`look="dark", background=None`.
 
 ## See the coordinates
 
@@ -86,7 +101,7 @@ light page behind it.
 |---|---|
 | `draw(...)` on the last line of a notebook cell | shown under the cell |
 | `draw(...).show()` | shown under the cell, or in your browser from a script |
-| `draw(..., path="figure.svg")` | saved |
+| `draw(..., path="figure.svg")` | saved, as an [SVG, a PDF or a PNG](schematic.md#as-a-picture) |
 
-Colours, line widths and the size of the symbols are [the same for every
+Line widths and the size of the symbols are [the same for every
 figure](art.md) and cannot be set.

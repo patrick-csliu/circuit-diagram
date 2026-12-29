@@ -72,6 +72,35 @@ placement = {
 draw(netlist, placement, "replaced.svg", parts=parts)
 ```
 
+## A chip
+
+A part with more than two pins is placed by an `At`: its middle, and the point each
+pin's wire runs to.
+
+```python draw
+from circuit_diagram import At, Part, draw
+
+timer = Part('timer', width=20, height=24, path='M 0,0 H 20 V 24 H 0 Z', pins={
+    'trig': (0, 4), 'thr': (0, 12), 'dis': (0, 20),
+    'out': (20, 12), 'vcc': (10, 0), 'gnd': (10, 24)})
+
+draw([
+    ('timer', 'U1', ('t', 't', 'd', 'o', 'v', '0'), r'\mathrm{NE555}'),
+    ('V',     'V1', ('v', '0'), 'V_{CC}'),
+    ('R',     'R1', ('v', 'd'), 'R_1'),
+    ('R',     'R2', ('d', 't'), 'R_2'),
+    ('C',     'C1', ('t', '0'), 'C_1'),
+    ('R',     'RL', ('o', '0'), 'R_L'),
+], {
+    'U1': At('(8,4)', trig='(5,U1.trig)', thr='(5,U1.thr)', dis='(3,U1.dis)',
+             out='(11,U1.out)', vcc='(8,0)', gnd='(8,9)'),
+    'V1': '(0,0)-(0,9)', 'R1': '(3,0)-(3,U1.dis)', 'R2': '(3,6)-(5,6)',
+    'C1': '(5,6)-(5,9)', 'RL': '(11,U1.out)-(11,9)',
+    'W1': '(0,0)-(8,0)', 'W2': '(0,9)-(11,9)', 'W3': '(3,U1.dis)-(3,6)',
+    'W4': '(5,U1.trig)-(5,6)',
+}, "chip.svg", parts=[timer], labels={'V1': 'left'})
+```
+
 ## New and replaced together
 
 A transistor switches a lamp. The transistor, the lamp and the supply arrow are

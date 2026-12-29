@@ -22,6 +22,14 @@ and files saved by 0.1.0 are still read:
 
 New, and stricter:
 
+- **PDF and PNG**: `path='fig.pdf'` and `path='fig.png'`, with nothing more to
+  install. `dpi=` is for a PNG.
+- **`look='black'`** draws the whole figure in black, for print, and `look='dark'`
+  for a dark page.
+- **`oport` and `otap`** are terminals drawn as black rings, and **`cswitch`** is a
+  closed switch.
+- On a **transparent background**, rings and boxes are see-through too. They used to
+  be white.
 - **`help(draw)`**, and the help your editor shows, list every setting in one line
   each, with what it accepts.
 - **`Voltage` picks its side**, the one the part's own label leaves free. Left out
