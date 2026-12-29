@@ -38,7 +38,7 @@ placement = {
     'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'C1': '(3,0)-(3,3)',
 }
 label_sides = {'V1': 'left'}
-draw(netlist, placement, "circuit.svg", label_sides=label_sides)
+draw(netlist, placement, "circuit.svg", labels=label_sides)
 ```
 
 ```python compare

@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from circuit_diagram import (Box, Diagram, Mesh, PlacementError, TextStyle,
+from circuit_diagram import (Box, Diagram, Label, Mesh, PlacementError, TextStyle,
                              Voltage, load_schematic)
 from circuit_diagram.layout import _body_box, _hits
 from circuit_diagram.style import (ANNOTATION_STROKE, BOX_DEPTH, BOX_MARGIN,
@@ -54,7 +54,7 @@ def test_upright_differs_and_leaves_italic_alone():
 def test_colour_and_size_reach_the_svg():
     plain = Diagram(LOOP, LOOP_AT)
     styled = Diagram(LOOP, LOOP_AT, text=TextStyle(size=0.6),
-                     label_styles={'R1': TextStyle(color="#c00000")})
+                     labels={'R1': Label(style=TextStyle(color="#c00000"))})
     assert '#c00000' in styled.svg()
     assert label(styled.build(), 'V1').bh > label(plain.build(), 'V1').bh
 
@@ -153,7 +153,7 @@ def test_an_unknown_span_is_refused():
 
 
 def test_a_voltage_on_a_source_clears_its_circle():
-    d = Diagram(LOOP, LOOP_AT, label_sides={'V1': 'right'},
+    d = Diagram(LOOP, LOOP_AT, labels={'V1': 'right'},
                 annotations=[Voltage('V1', r'V_{long}', side='left')])
     text = label(d.build(), 'V1-v')
     assert text.bx + text.bw <= -SOURCE_RADIUS - LABEL_GAP + 1e-6
@@ -165,7 +165,7 @@ def test_a_label_on_a_mesh_loop_slides_along_its_component():
     at = {'V1': '(0,0)-(0,6)', 'R1': '(3,0)-(3,6)',
           'W_t': '(0,0)-(3,0)', 'W_b': '(0,6)-(3,6)'}
     free = label(Diagram(LOOP, at).build(), 'R1')
-    d = Diagram(LOOP, at, label_sides={'R1': 'right'},
+    d = Diagram(LOOP, at, labels={'R1': 'right'},
                 annotations=[Mesh((4.2, 3.0), 'I')])
     moved = label(d.build(), 'R1')
     assert moved.x == pytest.approx(free.x)          # along the axis only
@@ -182,7 +182,7 @@ def test_a_label_that_hits_nothing_never_moves():
 def test_a_manual_offset_wins_and_is_exact():
     free = label(Diagram(LOOP, LOOP_AT).build(), 'R1')
     nudged = label(Diagram(LOOP, LOOP_AT,
-                           label_offsets={'R1': (0.2, -0.5)}).build(), 'R1')
+                           labels={'R1': Label(offset=(0.2, -0.5))}).build(), 'R1')
     assert (nudged.x - free.x, nudged.y - free.y) == \
         pytest.approx((0.2, -0.5))
 
@@ -244,20 +244,18 @@ def test_the_new_dressing_round_trips(tmp_path):
     path = tmp_path / "f.json"
     d = Diagram(NET, NET_AT, component_scale=1.5,
                 text=TextStyle(font="cm"),
-                label_styles={'R1': TextStyle(color="#123456")},
-                label_offsets={'R2': (0.1, 0.2)},
+                labels={'R1': Label(style=TextStyle(color="#123456")),
+                        'R2': Label('left', offset=(0.1, 0.2))},
                 annotations=[Voltage('R1', 'v', side='right', span='ends',
                                      style=TextStyle(size=0.3))])
     d.save_schematic(path)
     back = load_schematic(path)
     assert back["component_scale"] == 1.5
     assert back["text"] == TextStyle(font="cm")
-    assert back["label_styles"] == {'R1': TextStyle(color="#123456")}
-    assert back["label_offsets"] == {'R2': (0.1, 0.2)}
+    assert back["labels"] == d.labels
     assert back["placement"]['N'] == NET_AT['N']
     assert back["annotations"] == d.annotations
     again = Diagram(NET, back["placement"], component_scale=1.5,
-                    text=back["text"], label_styles=back["label_styles"],
-                    label_offsets=back["label_offsets"],
+                    text=back["text"], labels=back["labels"],
                     annotations=back["annotations"])
     assert again.svg() == d.svg()

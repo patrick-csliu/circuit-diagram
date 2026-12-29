@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from circuit_diagram import (Box, Current, Diagram, Mesh, Note, Switch,
+from circuit_diagram import (Box, Current, Diagram, Label, Mesh, Note, Switch,
                              TextStyle, Voltage)
 from circuit_diagram.style import BOX_GREY
 
@@ -54,14 +54,14 @@ def voltages() -> Diagram:
         'R3': '(6,6)-(0,6)', 'V1': '(0,6)-(0,0)',
     }
     return Diagram(netlist, placement, title="voltage marks",
-                   label_sides={'R1': 'above', 'R2': 'right',
+                   labels={'R1': 'above', 'R2': 'right',
                                 'R3': 'below', 'V1': 'left'},
                    annotations=[
                        Voltage('R1', 'v_1', side='below'),
                        Voltage('R2', 'v_2', side='left'),
                        Voltage('R3', 'v_3', side='above', plus='n'),
                        Voltage('V1', 'v_S', side='right'),
-                       Voltage('R1', r'v_c', side='below', offset=3.0),
+                       Voltage('R1', r'v_c', side='below', distance=3.0),
                    ])
 
 
@@ -79,7 +79,7 @@ def spans() -> Diagram:
                  'R2': '(8,0)-(8,6)', 'P1': '(12,0)-(12,6)',
                  'W_t': '(0,0)-(12,0)', 'W_b': '(0,6)-(12,6)'}
     return Diagram(netlist, placement, title="voltage spans",
-                   label_sides={'V1': 'left', 'R1': 'left', 'R2': 'left'},
+                   labels={'V1': 'left', 'R1': 'left', 'R2': 'left'},
                    annotations=[
                        Voltage('R1', r'\mathrm{body}', side='right'),
                        Voltage('R2', r'\mathrm{ends}', side='right',
@@ -100,11 +100,11 @@ def currents() -> Diagram:
                  'W_bot': '(9,6)-(0,6)'}
     return Diagram(netlist, placement, title="current arrows",
                    annotations=[
-                       Current('R1', 'p', at='p', side='above'),
-                       Current('R1', 'n', at='n', side='above'),
-                       Current('W_out', '1', at=1, side='right'),
-                       Current('W_out', '2', at=2, side='right'),
-                       Current('W_out', '3', at=3, side='right'),
+                       Current('R1', 'p', spot='p', side='above'),
+                       Current('R1', 'n', spot='n', side='above'),
+                       Current('W_out', '1', spot=1, side='right'),
+                       Current('W_out', '2', spot=2, side='right'),
+                       Current('W_out', '3', spot=3, side='right'),
                        Current('W_bot', r'\mathrm{back}', toward='p',
                                side='below'),
                    ])
@@ -146,15 +146,15 @@ def labels() -> Diagram:
                  'R2': '(6,0)-(6,6)', 'R3': '(12,0)-(12,6)',
                  'W_t': '(6,0)-(12,0)', 'W_b': '(0,6)-(12,6)'}
     return Diagram(netlist, placement, title="labels on several lines",
-                   label_sides={'V1': 'left', 'R1': 'above', 'R2': 'left',
+                   labels={'V1': 'left', 'R1': 'above', 'R2': 'left',
                                 'R3': 'right'},
                    annotations=[
                        Voltage('R2', (r'v_2', r'(\mathrm{out})'),
                                side='right'),
                        Mesh((3.0, 3.0), (r'I_1', r'\mathrm{loop}')),
-                       Note('a', at=(0, 0), side='above'),
-                       Note('b', at=(6, 0), side='above'),
-                       Note('g', at=(6, 6), side='below'),
+                       Note((0, 0), 'a', side='above'),
+                       Note((6, 0), 'b', side='above'),
+                       Note((6, 6), 'g', side='below'),
                    ])
 
 
@@ -186,7 +186,7 @@ def terminals() -> Diagram:
         'W_gtap': '(0,6)-(0,9)', 'T2': '(0,9)',
     }
     return Diagram(netlist, placement, title="open terminals",
-                   label_sides={'T1': 'right', 'T2': 'right'},
+                   labels={'T1': 'right', 'T2': 'right'},
                    annotations=[Voltage('P1', 'v', side='right'),
                                 Voltage('P2', 'V_o', side='right',
                                         span='ends')])
@@ -197,15 +197,15 @@ def styles() -> Diagram:
     fonts = ("stix", "stixsans", "cm", "dejavusans", "dejavuserif")
     netlist = [('V', 'V1', ('t', 'g'), r'V_S')]
     placement = {'V1': '(0,0)-(0,4)'}
-    label_styles = {}
+    labels = {'V1': 'left'}
     for i, font in enumerate(fonts + ("upright", "red", "big"), start=1):
         netlist.append(('R', f'R{i}', ('t', 'g'), rf'R_{i}\ \mathrm{{{font}}}'))
         placement[f'R{i}'] = f'({4 * i},0)-({4 * i},4)'
         if font in fonts:
-            label_styles[f'R{i}'] = TextStyle(font=font)
-    label_styles['R6'] = TextStyle(italic=False)
-    label_styles['R7'] = TextStyle(color="#c00000")
-    label_styles['R8'] = TextStyle(size=0.6)
+            labels[f'R{i}'] = Label(style=TextStyle(font=font))
+    labels['R6'] = Label(style=TextStyle(italic=False))
+    labels['R7'] = Label(style=TextStyle(color="#c00000"))
+    labels['R8'] = Label(style=TextStyle(size=0.6))
     placement['W_t'] = '(0,0)-(32,0)'
     placement['W_b'] = '(0,4)-(32,4)'
     # The figure's own style (text=) sets everything not styled by name: here
@@ -213,8 +213,7 @@ def styles() -> Diagram:
     # takes a style= of its own, laid over the figure's.
     return Diagram(netlist, placement, title="text styles",
                    text=TextStyle(font='cm'),
-                   label_styles=label_styles,
-                   label_sides={'V1': 'left'},
+                   labels=labels,
                    annotations=[
                        Voltage('V1', r'v_S', side='right',
                                style=TextStyle(color="#1f6f3f", size=0.55)),
@@ -246,7 +245,7 @@ def one_port() -> Diagram:
                  style=TextStyle(font='dejavusans', italic=False)),
     }
     return Diagram(netlist, placement, title="a one-port box",
-                   label_sides={'V1': 'left'})
+                   labels={'V1': 'left'})
 
 
 def switch() -> Diagram:
@@ -261,7 +260,7 @@ def switch() -> Diagram:
         'R1': '(9,3)-(9,6)', 'R2': '(6,3)-(6,6)', 'W1': '(0,6)-(9,6)',
     }
     return Diagram(netlist, placement, title="a two-way switch",
-                   label_sides={'V1': 'left'})
+                   labels={'V1': 'left'})
 
 
 def switch_facings() -> Diagram:
@@ -288,7 +287,7 @@ def switch_facings() -> Diagram:
             placement[tap] = point
             sides[tap] = back if pin == 'p' else front
     return Diagram(netlist, placement, title="switch facings",
-                   label_sides=sides)
+                   labels=sides)
 
 
 def _ladder(scale: float) -> Diagram:
@@ -310,7 +309,7 @@ def _ladder(scale: float) -> Diagram:
     return Diagram(netlist, placement,
                    title=f"component_scale = {scale:g}",
                    component_scale=scale,
-                   label_sides={'V1': 'left', 'R2': 'right', 'R4': 'right'},
+                   labels={'V1': 'left', 'R2': 'right', 'R4': 'right'},
                    annotations=[Mesh((2.0, 2.0), 'I_1'),
                                 Current('W_b1', 'I', side='below')])
 
@@ -328,7 +327,7 @@ def crossing(look: str) -> Diagram:
         'R3': '(3.4,0.5)-(3.4,2.5)', 'W4': '(3.4,2.5)-(3.4,4.1)',
         'T2': '(3.4,4.1)'}
     return Diagram(netlist, placement, crossing=look,
-                   title=f"crossing={look}", label_sides={'V1': 'left'})
+                   title=f"crossing={look}", labels={'V1': 'left'})
 
 
 def diodes() -> Diagram:
@@ -342,7 +341,7 @@ def diodes() -> Diagram:
         'R1': '(3,0)-(6,0)', 'W1': '(6,0)-(6,3)', 'W2': '(6,3)-(3,3)',
         'R2': '(3,3)-(0,3)'}
     return Diagram(netlist, placement, title="diodes",
-                   label_sides={'V1': 'left', 'R2': 'below'},
+                   labels={'V1': 'left', 'R2': 'below'},
                    annotations=[Current('D2', 'I_D')])
 
 
@@ -358,7 +357,7 @@ def diode_bridge() -> Diagram:
         'W3': '(7,2.5)-(9,2.5)', 'R1': '(9,2.5)-(9,6)',
         'W4': '(2,2.5)-(2,6)', 'W5': '(2,6)-(9,6)'}
     return Diagram(netlist, placement, title="diode bridge",
-                   label_sides={'V1': 'left', 'D3': 'left', 'D4': 'left',
+                   labels={'V1': 'left', 'D3': 'left', 'D4': 'left',
                                 'R1': 'left'},
                    annotations=[Voltage('R1', 'v_o', side='right')])
 

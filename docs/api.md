@@ -39,7 +39,7 @@ solvers work on a grid of 3.
 ### `draw`
 
 ```python
-draw(netlist, placement=None, path=None, *, title=None, label_sides=None,
+draw(netlist, placement=None, path=None, *, title=None, labels=None,
      annotations=(), text=None, label_styles=None, label_offsets=None,
      component_scale=1.0, parts=None, crossing="plain", schematic_path=None,
      scale=None,
@@ -69,7 +69,7 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 ### `Diagram`
 
 ```python
-Diagram(netlist, placement=None, *, title=None, label_sides=None, annotations=(),
+Diagram(netlist, placement=None, *, title=None, labels=None, annotations=(),
         text=None, label_styles=None, label_offsets=None, component_scale=1.0,
         parts=None, crossing="plain")
 ```
@@ -194,7 +194,7 @@ An unknown key, kind or version is refused by name.
 ### `save_schematic`
 
 ```python
-save_schematic(path, netlist, placement=None, *, title=None, label_sides=None,
+save_schematic(path, netlist, placement=None, *, title=None, labels=None,
                annotations=(), **dress) -> Diagram
 ```
 
@@ -433,7 +433,7 @@ because a mesh is a face of the drawing, not a component.
 ### `Current`
 
 ```python
-Current(segment: str, label: str, at=None, toward: str | None = None,
+Current(segment: str, label: str, spot=None, toward: str | None = None,
         side: str | None = None, style=None)
 ```
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from circuit_diagram import (At, Current, Diagram, Note, OpAmp,
+from circuit_diagram import (At, Current, Diagram, Label, Note, OpAmp,
                              Part, PartError, PlacementError, RoutingError,
                              TextStyle, ValidationError, Voltage, load_schematic,
                              parse_netlist, parse_placement, problems)
@@ -300,22 +300,21 @@ def test_an_annotation_needs_a_part_with_two_ends(kind):
         Diagram(net, place, annotations=[kind('T1', 'x')]).svg()
 
 
-@pytest.mark.parametrize('field, value', [
-    ('label_sides', 'left'), ('label_offsets', (1, 0)),
-    ('label_styles', TextStyle(size=0.2))])
-def test_a_setting_for_a_part_that_is_not_there_is_an_error(field, value):
-    with pytest.raises(ValueError, match=f"{field} names 'R11'.*'R1'"):
-        Diagram(LOOP, PLACED, **{field: {'R11': value}}).svg()
+@pytest.mark.parametrize('value', [
+    'left', Label(offset=(1, 0)), Label(style=TextStyle(size=0.2))])
+def test_a_label_for_a_part_that_is_not_there_is_an_error(value):
+    with pytest.raises(ValueError, match="labels names 'R11'.*'R1'"):
+        Diagram(LOOP, PLACED, labels={'R11': value}).svg()
 
 
 def test_an_annotations_label_can_be_moved():
     def at(**kw):
-        labels = Diagram(LOOP, PLACED, annotations=[Voltage('R1', 'v', side='right'),
-                                                   Note('n', at='(1,1)')],
-                         **kw).build().labels
+        labels = Diagram(LOOP, PLACED, annotations=[
+            Voltage('R1', 'v', side='right', **kw),
+            Note('(1,1)', 'n')]).build().labels
         return {t.name: (t.x, t.y) for t in labels}
 
-    before, after = at(), at(label_offsets={'R1-v': (0.5, -0.25)})
+    before, after = at(), at(offset=(0.5, -0.25))
     x, y = before['R1-v']
     assert after['R1-v'] == pytest.approx((x + 0.5, y - 0.25))
     assert {n: p for n, p in after.items() if n != 'R1-v'} == \
@@ -326,7 +325,7 @@ def test_a_changed_setting_is_drawn():
     figure = Diagram([('R', 'R1', ('a', 'b'), 'R')], {'R1': '(0,0)-(0,3)'})
     first = figure.build()
     assert figure.build() is first
-    figure.label_sides = {'R1': 'left'}
+    figure.labels = {'R1': 'left'}
     assert figure.build().labels[0].x < first.labels[0].x
 
 
@@ -542,7 +541,7 @@ def test_a_grey_wire_goes_black_at_the_first_junction():
 def test_a_current_near_the_end_of_a_short_lead_stays_on_it():
     from circuit_diagram.style import BODY_LENGTH
     figure = Diagram([('R', 'R1', ('a', 'b'), None)], {'R1': '(0,0)-(1.2,0)'},
-                     annotations=[Current('R1', 'i', at=1)])
+                     annotations=[Current('R1', 'i', spot=1)])
     [(x0, _, x1, _)] = figure.build().marks
     lead = (1.2 - BODY_LENGTH) / 2
     assert 0 < (x0 + x1) / 2 < lead
@@ -643,16 +642,15 @@ def test_no_background_can_be_said_in_several_ways():
 
 
 def test_a_name_that_is_there_but_has_no_label_is_not_an_error():
-    Diagram(LOOP, {**PLACED, 'W': '(0,0)-(3,0)'}, label_sides={'W': 'left'},
-            annotations=[Voltage('R1', '', side='right')],
-            label_offsets={'R1-v': (1, 0)}).svg()
+    Diagram(LOOP, {**PLACED, 'W': '(0,0)-(3,0)'}, labels={'W': 'left'},
+            annotations=[Voltage('R1', '', side='right', offset=(1, 0))]).svg()
 
 
 @pytest.mark.parametrize('row, says', [
     ({'kind': 'mesh', 'centre': [1, 1], 'label': 'i', 'radius': '1'}, 'radius'),
     ({'kind': 'voltage', 'component': 'R1', 'label': 5}, 'label'),
     ({'kind': 'voltage', 'component': 'R1', 'label': 'v', 'offset': 'x'},
-     'offset')])
+     'distance')])
 def test_an_annotation_in_a_file_is_checked(row, says):
     with pytest.raises(ValueError, match=says):
         load_schematic({'version': 1, 'netlist': LOOP, 'placement': PLACED,

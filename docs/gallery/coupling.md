@@ -84,7 +84,7 @@ placement = {
 }
 marks = [Coupling('M1', dots=('p', 'p'))]
 draw(netlist, placement, "autotransformer.svg", annotations=marks,
-     label_sides={'V1': 'left'})
+     labels={'V1': 'left'})
 ```
 
 ## Two secondaries
@@ -119,7 +119,7 @@ placement = {
 }
 marks = [Coupling('M1', side='above'), Coupling('M2', side='below')]
 draw(netlist, placement, "centre-tap.svg", annotations=marks,
-     label_sides={'V1': 'left'})
+     labels={'V1': 'left'})
 ```
 
 ## Ideal transformer

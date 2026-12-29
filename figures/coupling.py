@@ -25,7 +25,7 @@ def _transformer(dots, title, **kw) -> Diagram:
         'W2': 'L2.p-RL.p', 'W3': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title=title,
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=dots)] if dots else [], **kw)
 
 
@@ -56,7 +56,7 @@ def phasor() -> Diagram:
         'RL': 'C1.n-(C1.n,L2.n)', 'W2': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title="a phasor-domain circuit",
-                   label_sides={'V1': 'left'}, annotations=[
+                   labels={'V1': 'left'}, annotations=[
                        Coupling('M1', dots=('p', 'p')),
                        Mesh((1.6, 1.7), r'\mathbf{I}_1'),
                        Mesh((7.05, 1.7), r'\mathbf{I}_2')])
@@ -75,7 +75,7 @@ def grounded() -> Diagram:
         'G2': 'L2.n',
     }
     return Diagram(netlist, placement, title="each side grounded",
-                   label_sides={'I1': 'left'}, annotations=[
+                   labels={'I1': 'left'}, annotations=[
                        Coupling('M1', dots=('p', 'p')),
                        Voltage('P1', r'v_2', side='right', span='ends')])
 
@@ -89,7 +89,7 @@ def _series(dots, title) -> Diagram:
         'R1': 'L2.n-(L2.n,V1.n)', 'W1': 'V1.n-R1.n',
     }
     return Diagram(netlist, placement, title=title,
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=dots),
                                 Current('W1', r'i', toward='p', side='below')])
 
@@ -112,7 +112,7 @@ def parallel() -> Diagram:
         'R1': '(5.6,0)-(5.6,2.5)', 'W1': 'I1.p-R1.p', 'W2': 'I1.n-R1.n',
     }
     return Diagram(netlist, placement, title="coils in parallel",
-                   label_sides={'I1': 'left'},
+                   labels={'I1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'p'))])
 
 
@@ -128,7 +128,7 @@ def shared_branch() -> Diagram:
         'R1': 'L2.n-(L2.n,V1.n)', 'W1': 'V1.n-R1.n', 'G1': 'C1.n',
     }
     return Diagram(netlist, placement, title="coupled across a shared branch",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'n')),
                                 Mesh((1.5, 2.1), r'i_1'),
                                 Mesh((4.45, 2.1), r'i_2')])
@@ -145,7 +145,7 @@ def autotransformer() -> Diagram:
         'W3': 'L2.p-RL.p', 'W4': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title="autotransformer",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'p'))])
 
 
@@ -163,7 +163,7 @@ def centre_tap() -> Diagram:
         'W4': 'L2.n-R1.n', 'W5': 'L3.n-R2.n',
     }
     return Diagram(netlist, placement, title="centre-tapped secondary",
-                   label_sides={'V1': 'left'}, annotations=[
+                   labels={'V1': 'left'}, annotations=[
                        Coupling('M12', dots=('p', 'p'), side='above'),
                        Coupling('M13', dots=('p', 'p'), side='below')])
 
@@ -183,7 +183,7 @@ def three_coils() -> Diagram:
         'R3': '(8.2,0)-(8.2,2.5)', 'W5': 'L3.p-R3.p', 'W6': 'L3.n-R3.n',
     }
     return Diagram(netlist, placement, title="three coils, three couplings",
-                   label_sides={'V1': 'left'}, annotations=[
+                   labels={'V1': 'left'}, annotations=[
                        Coupling('M12'), Coupling('M23'),
                        Coupling('M13', side='below')])
 
@@ -202,7 +202,7 @@ def cascade() -> Diagram:
         'RL': '(8.6,0)-(8.6,2.5)', 'W4': 'L4.p-RL.p', 'W5': 'L4.n-RL.n',
     }
     return Diagram(netlist, placement, title="two transformers in cascade",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('Ma', dots=('p', 'p')),
                                 Coupling('Mb', dots=('p', 'n'))])
 
@@ -219,7 +219,7 @@ def resonant_link() -> Diagram:
         'C2': 'L2.p-(7.8,L2.p)', 'RL': 'C2.n-(C2.n,L2.n)', 'W2': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title="a resonant link",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'p'))])
 
 
@@ -234,7 +234,7 @@ def stacked() -> Diagram:
         'W3': 'L2.p-RL.p', 'W4': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title="flat coils, one above the other",
-                   label_sides={'RL': 'below'},
+                   labels={'RL': 'below'},
                    annotations=[Coupling('M1', dots=('p', 'p'))])
 
 
@@ -249,7 +249,7 @@ def square() -> Diagram:
         'W2': 'V1.n-RL.n',
     }
     return Diagram(netlist, placement, title="coils at right angles",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'p'))])
 
 
@@ -270,7 +270,7 @@ def switched() -> Diagram:
         'W2': 'L2.p-RL.p', 'W3': 'L2.n-RL.n',
     }
     return Diagram(netlist, placement, title="a switched primary",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Coupling('M1', dots=('p', 'n'))])
 
 
@@ -295,9 +295,9 @@ def pair_captions() -> Diagram:
         sides |= {f'I{a}': 'left'}
         notes += [Coupling(f'M{tag}', dots=dots),
                   Voltage(f'P{b}', r'v_2', side='right', span='ends'),
-                  Note(rf'v_2 = {sign}M\,di_1/dt', at=(x + 2.2, 3.1))]
+                  Note((x + 2.2, 3.1), rf'v_2 = {sign}M\,di_1/dt')]
     return Diagram(netlist, placement, title="what the dots decide",
-                   label_sides=sides, annotations=notes)
+                   labels=sides, annotations=notes)
 
 
 def scaled() -> Diagram:
@@ -341,7 +341,7 @@ def transformer() -> Diagram:
         'W1': '(4.4,0)-(5,0)', 'L1': '(5,0)-(5,3)', 'W2': '(0,3)-(5,3)',
         'L2': '(5.86,0)-(5.86,3)', 'W3': '(5.86,0)-(8.9,0)',
         'Z1': '(8.9,0)-(8.9,3)', 'W4': '(5.86,3)-(8.9,3)'}
-    return Diagram(netlist, placement, label_sides={'V1': 'left'}, annotations=[
+    return Diagram(netlist, placement, labels={'V1': 'left'}, annotations=[
         Coupling('T1', dots=('p', 'p')),
         Current('W1', r'\mathbf{I}_1', side='above'),
         Current('W3', r'\mathbf{I}_2', side='above'),

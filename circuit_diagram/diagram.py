@@ -8,7 +8,7 @@ which verb. :class:`Diagram` runs the pipeline; :func:`draw` is the one-liner.
 Art is never a parameter here. Corner rounding, stroke widths, the palette,
 where a lead stops: all fixed in ``style.py`` and ``symbols.py``, documented in
 ``docs/art.md``. What a caller does choose is content (``title``,
-``label_sides``, ``annotations``) and output (``scale``, ``background``,
+``labels``, ``annotations``) and output (``scale``, ``background``,
 ``validate``).
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ class Diagram:
     ``.auto`` says whether the solver ran, so it is true for a partial
     placement as well as for no placement at all.
 
-    ``label_sides`` moves individual labels off their default side;
+    ``labels`` says where single labels go and how they are set;
     ``annotations`` are anchored by component name, never by coordinate.
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
     ``crossing`` is how two wires that cross unjoined are drawn: ``"plain"``,
@@ -50,12 +50,10 @@ class Diagram:
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
-                 label_sides: dict[str, str] | None = None,
-                 annotations=(), text=None,
-                 label_styles: dict | None = None,
-                 label_offsets: dict | None = None,
+                 labels: dict | None = None, annotations=(), text=None,
                  component_scale: float = 1.0, parts=None,
-                 crossing: str = "plain") -> None:
+                 crossing: str = "plain", **unknown) -> None:
+        _refuse(unknown, Diagram.__init__)
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
             # Not a mapping, so it names a schematic file. Its placement is
@@ -138,11 +136,9 @@ class Diagram:
             from .network_layout import solve
             self._take_solved(solve(self.circuit))
         self.title = title
-        self.label_sides = label_sides
+        self.labels = labels
         self.annotations = _several(annotations)
         self.text = text
-        self.label_styles = label_styles
-        self.label_offsets = label_offsets
         self.component_scale = float(component_scale)
         self.crossing = crossing
         self._drawing: Drawing | None = None
@@ -201,13 +197,12 @@ class Diagram:
         deterministic, and callers reach for it to report what was drawn
         (``len(drawing.items)``) or skipped.
         """
-        now = repr((self.label_sides, self.annotations, self.text,
-                    self.label_styles, self.label_offsets,
+        now = repr((self.labels, self.annotations, self.text,
                     self.component_scale, self.crossing))
         if self._drawing is None or self._drawn_from != now:
             self._require_placement()
             placements, annotations, dress = self._drawn()
-            self._drawing = build(self.circuit, placements, self.label_sides,
+            self._drawing = build(self.circuit, placements, self.labels,
                                   annotations, **dress)
             self._drawn_from = now
         return self._drawing
@@ -219,8 +214,7 @@ class Diagram:
         the sketch and the schematic file all use. Only the drawing shrinks the
         grid -- and with it every coordinate an annotation carries.
         """
-        dress = {"text": self.text, "label_styles": self.label_styles,
-                 "label_offsets": self.label_offsets, "boxes": self.boxes,
+        dress = {"text": self.text, "boxes": self.boxes,
                  "crossing": self.crossing}
         from .pinref import Resolver
         k = self.component_scale
@@ -288,7 +282,7 @@ class Diagram:
         placements, annotations, dress = self._drawn()
         return to_svg(self.circuit, placements, scale=scale,
                       title=self.title, validate=False,
-                      background=background, label_sides=self.label_sides,
+                      background=background, labels=self.labels,
                       annotations=annotations,
                       grid=self.component_scale if grid else None,
                       sheet=sheet, **dress)
@@ -462,6 +456,28 @@ def _check_names(circuit, placement, missing) -> None:
         + " ".join(hints) + (" " if hints else "") + why)
 
 
+#: Settings that have another name now, and how to write them.
+_RENAMED = {
+    "label_sides": "labels={'R1': 'below'}",
+    "label_offsets": "labels={'R1': Label(offset=(0, 0.2))}, or offset= on the "
+                     "mark whose label it moves",
+    "label_styles": "labels={'R1': Label(style=TextStyle(color='red'))}",
+}
+
+
+def _refuse(unknown: dict, function) -> None:
+    """Say what is wrong with a keyword that is not one."""
+    from inspect import signature
+    from .place import did_you_mean
+    for name in unknown:
+        if name in _RENAMED:
+            raise TypeError(f"{name}= is now labels=: write {_RENAMED[name]}")
+        known = [p for p in signature(function).parameters
+                 if p not in ("self", "unknown")]
+        raise TypeError(f"there is no setting {name!r}"
+                        f"{did_you_mean(name, known)}")
+
+
 def _several(annotations) -> tuple:
     """The annotations as a tuple; one given alone is a list of one."""
     try:
@@ -474,7 +490,7 @@ def _scaled_note(note, f: float, names):
     """An annotation with every grid position it carries multiplied by ``f``,
     and any pin its point names looked up.
 
-    A mesh centre, a note's point and a voltage column's ``offset`` are places
+    A mesh centre, a note's point and a voltage column's ``distance`` are places
     on the grid, so they move with it; everything else is art, or a name.
     """
     from dataclasses import replace
@@ -487,19 +503,17 @@ def _scaled_note(note, f: float, names):
             where = f"{kind.__name__}.{field}"
             p = parse_point(names.entry(getattr(note, field), where), where)
             return replace(note, **{field: (p.x, p.y)})
-    if getattr(note, "offset", None) is not None:
-        return replace(note, offset=note.offset * f)
+    if getattr(note, "distance", None) is not None:
+        return replace(note, distance=note.distance * f)
     return note
 
 
 def draw(netlist, placement=None, path=None, *, title: str | None = None,
-         label_sides: dict[str, str] | None = None, annotations=(),
-         text=None, label_styles: dict | None = None,
-         label_offsets: dict | None = None, component_scale: float = 1.0,
-         parts=None, crossing: str = "plain", schematic_path=None,
-         scale: float | None = None,
+         labels: dict | None = None, annotations=(), text=None,
+         component_scale: float = 1.0, parts=None, crossing: str = "plain",
+         schematic_path=None, scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
-         grid: bool = False) -> Diagram:
+         grid: bool = False, **unknown) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
 
     There are two, and they are independent -- ask for either or both::
@@ -523,6 +537,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
 
     For the SVG as a string, use ``Diagram(...).svg()``.
     """
+    _refuse(unknown, draw)
     # Before the layout, which may take a while, rather than after it.
     if path is not None:
         _check_file_type(path)
@@ -530,9 +545,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     if schematic_path is not None:
         _check_folder(schematic_path)
     diagram = Diagram(netlist, placement, title=title,
-                      label_sides=label_sides, annotations=annotations,
-                      text=text, label_styles=label_styles,
-                      label_offsets=label_offsets,
+                      labels=labels, annotations=annotations, text=text,
                       component_scale=component_scale, parts=parts,
                       crossing=crossing)
     diagram._output = dict(scale=scale, background=background,

@@ -63,7 +63,7 @@ placement = {
     'W1': '(0,0)-(5,0)', 'W2': '(0,3)-(5,3)',
 }
 label_sides = {'V1': 'left', 'R1': 'left'}
-draw(netlist, placement, "ends.svg", label_sides=label_sides)
+draw(netlist, placement, "ends.svg", labels=label_sides)
 ```
 
 ```python compare
@@ -100,7 +100,7 @@ placement = {
     'W4': '(0,5)-(4.5,5)',
     'G1': '(4.5,5)',
 }
-draw(netlist, placement, "inverting.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "inverting.svg", labels={'V1': 'left'})
 ```
 
 | | |
@@ -139,7 +139,7 @@ placement = {
     'R2': '(6,3)-(6,6)',
     'W1': '(0,6)-(9,6)',
 }
-draw(netlist, placement, "switch.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "switch.svg", labels={'V1': 'left'})
 ```
 
 | | |
@@ -165,7 +165,7 @@ draw([
     ('L', 'L2', ('c', 'd'),   'L_2'),
     ('R', 'R2', ('c', 'd'),   'R_2'),
     ('K', 'M1', ('L1', 'L2'), 'M'),
-], path="coupled.svg", label_sides={'V1': 'left'})
+], path="coupled.svg", labels={'V1': 'left'})
 ```
 
 For the polarity dots, see [Labels and marks](annotations.md#coupled-coils-and-transformers).
@@ -185,7 +185,7 @@ draw([
     ('L', 'L2', ('c', 'd'),   None),
     ('R', 'R2', ('c', 'd'),   'R_2'),
     ('T', 'T1', ('L1', 'L2'), '1{:}2'),
-], path="transformer.svg", label_sides={'V1': 'left'},
+], path="transformer.svg", labels={'V1': 'left'},
    annotations=[Coupling('T1', dots=('p', 'p'))])
 ```
 

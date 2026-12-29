@@ -186,9 +186,10 @@ def test_a_label_clears_a_part_of_any_size():
         part = Part('x', {'p': (0, h / 2), 'n': (w, h / 2)}, width=w, height=h,
                     path=f'M 0,0 H {w} V {h} H 0 Z')
         for ends in ('(0,0)-(3,0)', '(0,0)-(0,3)'):
-            for side in ('left', 'right', 'above', 'below'):
+            for side in (('above', 'below') if ends == '(0,0)-(3,0)'
+                         else ('left', 'right')):
                 drawing = Diagram([('x', 'X', ('a', 'b'), 'x')], {'X': ends},
-                                  parts=part, label_sides={'X': side}).build()
+                                  parts=part, labels={'X': side}).build()
                 [label] = drawing.labels
                 along, across = (w, h) if '(3,0)' in ends else (h, w)
                 cx, cy = (1.5, 0) if '(3,0)' in ends else (0, 1.5)

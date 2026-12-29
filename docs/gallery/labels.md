@@ -33,7 +33,7 @@ marks = [
     Voltage('R2', 'v_2', side='right'),
 ]
 draw(netlist, path="voltages.svg", annotations=marks,
-     label_sides={'R2': 'left'})
+     labels={'R2': 'left'})
 ```
 
 ## Currents
@@ -75,7 +75,7 @@ placement = {
 }
 marks = [Mesh((1.6, 1.6), 'i_1'), Mesh((4.8, 1.6), 'i_2')]
 draw(netlist, placement, "meshes.svg", annotations=marks,
-     label_sides={'V1': 'left'})
+     labels={'V1': 'left'})
 ```
 
 ## Named nodes
@@ -89,8 +89,8 @@ netlist = [
     ('R', 'R2', ('b', '0'), 'R_2'),
 ]
 marks = [
-    Note('a', at='R1.p', side='above'),
-    Note('b', at='R1.n', side='above'),
+    Note('R1.p', 'a', side='above'),
+    Note('R1.n', 'b', side='above'),
 ]
 draw(netlist, path="notes.svg", annotations=marks)
 ```
@@ -106,7 +106,7 @@ netlist = [
     ('C', 'C1', ('b', '0'), 'C_1'),
 ]
 sides = {'V1': 'left', 'R1': 'below', 'C1': 'right'}
-draw(netlist, path="sides.svg", label_sides=sides)
+draw(netlist, path="sides.svg", labels=sides)
 ```
 
 ## Colour and font

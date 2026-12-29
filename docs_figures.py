@@ -172,7 +172,7 @@ def coordinates() -> str:
     """Where a point is: x to the right, y down."""
     figure = Diagram(_RC, {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
                            'C1': '(3,0)-(3,3)', 'W1': '(0,3)-(3,3)'},
-                     label_sides={'C1': 'right'})
+                     labels={'C1': 'right'})
     marks = [arrow(-0.2, -1.15, 3.6, -1.15), say(3.85, -1.05, "x", GREY, 0.36),
              arrow(-1.35, -0.2, -1.35, 3.5), say(-1.35, 3.9, "y", GREY, 0.36),
              dot(0, 0, FIRST), dot(3, 0, FIRST), dot(0, 3, FIRST),
@@ -195,7 +195,7 @@ def nets() -> str:
     """Parts that share a node are connected there."""
     figure = Diagram(_RC, {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
                            'C1': '(3,0)-(3,3)', 'W1': '(0,3)-(3,3)'},
-                     label_sides={'V1': 'left'})
+                     labels={'V1': 'left'})
 
     def run(d, color):
         return (f'<path d="{d}" fill="none" stroke="{color}" '
@@ -368,7 +368,7 @@ def marks() -> str:
 
     def one(title, mark, line):
         return Panel(Diagram(net, at, annotations=[mark],
-                             label_sides={'V1': 'left'}), [line], [], title,
+                             labels={'V1': 'left'}), [line], [], title,
                      pad=(0.1, 0.1, 0.1, 0.1))
     return stack([
         compose([
@@ -379,8 +379,8 @@ def marks() -> str:
         compose([
             one("a mesh loop", Mesh((1.5, 1.5), 'i_1'),
                 "Mesh((1.5, 1.5), 'i_1')"),
-            one("a word", Note('a', at='R1.p', side='above'),
-                "Note('a', at='R1.p')")])])
+            one("a word", Note('R1.p', 'a', side='above'),
+                "Note('R1.p', 'a', side='above')")])])
 
 
 def upright() -> str:
@@ -435,10 +435,10 @@ def series() -> str:
           'R2': '(6,0)-(6,3)', 'W1': '(3,0)-(6,0)', 'W2': '(0,3)-(6,3)'}
     first = Diagram([v, ('R', 'R1', ('a', '0'), 'R_1')], {
         'V1': at['V1'], 'R1': at['R1'], 'W1': '(3,0)-(3,3)', 'W2': '(0,3)-(3,3)'},
-        label_sides={'V1': 'left'})
+        labels={'V1': 'left'})
     second = Diagram([v, r, c], {**{n: at[n] for n in ('V1', 'R1', 'C1')},
-                                 'W2': '(0,3)-(3,3)'}, label_sides={'V1': 'left'})
-    third = Diagram([v, r, c, load], at, label_sides={'V1': 'left'})
+                                 'W2': '(0,3)-(3,3)'}, labels={'V1': 'left'})
+    third = Diagram([v, r, c, load], at, labels={'V1': 'left'})
     steps = (first, second, third)
     pages = [f._page() for f in steps]
     sheet = tuple(pick(p[i] for p in pages)

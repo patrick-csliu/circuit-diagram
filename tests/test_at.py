@@ -144,7 +144,7 @@ def test_annotations_and_the_layout_view_take_it():
                            'RB': '(3,3)-(5,3)', 'V1': '(3,3)-(3,6)'},
                      parts=[NPN],
                      annotations=[Current('Q1~b', 'i_B'),
-                                  Note('x', at='(Q1.c,Q1.b)')])
+                                  Note('(Q1.c,Q1.b)', 'x')])
     assert figure.svg()
     view = figure.sketch()
     assert all(f'>{word}<' in view for word in ('Q1', 'b', 'c', 'e'))

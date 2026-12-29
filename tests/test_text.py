@@ -132,7 +132,7 @@ def test_voltage_annotation_adds_marks_and_a_label():
 
 def test_side_must_suit_the_orientation():
     c, p = one(seg='(0,0)-(3,0)')      # horizontal
-    with pytest.raises(ValueError, match="needs a vertical component"):
+    with pytest.raises(ValueError, match="X1 lies flat: use 'above' or 'below'"):
         build(c, p, annotations=[Voltage('X1', 'V_x', side='left')])
 
 
@@ -147,7 +147,7 @@ def test_reference_figure_test13_notation():
 
     c = parse(test13.netlist)
     p = place(test13.placement, c)
-    d = build(c, p, test13.label_sides, test13.annotations)
+    d = build(c, p, test13.labels, test13.annotations)
     # Eight component labels plus the two annotated voltages.
     assert len(d.labels) == 10
     assert len(d.overlay) == 6      # two voltages, three strokes each

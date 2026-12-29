@@ -191,7 +191,7 @@ draw([
     ('R',      'R1', ('b', '0'), 'R_1'),
 ], {
     'S1': '(0,0)-(0,3)', 'S2': '(0,0)-(3,0)', 'R1': '(3,0)-(3,3)',
-}, "signs.svg", parts=[source], label_sides={'S1': 'left'})
+}, "signs.svg", parts=[source], labels={'S1': 'left'})
 ```
 
 **In an SVG file**, put the marks in a group called `upright`. Each thing directly
@@ -368,7 +368,7 @@ placement = {
     'G1': '(Q1.e,6)',
 }
 draw(netlist, placement, "amplifier.svg", parts=[Part.load("npn.svg")],
-     label_sides={'V1': 'left'})
+     labels={'V1': 'left'})
 ```
 
 A figure with a three-pin part has to be placed in full. Automatic placement works

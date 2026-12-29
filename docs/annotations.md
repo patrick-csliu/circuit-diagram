@@ -14,7 +14,7 @@ draw(netlist, path="marked.svg", annotations=[
     Voltage('R1', 'v'),             # across R1
     Current('R1', 'i'),             # through R1
     Mesh((1.5, 1.5), 'i_1'),        # a loop round this point
-    Note('a', at='R1.p'),           # a word at the first end of R1
+    Note('R1.p', 'a'),           # a word at the first end of R1
 ])
 ```
 
@@ -40,8 +40,8 @@ draw(netlist, placement, "circuit.svg")
 ```
 
 ```python compare
-label_sides={'V1': 'left', 'R2': 'left'}
-label_sides={'R1': 'below'}
+labels={'V1': 'left', 'R2': 'left'}
+labels={'R1': 'below'}
 label_offsets={'R2': (0, -0.8)}
 ```
 
@@ -92,8 +92,8 @@ Both go at a point. `figure.show(grid=True)` shows the numbers.
 | `Mesh((1.5, 1.5), 'i_1')` | a loop round that point, clockwise |
 | `Mesh(..., direction='ccw')` | the other way |
 | `Mesh(..., radius=0.4)` | a smaller loop |
-| `Note('a', at='R1.p')` | a word at a part's end |
-| `Note('a', at=(3, 0), side='above')` | a word above a point |
+| `Note('R1.p', 'a')` | a word at a part's end |
+| `Note((3, 0), 'a', side='above')` | a word above a point |
 
 ## Coupled coils and transformers
 
@@ -111,7 +111,7 @@ netlist = [
     ('R', 'R1', ('b', 'c'),   'R_1'),
     ('K', 'M1', ('L1', 'L2'), 'M'),
 ]
-draw(netlist, path="coils.svg", label_sides={'V1': 'left'})
+draw(netlist, path="coils.svg", labels={'V1': 'left'})
 ```
 
 ```python compare

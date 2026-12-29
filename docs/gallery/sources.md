@@ -63,7 +63,7 @@ placement = {
     'A1': '(2,0)-(4,0)',
     'T2': '(4,0)',
 }
-draw(netlist, placement, "blocks.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "blocks.svg", labels={'T1': 'left'})
 ```
 
 ## A network box
@@ -88,5 +88,5 @@ placement = {
     'R2': '(7,0)-(7,3)',
     'W3': '(5,3)-(7,3)',
 }
-draw(netlist, placement, "box.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "box.svg", labels={'V1': 'left'})
 ```

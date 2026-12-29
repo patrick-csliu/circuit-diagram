@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from circuit_diagram import (Box, Current, Diagram, Mesh, Note, TextStyle,
+from circuit_diagram import (Box, Current, Diagram, Label, Mesh, Note, TextStyle,
                              Voltage)
 from circuit_diagram.style import BOX_GREY
 
@@ -32,7 +32,7 @@ CIRCUITS["book-1"] = dict(
         ('V', 'V1', ('a', 'b'), r'12\,\mathrm{V}'),
         ('R', 'R1', ('a', 'b'), r'2\,\mathrm{k\Omega}'),
     ],
-    label_sides={'V1': 'left',},
+    labels={'V1': 'left',},
     placement={
         'V1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)',
         'W_top': '(0,0)-(3,0)', 'W_bot': '(0,3)-(3,3)',
@@ -76,13 +76,13 @@ CIRCUITS["book-3"] = dict(
         'W_top': '(0,0)-(6,0)', 'W_bot': '(0,6)-(6,6)',
     },
     annotations=[
-        Current('R1', 'i_2(t)', at='p', side='right'),
-        Current('R2', 'i_3(t)', at='p', side='right'),
-        Current('R3', 'i_4(t)', at='n', toward='p', side='below'),
-        Current('V1', 'i_5(t)', at='n', toward='p', side='below'),
-        Current('R4', 'i_6(t)', at='p', side='right'),
-        Current('V2', 'i_7(t)', at='n', side='right'),
-        Current('R5', 'i_8(t)', at='n', toward='p', side='right'),
+        Current('R1', 'i_2(t)', spot='p', side='right'),
+        Current('R2', 'i_3(t)', spot='p', side='right'),
+        Current('R3', 'i_4(t)', spot='n', toward='p', side='below'),
+        Current('V1', 'i_5(t)', spot='n', toward='p', side='below'),
+        Current('R4', 'i_6(t)', spot='p', side='right'),
+        Current('V2', 'i_7(t)', spot='n', side='right'),
+        Current('R5', 'i_8(t)', spot='n', toward='p', side='right'),
     ],
 )
 
@@ -105,11 +105,11 @@ CIRCUITS["book-4"] = dict(
         'W_bot': '(0,6)-(6,6)',
     },
     annotations=[
-        Current('R1', 'i_1(t)', at='p', side='below'),
-        Current('R2', 'i_2(t)', at='n', side='below'),
-        Current('R3', 'i_3(t)', at='n', side='right'),
-        Current('R4', 'i_4(t)', at='n', side='right'),
-        Current('V1', 'i_5(t)', at='n', toward='p', side='right'),
+        Current('R1', 'i_1(t)', spot='p', side='below'),
+        Current('R2', 'i_2(t)', spot='n', side='below'),
+        Current('R3', 'i_3(t)', spot='n', side='right'),
+        Current('R4', 'i_4(t)', spot='n', side='right'),
+        Current('V1', 'i_5(t)', spot='n', toward='p', side='right'),
     ],
 )
 
@@ -134,7 +134,7 @@ CIRCUITS["book-5"] = dict(
         'R4': '(9,0)-(9,3)', 'R5': '(9,3)-(9,6)',
         'RN': '(3,6)-(0,6)', 'W1': '(3,6)-(9,6)'
     },
-    label_sides={'V1': 'left', 'R1': 'below', 'R2': 'below', 'R3': 'below',
+    labels={'V1': 'left', 'R1': 'below', 'R2': 'below', 'R3': 'below',
                  'R4': 'left', 'R5': 'left'},
     annotations=[
         Current('V1', 'i(t)', toward='p', side='left'),
@@ -167,11 +167,11 @@ CIRCUITS["book-6"] = dict(
         'P1': '(7,3)-(7,6)',
         'W_out_top': '(6,3)-(7,3)', 'W_out_bot': '(6,6)-(7,6)',
     },
-    label_sides={'R3': 'left'},
+    labels={'R3': 'left'},
     annotations=[Voltage('Is', 'V_1', side='left'),
                  Voltage('P1', 'V_o', side='right'),
-                 Current('R1', 'I_1', at='p', side='right'),
-                 Current('W_t2', 'I_2', at=3, side='above')],
+                 Current('R1', 'I_1', spot='p', side='right'),
+                 Current('W_t2', 'I_2', spot=3, side='above')],
 )
 
 # --- book-7: the same circuit, laid out differently ------------------------
@@ -193,11 +193,11 @@ CIRCUITS["book-7"] = dict(
         'P1': '(7,0)-(7,3)',
         'W_out_top': '(6,0)-(7,0)', 'W_out_bot': '(6,3)-(7,3)',
     },
-    label_sides={'Is': 'left', 'R1': 'left', 'R3': 'left'},
+    labels={'Is': 'left', 'R1': 'left', 'R3': 'left'},
     annotations=[Voltage('Is', 'V_1', side='right'),
                  Voltage('P1', 'V_o', side='right'),
-                 Current('R1', 'I_1', at='p', side='right'),
-                 Current('R2', 'I_2', at='p', side='above')],
+                 Current('R1', 'I_1', spot='p', side='right'),
+                 Current('R2', 'I_2', spot='p', side='above')],
 )
 
 # --- book-9: a source driving N resistors in parallel ------------------------
@@ -213,7 +213,7 @@ CIRCUITS["book-9"] = dict(
         W_top=f'(0,0)-({3*_N9},0)', W_bot=f'(0,3)-({3*_N9},3)',
     ),
     annotations=[Voltage('Is', 'v(t)', side='left')]
-                + [Current(f'R{i}', f'i_{i}(t)', at='p', side='right')
+                + [Current(f'R{i}', f'i_{i}(t)', spot='p', side='right')
                    for i in range(1, _N9 + 1)],
 )
 
@@ -242,20 +242,20 @@ CIRCUITS["book-10"] = dict(
         'Wz1': '(3,6)-(6,6)', 'Wz2': '(6,6)-(9,6)',
         'Rc': '(9,0)-(9,6)', 'R4k': '(0,6)-(3,6)',
     },
-    label_sides={'V1': 'left', 'Ra': 'right', 'Rb1': 'left', 'Rb2': 'right',
+    labels={'V1': 'left', 'Ra': 'right', 'Rb1': 'left', 'Rb2': 'right',
                  'Rc': 'right', 'R4k': 'below'},
     annotations=[
         Voltage('Ra', 'V_a', side='left'),
         # V_b is across the square, set in the middle of it.
-        Voltage('Rb1', 'V_b', side='right', offset=1.5, span='ends'),
-        Current('Rtop1', 'I_1', at='n', side='above'),
-        Current('Rtop2', 'I_5', at='n', side='above'),
-        Current('Ra', 'I_2', at='n', side='right'),
-        Current('Rb1', 'I_3', at='n', side='right'),
-        Current('Rb2', 'I_4', at='n', side='right'),
-        Note('x', at=(4.5, 0), side='above'),
-        Note('y', at=(4.25, 3), side='above'),
-        Note('z', at=(4.5, 6), side='below'),
+        Voltage('Rb1', 'V_b', side='right', distance=1.5, span='ends'),
+        Current('Rtop1', 'I_1', spot='n', side='above'),
+        Current('Rtop2', 'I_5', spot='n', side='above'),
+        Current('Ra', 'I_2', spot='n', side='right'),
+        Current('Rb1', 'I_3', spot='n', side='right'),
+        Current('Rb2', 'I_4', spot='n', side='right'),
+        Note((4.5, 0), 'x', side='above'),
+        Note((4.25, 3), 'y', side='above'),
+        Note((4.5, 6), 'z', side='below'),
     ],
 )
 
@@ -302,7 +302,7 @@ CIRCUITS["book-12"] = dict(
         'W_top': '(0,0)-(12,0)', 'W_bot': '(0,3)-(12,3)', 'T1': '(4,1.2)',
         'W_T': '(3,1.2)-(4,1.2)'
     },
-    label_sides={'R2k': 'left', 'R4k': 'left'},
+    labels={'R2k': 'left', 'R4k': 'left'},
     annotations=[Voltage('R4k', 'V_o', side='right'),
                 Voltage('P1', 'V_S', side='right', span='ends')],
 )
@@ -333,8 +333,8 @@ CIRCUITS["book-14"] = dict(
     },
     annotations=[
         Voltage('RVx', 'V_x', side='left'),
-        Current('RIx', 'I_x', at='n', side='right'),
-        Current('RIo', 'I_o', at='n', side='right'),
+        Current('RIx', 'I_x', spot='n', side='right'),
+        Current('RIo', 'I_o', spot='n', side='right'),
     ],
 )
 
@@ -408,8 +408,8 @@ CIRCUITS["book-31"] = dict(
         'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'L1': '(3,0)-(3,3)',
         'W_bot': '(3,3)-(0,3)',
     },
-    label_sides={'V1': 'left'},
-    annotations=[Current('R1', 'i(t)', at='p', side='above')],
+    labels={'V1': 'left'},
+    annotations=[Current('R1', 'i(t)', spot='p', side='above')],
 )
 
 # --- book-35: a source driving a labelled block ------------------------------
@@ -451,7 +451,7 @@ CIRCUITS["book-35"] = dict(
                  fill=BOX_GREY, depth=4.5,
                  style=TextStyle(font='dejavusans', italic=False)),
     },
-    label_sides={'V1': 'left'},
+    labels={'V1': 'left'},
     annotations=[Current('W_top', r'I_M\angle\theta_i', side='above')],
 )
 
@@ -473,9 +473,9 @@ CIRCUITS["book-36"] = dict(
         'W_top': '(0,0)-(9,0)', 'W_bot': '(0,3)-(9,3)',
     },
     annotations=[
-        Current('R1', r'\mathbf{I}_R', at='p', side='right'),
-        Current('L1', r'\mathbf{I}_L', at='p', side='right'),
-        Current('C1', r'\mathbf{I}_C', at='p', side='right'),
+        Current('R1', r'\mathbf{I}_R', spot='p', side='right'),
+        Current('L1', r'\mathbf{I}_L', spot='p', side='right'),
+        Current('C1', r'\mathbf{I}_C', spot='p', side='right'),
     ],
 )
 
@@ -523,9 +523,9 @@ CIRCUITS["book-39"] = dict(
         'P1': '(7,3)-(7,6)', 'Is4': '(6,0)-(6,3)', 'Rright': '(6,3)-(6,6)',
         'W_top': '(0,0)-(6,0)', 'W_bot': '(0,6)-(7,6)',
     },
-    label_sides={'Rright': 'left'},
+    labels={'Rright': 'left'},
     annotations=[Voltage('P1', 'V_o', side='right'),
-                 Current('Lj1', r'\mathbf{I}_x', at='n', side='right')],
+                 Current('Lj1', r'\mathbf{I}_x', spot='n', side='right')],
 )
 
 # --- book-15: 4mA + 2mA current sources, 2k/4k(x2)/6k resistors, port ------
@@ -552,7 +552,7 @@ CIRCUITS["book-15"] = dict(
     },
     # Keep the source and resistor labels out of the meshes, where the loop
     # labels go -- which is where the figure puts them too.
-    label_sides={'Is2': 'left', 'R4kh': 'below'},
+    labels={'Is2': 'left', 'R4kh': 'below'},
     annotations=[
         Voltage('P1', 'V_o', side='right', span='ends'),
         Mesh((1.5, 1.5), 'I_1'),
@@ -580,8 +580,7 @@ CIRCUITS["book-16"] = dict(
         'R1k_r': '(9,0)-(9,3)', 'V1': '(9,3)-(9,6)',
         'W_t': '(0,0)-(9,0)', 'W_g': '(0,6)-(9,6)',
     },
-    label_sides={'Rx': 'right', 'Rvo': 'right'},
-    label_offsets={'Vd': (0, -0.95)},
+    labels={'Rx': 'right', 'Rvo': 'right', 'Vd': Label(offset=(0, -0.95))},
     annotations=[
         Voltage('Rx', 'V_x', side='left'),
         Voltage('Rvo', 'V_o', side='left'),
@@ -619,7 +618,7 @@ CIRCUITS["book-17"] = dict(
     },
     # Component labels go on the far side from the mesh they sit beside, so
     # they do not land on the loop labels -- as the figure has them.
-    label_sides={'V12': 'left', 'Vd2': 'left', 'V6': 'left'},
+    labels={'V12': 'left', 'Vd2': 'left', 'V6': 'left'},
     annotations=[
         Voltage('RVx', 'V_x', side='left'),
         Mesh((2.25, 1.5), 'I_1'), Mesh((6.75, 1.5), 'I_2'),
@@ -647,8 +646,8 @@ CIRCUITS["book-21"] = dict(
         'W_a': '(3,0)-(4.5,0)', 'Ta': '(4.5,0)',
         'W_b': '(3,3)-(4.5,3)', 'Tb': '(4.5,3)',
     },
-    label_sides={'Ta': 'right', 'Tb': 'right'},
-    annotations=[Current('R2', 'I_x', at='p', side='left')],
+    labels={'Ta': 'right', 'Tb': 'right'},
+    annotations=[Current('R2', 'I_x', spot='p', side='left')],
     source="test21.jpg",
     note="Ix is drawn as the usual small black triangle; the figure gives it a "
          "long blue shaft, which is a second arrow style not implemented",
@@ -673,7 +672,7 @@ CIRCUITS["book-22"] = dict(
         'W_top': '(9,0)-(12,0)', 'W_bot': '(0,3)-(12,3)',
     },
     annotations=[Voltage('P1', 'V_o', side='right'),
-                 Current('R2k_b', 'I_x', at='n', side='right')],
+                 Current('R2k_b', 'I_x', spot='n', side='right')],
     source="test22.jpg",
     note="point markers A/B omitted",
 )
@@ -770,7 +769,7 @@ CIRCUITS["book-28"] = dict(
         'W_12down': '(6,-3)-(6,0)',
         'W_bot': '(0,3)-(9,3)',
     },
-    label_sides={'R4': 'below'},
+    labels={'R4': 'below'},
     annotations=[Voltage('R4', 'v(t)', side='above')],
     source="test28.jpg",
     note="the switch is always drawn open; it closes at t=0",
@@ -825,8 +824,8 @@ CIRCUITS["book-40"] = dict(
     annotations=[
         Voltage('C1', 'v_C(0)', side='left'),
         Voltage('P1', 'v(t)', side='right'),
-        Current('R1', 'i(t)', at='n', side='above'),
-        Current('L1', 'i_L(0)', at='n', side='below'),
+        Current('R1', 'i(t)', spot='n', side='above'),
+        Current('L1', 'i_L(0)', spot='n', side='below'),
     ],
     source="test40.jpg",
     note=(
@@ -859,7 +858,7 @@ CIRCUITS["book-13"] = dict(
         'G1': '(6,6)-(6,6.8)',
         'W_top': '(0,0)-(9,0)', 'W_bot': '(0,6)-(9,6)',
     },
-    label_sides={
+    labels={
         'I1': 'left', 'E1': 'right', 'R1': 'right', 'R2': 'left',
         'I2': 'right', 'R3': 'below', 'R4': 'right', 'V1': 'right',
     },
@@ -909,11 +908,9 @@ def figure(name: str) -> Diagram:
     entry = CIRCUITS[name]
     return Diagram(entry["netlist"], entry["placement"],
                    title=name.replace("-", " "),
-                   label_sides=entry.get("label_sides"),
+                   labels=entry.get("labels"),
                    annotations=entry.get("annotations", ()),
                    text=entry.get("text"),
-                   label_styles=entry.get("label_styles"),
-                   label_offsets=entry.get("label_offsets"),
                    component_scale=entry.get("component_scale", 1.0))
 
 

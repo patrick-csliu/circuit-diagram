@@ -76,7 +76,7 @@ def jpa():
     from sample_circuits import jpa as mod
     circuit = parse(mod.netlist)
     placed = place(mod.placement, circuit)
-    return mod, circuit, build(circuit, placed, mod.label_sides)
+    return mod, circuit, build(circuit, placed, mod.labels)
 
 
 def test_jpa_topology_matches_the_solver_netlist(jpa):

@@ -31,7 +31,7 @@ placement = {
 
 figure = Diagram(netlist, placement,
                  title="Dependent source circuit",
-                 label_sides={'I1': 'left', 'R2': 'left', 'R3': 'below'},
+                 labels={'I1': 'left', 'R2': 'left', 'R3': 'below'},
                  annotations=[Voltage('R1', 'V_x', side='left'),
                               Voltage('R2', 'V_o', side='right')])
 

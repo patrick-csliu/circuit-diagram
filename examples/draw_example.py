@@ -31,7 +31,7 @@ placement = {
     'W_bot': '(0,6)-(9,6)',
 }
 
-label_sides = {'I1': 'left', 'R2': 'left', 'R3': 'below'}
+labels = {'I1': 'left', 'R2': 'left', 'R3': 'below'}
 
 annotations = [
     Voltage('R1', 'V_x', side='left'),
@@ -45,5 +45,5 @@ draw(netlist, placement,
      path=out / "circuit.svg",
      schematic_path=out / "circuit.schematic.json",
      title="Dependent source circuit",
-     label_sides=label_sides,
+     labels=labels,
      annotations=annotations)

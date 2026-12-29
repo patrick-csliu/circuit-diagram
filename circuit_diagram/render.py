@@ -117,7 +117,7 @@ def page(circuit: Circuit, placements: dict[str, Placement], drawing: Drawing,
 def to_svg(circuit: Circuit, placements: dict[str, Placement],
            scale: float = SCALE, title: str | None = None,
            validate: bool = True, background: str | None = "#ffffff",
-           label_sides: dict[str, str] | None = None,
+           labels: dict | None = None,
            annotations=(), grid: float | None = None,
            sheet: tuple[float, float, float, float] | None = None,
            **dress) -> str:
@@ -136,15 +136,15 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     ``sheet`` is the corners of the page, for one larger than the figure takes
     (:func:`page`).
 
-    ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
-    ``label_offsets``, ``boxes`` and ``crossing``.
+    ``dress`` is passed on to ``layout.build``: ``text``, ``boxes`` and
+    ``crossing``.
     """
     background = background or None
     check_color(background, "background")
     if validate:
         check(circuit, placements, dress.get("boxes"))
 
-    drawing: Drawing = build(circuit, placements, label_sides, annotations,
+    drawing: Drawing = build(circuit, placements, labels, annotations,
                              **dress)
     if drawing.crowded:
         import warnings

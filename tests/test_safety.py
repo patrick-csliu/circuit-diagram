@@ -56,7 +56,7 @@ def test_a_part_file_cannot_bring_a_script():
 def test_names_and_titles_are_only_text(name):
     net = [('R', name, ('a', 'b'), 'R')]
     figure = Diagram(net, {name: '(0,0)-(3,0)'}, title=name,
-                     annotations=[Note('n', at='(1,1)')])
+                     annotations=[Note('(1,1)', 'n')])
     for svg in (figure.svg(), figure.sketch()):
         tree = ElementTree.fromstring(svg)              # well formed
         assert all('onload' not in e.attrib and not e.tag.endswith('script')

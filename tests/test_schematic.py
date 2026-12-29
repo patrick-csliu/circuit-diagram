@@ -18,8 +18,8 @@ JPA = [('port', 'P1', ('1', '0'), 'P'), ('R', 'R1', ('1', '0'), 'R'),
 
 @pytest.fixture
 def figure():
-    return Diagram(JPA, title="JPA", label_sides={'R1': 'left'},
-                   annotations=[Voltage('R1', 'v_1', 'left')])
+    return Diagram(JPA, title="JPA", labels={'R1': 'left'},
+                   annotations=[Voltage('R1', 'v_1', side='left')])
 
 
 # --- the round trip ---------------------------------------------------------
@@ -31,8 +31,8 @@ def test_a_schematic_reloads_as_what_was_written(tmp_path, figure):
     assert back["placement"] == written["placement"]
     assert back["netlist"] == written["netlist"]
     assert back["title"] == "JPA"
-    assert back["label_sides"] == {'R1': 'left'}
-    assert back["annotations"] == (Voltage('R1', 'v_1', 'left'),)
+    assert back["labels"] == {'R1': 'left'}
+    assert back["annotations"] == (Voltage('R1', 'v_1', side='left'),)
 
 
 def test_drawing_from_the_file_matches_drawing_directly(tmp_path, figure):
@@ -109,8 +109,8 @@ def test_a_netlist_alone_becomes_a_file(tmp_path):
 def test_placement_may_be_a_path_instead_of_a_mapping(tmp_path, figure):
     path = tmp_path / "f.json"
     figure.save_schematic(path)
-    by_file = Diagram(JPA, path, title="JPA", label_sides={'R1': 'left'},
-                      annotations=[Voltage('R1', 'v_1', 'left')])
+    by_file = Diagram(JPA, path, title="JPA", labels={'R1': 'left'},
+                      annotations=[Voltage('R1', 'v_1', side='left')])
     assert by_file.svg() == figure.svg()
     assert not by_file.auto, "a file is a placement, so nothing is solved"
 
@@ -182,8 +182,8 @@ def test_a_field_the_kind_does_not_have_is_refused(tmp_path, figure):
     Mesh((1.5, 2.0), 'I_1'),
     Mesh((1.5, 2.0), 'I_2', direction='ccw', radius=0.8),
     Current('R1', 'i'),
-    Current('R1', 'i_2', at='p', toward='p', side='left'),
-    Current('W_top', 'I', at=3),
+    Current('R1', 'i_2', spot='p', toward='p', side='left'),
+    Current('W_top', 'I', spot=3),
 ])
 def test_every_annotation_kind_survives_the_round_trip(tmp_path, figure, note):
     path = tmp_path / "f.json"
@@ -226,7 +226,7 @@ def test_what_load_schematic_returns_can_be_edited_and_drawn(tmp_path):
         text=TextStyle(font='cm'),
         annotations=[Voltage('R1', 'v', side='left')]).save_schematic(path)
     parts = load_schematic(path)
-    parts["label_sides"] = {'V1': 'left'}
+    parts["labels"] = {'V1': 'left'}
     again = draw_schematic(parts)
     assert again.problems() == []
     assert again.text == TextStyle(font='cm')

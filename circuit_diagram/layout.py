@@ -20,10 +20,7 @@ from .place import EPS, Placement, Point, did_you_mean, is_wire
 from .style import (BLACK, BODY_LENGTH, BOX_TEXT_PAD, CORNER_RADIUS,
                     LABEL_GAP, LABEL_SIZE, STROKE)
 from .symbols import Primitive, across_half, lead_stop
-from .text import DEFAULT_TEXT, LabelError, TextStyle, resolve, typeset
-
-#: Which way a label sits relative to its component, in figure coordinates.
-SIDES = ("left", "right", "above", "below")
+from .text import DEFAULT_TEXT, Label, LabelError, TextStyle, resolve, typeset
 
 #: The edge a multi-line label's lines line up on, per side: the one facing the
 #: component, so the block grows away from the symbol rather than across it.
@@ -88,7 +85,7 @@ class Crowded:
                "has no clear space beside it, so it" if self.side else "")
         return (f"the label of {self.name} {why + ' ' if why else ''}is drawn "
                 f"over {self.over}. "
-                + ("Shorten it, or move it with label_sides or label_offsets"
+                + ("Shorten it, or move it with labels="
                    if self.side else "Give it another side or an offset, or "
                    "shorten it"))
 
@@ -209,7 +206,7 @@ def place_inside(comp: Component, placement: Placement,
     """Typeset a ``square``'s label upright and centred inside the box.
 
     A box's label is its content -- a transfer function, a block name -- so it
-    goes in the box rather than beside it, and ``label_sides`` does not apply.
+    goes in the box rather than beside it, and has no side.
     """
     size = style.size
     label = _set(comp.label, style, size, "center")
@@ -236,9 +233,6 @@ def place_label(comp: Component, placement: Placement, side: str,
                 style: TextStyle = DEFAULT_TEXT,
                 gap: float = LABEL_GAP) -> PlacedText | None:
     """Typeset a component's label and position it clear of the symbol."""
-    if side not in SIDES:
-        raise ValueError(
-            f"{comp.name}: label side {side!r} must be one of {', '.join(SIDES)}")
     # A label's lines stack flush on the edge facing the component, so a label
     # to its right reads left-aligned and one above it reads centred.
     label = _set(comp.label, style, style.size, _ALIGN_FOR_SIDE[side])
@@ -289,22 +283,28 @@ def _add_annotations(drawing: Drawing, annotations,
                      placements: dict[str, Placement],
                      circuit: Circuit,
                      text: TextStyle | None = None,
-                     names: set | None = None) -> list[PlacedText]:
+                     taken: dict[str, str] | None = None,
+                     by_hand: set | None = None) -> list[PlacedText]:
     """Ask each annotation for its geometry and put it on the drawing.
 
     Every kind answers with a :class:`~circuit_diagram.annotate.Mark`, so this
     knows nothing about what any of them look like -- a new kind needs no change
     here. Strokes and ink boxes go straight on; the labels are returned, so the
-    caller decides the order they are written in. ``names`` is given what each
-    label is called, whether or not it says anything.
+    caller decides the order they are written in. ``taken`` is the side each
+    part's own label is on, and ``by_hand`` is given the name of every label that
+    was moved by hand.
     """
     from .annotate import Mark
 
+    by_hand = set() if by_hand is None else by_hand
     labels: list[PlacedText] = []
     for index, ann in enumerate(annotations):
         draw = getattr(ann, "draw", None)
         if draw is None:
             raise TypeError(f"unsupported annotation {type(ann).__name__}")
+        settled = getattr(ann, "_clear_of", None)
+        if settled is not None:
+            draw = settled(placements, taken or {}).draw
         mark = draw(placements, circuit, text)
         if not isinstance(mark, Mark):
             raise TypeError(
@@ -318,14 +318,15 @@ def _add_annotations(drawing: Drawing, annotations,
             align = _ALIGN_FOR_SIDE.get(part.side, "center")
             label = _set(part.label, style, style.size, align)
             name = part.name or f"{type(ann).__name__.lower()}-{index}"
-            if names is not None:
-                names.add(name)
             if not label.empty:
                 x, y = _anchor(label, part.at, part.side)
-                labels.append(PlacedText(
-                    name, label.d, x, y, style.color,
-                    bx=x + label.x0, by=y + label.y0,
-                    bw=label.width, bh=label.height))
+                put = PlacedText(name, label.d, x, y, style.color,
+                                 bx=x + label.x0, by=y + label.y0,
+                                 bw=label.width, bh=label.height)
+                if part.offset is not None:
+                    put = _moved(put, *_shift(name, part.offset))
+                    by_hand.add(name)
+                labels.append(put)
     return labels
 
 
@@ -475,6 +476,18 @@ def _body_box(comp: Component, placement: Placement) -> Box_:
             xs.append(cx + ux * a - uy * c)
             ys.append(cy + uy * a + ux * c)
     return min(xs), min(ys), max(xs), max(ys)
+
+
+def _shift(name: str, offset) -> tuple[float, float]:
+    """An offset given by hand, checked."""
+    try:
+        dx, dy = (float(v) for v in offset)
+        if math.isfinite(dx) and math.isfinite(dy):
+            return dx, dy
+    except (TypeError, ValueError):
+        pass
+    raise ValueError(f"{name}: a label's offset is how far it moves right and "
+                     f"down, as offset=(0.2, -0.3), not {offset!r}")
 
 
 def _moved(text: PlacedText, dx: float, dy: float) -> PlacedText:
@@ -636,17 +649,15 @@ def _draw_box(name: str, box, text: TextStyle | None,
 
 
 def build(circuit: Circuit, placements: dict[str, Placement],
-          label_sides: dict[str, str] | None = None,
+          labels: dict[str, str | Label] | None = None,
           annotations=(), corner_radius: float = CORNER_RADIUS, *,
           text: TextStyle | None = None,
-          label_styles: dict[str, TextStyle] | None = None,
-          label_offsets: dict[str, tuple[float, float]] | None = None,
           boxes: dict | None = None, crossing: str = "plain") -> Drawing:
     """Turn a validated placement into positioned primitives.
 
-    ``label_sides`` overrides where individual labels sit; anything unnamed
-    falls back to :func:`default_side`. ``annotations`` are anchored by
-    component name.
+    ``labels`` says how single parts' labels are placed and set, as a side or a
+    :class:`~circuit_diagram.text.Label`; anything unnamed falls back to
+    :func:`default_side`. ``annotations`` are anchored by component name.
 
     ``corner_radius`` is **not a caller's choice** -- corner rounding is part
     of the art and ``style.CORNER_RADIUS`` is its one correct value. The
@@ -654,17 +665,21 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     exercise the fillet math at radii a real figure never uses. Nothing
     user-facing passes it, and there is no "off".
 
-    ``text`` is the figure's text style and ``label_styles`` overrides it per
-    component. A component label that lands on another label, an annotation
-    or a neighbour's symbol slides along its component until it is clear;
-    ``label_offsets`` moves any label by hand instead, by its name. ``boxes``
+    ``text`` is the figure's text style, under a label's own. A component label
+    that lands on another label, an annotation or a neighbour's symbol slides
+    along its component until it is clear; one with an ``offset`` is moved by
+    hand instead. ``boxes``
     are network boxes, drawn over the wires that end on them. ``crossing`` is how
     two wires that cross unjoined are drawn: see :mod:`.crossings`.
     """
     crossings.check_crossing(crossing)
-    label_sides = label_sides or {}
-    label_styles = label_styles or {}
-    label_offsets = label_offsets or {}
+    asked = {n: Label.of(n, v) for n, v in (labels or {}).items()}
+    label_sides = {n: v.side for n, v in asked.items() if v.side is not None}
+    known = {*circuit.components, *placements, *(boxes or {})}
+    for name in asked:
+        if name not in known:
+            raise ValueError(f"labels names {name!r}, which is not in the "
+                             f"figure{did_you_mean(name, known)}")
     drawing = Drawing()
 
     # A grey port's run-out may split a wire where it meets the circuit, so
@@ -688,7 +703,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     wires: list[Placed] = []
     bodies: list[Placed] = []
     component_labels: list[tuple[PlacedText, str, Placement, bool]] = []
-    from .annotate import coil_facing, coil_label_sides
+    from .annotate import check_side, coil_facing, coil_label_sides
     facing = coil_facing(circuit, placements)
     coil_sides = coil_label_sides(circuit, placements, facing)
     # The same label on a coupled coil's other side, for when the coupling's
@@ -736,7 +751,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 name, list(prims), mx, my, math.degrees(placement.angle)))
 
         if comp is not None and comp.label:
-            style = resolve(text, label_styles.get(name))
+            style = resolve(text, asked[name].style if name in asked else None)
             try:
                 _set(comp.label, style, style.size, "left")
             except LabelError as error:
@@ -747,6 +762,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
             else:
                 side = label_sides.get(
                     name, coil_sides.get(name, default_side(placement, comp)))
+                if name in label_sides:
+                    check_side(name, placement, side)
                 if name in coil_sides and name not in label_sides:
                     turned[name] = place_label(comp, placement,
                                                _OPPOSITE[side], style)
@@ -793,9 +810,9 @@ def build(circuit: Circuit, placements: dict[str, Placement],
         if p.key() not in terminals:
             drawing.dots.append(symbols.node_dot(p.x, p.y))
 
-    known = {*circuit.components, *placements, *(boxes or {})}
+    by_hand = {n for n, v in asked.items() if v.offset is not None}
     note_labels = _add_annotations(drawing, annotations, placements, circuit,
-                                   text, known)
+                                   text, label_side, by_hand)
 
     # Component labels go last, around everything that cannot move: the
     # annotations, the box labels, and every symbol but their own.
@@ -826,8 +843,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 return n if n in circuit.components else "a wire"
         return None
     for placed, name, placement, fixed in component_labels:
-        if name in label_offsets:
-            placed = _moved(placed, *label_offsets[name])
+        if name in by_hand:
+            placed = _moved(placed, *_shift(name, asked[name].offset))
         elif not fixed:
             others = [b for n, b in bodies_at.items() if n != name]
             if name in turned:
@@ -850,9 +867,10 @@ def build(circuit: Circuit, placements: dict[str, Placement],
 
     for group in (box_labels, note_labels):
         for label in group:
-            if label.name in label_offsets:
-                label = _moved(label, *label_offsets[label.name])
-            elif group is note_labels:
+            if group is box_labels and label.name in by_hand:
+                label = _moved(label, *_shift(label.name,
+                                              asked[label.name].offset))
+            elif group is note_labels and label.name not in by_hand:
                 # An annotation stays where it was asked for, and says so
                 # when that is on top of a symbol or another label.
                 own = label.name.rsplit("-", 1)[0]
@@ -863,13 +881,6 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                     crowded.append(Crowded(label.name, over, label.bounds()))
             settled.append(label)
     drawing.labels = settled
-    for what, given in (("label_sides", label_sides),
-                        ("label_styles", label_styles),
-                        ("label_offsets", label_offsets)):
-        for name in given:
-            if name not in known:
-                raise ValueError(f"{what} names {name!r}, which is not in the "
-                                 f"figure{did_you_mean(name, known)}")
     return drawing
 
 

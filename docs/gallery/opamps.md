@@ -25,7 +25,7 @@ placement = {
     'W1': '(1,2)-(3,2)',
     'W2': '(3,2)-(3,1)',
 }
-draw(netlist, placement, "follower.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "follower.svg", labels={'T1': 'left'})
 ```
 
 ## Inverting amplifier
@@ -52,7 +52,7 @@ placement = {
     'T2': '(6,2)',
     'G1': '(3,3)',
 }
-draw(netlist, placement, "inverting.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "inverting.svg", labels={'T1': 'left'})
 ```
 
 ## Non-inverting amplifier
@@ -77,7 +77,7 @@ placement = {
     'R1': '(2,3)-(2,5)',
     'G1': 'R1.n',
 }
-draw(netlist, placement, "non-inverting.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "non-inverting.svg", labels={'T1': 'left'})
 ```
 
 ## Integrator
@@ -104,7 +104,7 @@ placement = {
     'T2': '(6,2)',
     'G1': '(3,3)',
 }
-draw(netlist, placement, "integrator.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "integrator.svg", labels={'T1': 'left'})
 ```
 
 ## Summing amplifier
@@ -137,7 +137,7 @@ placement = {
     'G1': '(4,3)',
 }
 draw(netlist, placement, "summing.svg",
-     label_sides={'T1': 'left', 'T2': 'left'})
+     labels={'T1': 'left', 'T2': 'left'})
 ```
 
 ## Power supplies
@@ -161,9 +161,9 @@ placement = {
     'T3': '(4,2)',
 }
 marks = [
-    Note('V_{CC}', at='(U1.cc,0)', side='above'),
-    Note('V_{EE}', at='(U1.ee,4)', side='below'),
+    Note('(U1.cc,0)', 'V_{CC}', side='above'),
+    Note('(U1.ee,4)', 'V_{EE}', side='below'),
 ]
 draw(netlist, placement, "supplies.svg", annotations=marks,
-     label_sides={'T1': 'left', 'T2': 'left'})
+     labels={'T1': 'left', 'T2': 'left'})
 ```

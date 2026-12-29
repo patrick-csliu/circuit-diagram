@@ -17,7 +17,7 @@ another is a new class here and one line in the table at the bottom --
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, replace
 
 from .place import EPS, Placement, did_you_mean
 from .style import (ANNOTATION_STROKE, BLACK, BODY_LENGTH, CORE_GAP,
@@ -42,6 +42,11 @@ POLARITY_ACROSS = 0.52
 #: the terminals. test12 puts V_S's + and - about 32 px from its port rings'
 #: centres against a 75.3 px grid unit.
 POLARITY_ENDS_INSET = 0.43
+
+#: The sides a label can take beside a part.
+SIDES = ("left", "right", "above", "below")
+_OPPOSITE = {"left": "right", "right": "left",
+             "above": "below", "below": "above"}
 
 #: The spans a Voltage mark can take.
 SPANS = ("body", "ends")
@@ -70,6 +75,9 @@ class Mark:
     boxes: list = field(default_factory=list)
     #: How the label is set, already resolved over the figure's own style.
     style: object = None
+    #: How far the label is moved by hand, ``(dx, dy)`` in grid units. One that
+    #: is stays there, whatever is in the way.
+    offset: tuple[float, float] | None = None
     #: More of the same annotation, for one with a second label.
     also: tuple = ()
 
@@ -90,6 +98,84 @@ class AnnotationError(ValueError, KeyError):
     __str__ = Exception.__str__             # a KeyError would put it in quotes
 
 
+def _by_name(first: str, second: str, example: str, **renamed: str):
+    """A mark's class decorator: its first two arguments are written in order,
+    every option by name. ``renamed`` maps an option's old name to what to
+    write now."""
+    def wrap(cls):
+        plain = cls.__init__
+
+        def __init__(self, *args, **options):
+            for old, now in renamed.items():
+                if old in options:
+                    raise TypeError(f"{cls.__name__} has no {old!r}: write {now}")
+            lead = next(iter(cls.__dataclass_fields__))
+            if args and lead in options:
+                raise TypeError(f"{cls.__name__} takes {first} first and then "
+                                f"{second}, as {example}")
+            if len(args) > 2:
+                raise TypeError(
+                    f"{cls.__name__} takes {first} and {second}, and then every "
+                    f"option by its name, as {example}")
+            plain(self, *args, **options)
+
+        __init__.__doc__ = plain.__doc__
+        __init__.__wrapped__ = plain            # what help() shows
+        cls.__init__ = __init__
+        return cls
+    return wrap
+
+
+def check_side(name: str, placement: Placement | None, side: str) -> None:
+    """Raise :class:`ValueError` unless ``side`` is one beside this part.
+
+    The one rule every label has, a part's own and a mark's: beside an upright
+    part are its left and its right, beside a flat one above and below it. A
+    slanted one, and one that is not placed along a line, has all four.
+    """
+    if side not in SIDES:
+        raise ValueError(f"{name}: side {side!r} must be one of "
+                         f"{', '.join(SIDES)}")
+    if placement is None or placement.spec is not None or placement.is_point \
+            or placement.hung:
+        return
+    dx, dy = placement.end - placement.start
+    if abs(dx) > EPS and abs(dy) > EPS:
+        return
+    upright = abs(dy) > EPS
+    if upright != (side in ("left", "right")):
+        how, sides = (("stands upright", "'left' or 'right'") if upright
+                      else ("lies flat", "'above' or 'below'"))
+        raise ValueError(f"{name} {how}: use {sides}, not {side!r}")
+
+
+def beside(name: str, placement: Placement, side: str | None,
+           taken: dict[str, str]) -> str:
+    """The side a mark's label takes: the one asked for, or else the one the
+    part's own label (``taken``) leaves free."""
+    if side is not None:
+        check_side(name, placement, side)
+        return side
+    dx, dy = placement.end - placement.start
+    free = _OPPOSITE.get(taken.get(name))
+    if free is not None and (free in ("left", "right")) == (abs(dy) >= abs(dx)):
+        return free
+    return _clear_side(placement)
+
+
+def _pin(comp, name, what: str, segment: str) -> int:
+    """Which end of a two-pin part, 0 or 1, a pin's name means: one of its own
+    names, or ``"p"`` for the first and ``"n"`` for the second."""
+    own = comp.type.pins[:2] if comp is not None else ()
+    if name in own:
+        return own.index(name)
+    if name in ("p", "n"):
+        return ("p", "n").index(name)
+    known = dict.fromkeys((*own, "p", "n"))
+    raise ValueError(f"{what} {name!r}: {segment!r} has no pin {name!r}; its "
+                     f"pins are {', '.join(repr(k) for k in known)}")
+
+
 def _placement_of(name: str, placements: dict[str, Placement],
                   kind: str) -> Placement:
     placement = placements.get(name)
@@ -104,6 +190,7 @@ def _placement_of(name: str, placements: dict[str, Placement],
     return placement
 
 
+@_by_name("the part", "the label", "Voltage('R1', 'v', side='above')")
 @dataclass(frozen=True)
 class Voltage:
     """A voltage across a component, with its ``+`` and ``−`` marks.
@@ -115,18 +202,33 @@ class Voltage:
 
     component: str
     label: str
-    side: str = "left"
+    _: KW_ONLY
+    #: ``"left"`` or ``"right"`` of an upright part, ``"above"`` or ``"below"`` a
+    #: flat one. ``None`` is the side its own label leaves free.
+    side: str | None = None
     #: ``"body"`` puts the marks either side of the symbol; ``"ends"`` puts
     #: them almost on the segment's terminals, as test12 draws V_S.
     span: str = "body"
-    style: object = None
     #: How far the column of marks sits from the component's centreline,
     #: toward ``side``, in grid units. Left unset it is worked out: clear of
     #: the symbol, or -- on a port -- right on the line through its rings. Set
     #: it to put the column anywhere else, as test10 centres V_b in a square.
-    offset: float | None = None
-    #: The pin the ``+`` goes at: ``"p"``, the first (the default), or ``"n"``.
+    distance: float | None = None
+    #: The pin the ``+`` goes at: ``"p"``, the first (the default), or ``"n"``,
+    #: or a pin's own name.
     plus: str = "p"
+    #: Moves the label by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle`` for the label.
+    style: object = None
+
+    def _clear_of(self, placements, taken):
+        """This mark with its side settled: see :func:`beside`."""
+        placement = _placement_of(self.component, placements, "voltage")
+        if placement.spec is not None:
+            return self                             # refused when it is drawn
+        return replace(self, side=beside(self.component, placement, self.side,
+                                         taken))
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import across_half
@@ -135,10 +237,15 @@ class Voltage:
         if self.span not in SPANS:
             raise ValueError(
                 f"voltage span {self.span!r} must be one of {', '.join(SPANS)}")
-        if self.plus not in ("p", "n"):
-            raise ValueError(
-                f"voltage plus {self.plus!r} must be 'p' or 'n'")
         placement = _placement_of(self.component, placements, "voltage")
+        comp = circuit.components.get(self.component)
+        if placement.spec is not None:
+            raise ValueError(
+                f"{self.component} has {len(comp.connected_pins)} pins, so a "
+                f"voltage across it does not say between which two. Put a port "
+                f"between the two nodes, and mark that")
+        second = _pin(comp, self.plus, "voltage plus", self.component) == 1
+        side = beside(self.component, placement, self.side, {})
         style = _style_of(self, text)
 
         # Keep the column of marks clear of the component's own ink: a source's
@@ -148,11 +255,10 @@ class Voltage:
         label = typeset(self.label, style.size, font=style.font,
                         italic=style.italic)
         arm = GLYPH_WIDTH * BODY_LENGTH / 2.0
-        upright = self.side in ("left", "right")
+        upright = side in ("left", "right")
         half_label = (label.width if upright else label.height) / 2.0
-        comp = circuit.components.get(self.component)
-        if self.offset is not None:
-            across = self.offset
+        if self.distance is not None:
+            across = self.distance
         elif (comp is not None and comp.type.open_terminal
               and len(comp.type.pins) == 2):
             # A port has nothing drawn between its rings, and the book sets
@@ -167,12 +273,13 @@ class Voltage:
         along = POLARITY_ALONG * BODY_LENGTH
         if self.span == "ends":
             along = max(along, placement.length / 2.0 - POLARITY_ENDS_INSET)
-        plus, minus, at = marks(placement, self.side, along, across)
-        if self.plus == "n":
+        plus, minus, at = marks(placement, side, along, across)
+        if second:
             plus, minus = minus, plus
         return Mark(glyphs(plus, minus), self.label, at,
                     name=f"{self.component}-v",
-                    boxes=[_box(*plus, arm), _box(*minus, arm)], style=style)
+                    boxes=[_box(*plus, arm), _box(*minus, arm)], style=style,
+                    offset=self.offset)
 
 
 def _axes(placement: Placement, side: str) -> tuple[tuple[float, float],
@@ -182,22 +289,8 @@ def _axes(placement: Placement, side: str) -> tuple[tuple[float, float],
     length = math.hypot(dx, dy)
     u = (dx / length, dy / length)
 
-    vertical = abs(dy) >= abs(dx)
-    if side in ("left", "right"):
-        if not vertical:
-            raise ValueError(
-                f"side {side!r} needs a vertical component; use 'above' or "
-                f"'below' for a horizontal one")
-        v = (-1.0, 0.0) if side == "left" else (1.0, 0.0)
-    elif side in ("above", "below"):
-        if vertical:
-            raise ValueError(
-                f"side {side!r} needs a horizontal component; use 'left' or "
-                f"'right' for a vertical one")
-        v = (0.0, -1.0) if side == "above" else (0.0, 1.0)
-    else:
-        raise ValueError(f"unknown side {side!r}")
-    return u, v
+    check_side(placement.name, placement, side)
+    return u, _side_vector(side)
 
 
 def marks(placement: Placement, side: str, along: float | None = None,
@@ -236,6 +329,7 @@ def glyphs(plus_xy, minus_xy, color: str = BLACK):
     ]
 
 
+@_by_name("the centre", "the label", "Mesh((1.5, 1.5), 'i_1', radius=0.5)")
 @dataclass(frozen=True)
 class Mesh:
     """A mesh current: a circular arrow with its label inside.
@@ -245,10 +339,16 @@ class Mesh:
     ``"cw"`` or ``"ccw"``; ``radius`` defaults to the measured art size.
     """
 
-    centre: tuple[float, float]
+    centre: tuple[float, float] | str
     label: str
+    _: KW_ONLY
+    #: ``"cw"``, clockwise, or ``"ccw"``.
     direction: str = "cw"
+    #: The loop's radius in grid units.
     radius: float | None = None
+    #: Moves the label by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle`` for the label.
     style: object = None
 
     def draw(self, placements, circuit, text=None) -> Mark:
@@ -262,7 +362,7 @@ class Mesh:
         loop = mesh_loop(cx, cy, radius, MESH, self.direction == "cw")
         return Mark([loop], self.label, (cx, cy),
                     boxes=[_box(cx, cy, radius)],
-                    style=_style_of(self, text))
+                    style=_style_of(self, text), offset=self.offset)
 
 
 #: Where along a segment a current arrow may sit. ``1``/``2``/``3`` are places
@@ -278,6 +378,8 @@ CURRENT_SPOTS = (1, 2, 3, "p", "n")
 CURRENT_INSET = 2.0 * CURRENT_MARK_LENGTH
 
 
+@_by_name("the part or wire", "the label", "Current('R1', 'i', spot=1)",
+          at="spot=")
 @dataclass(frozen=True)
 class Current:
     """A current's direction along a segment: a small filled triangle.
@@ -292,7 +394,10 @@ class Current:
     and a mark on it that pointed the other way would contradict it. So there
     the arrow runs toward ``p`` unless told otherwise.
 
-    ``at`` picks the spot (see :data:`CURRENT_SPOTS`): ``1`` is always toward
+    On a part with three or more pins, ``spot`` names the pin, and the arrow is
+    drawn on the wire there.
+
+    ``spot`` picks the place (see :data:`CURRENT_SPOTS`): ``1`` is always toward
     the upper or left end and ``3`` the lower or right one, so a spot does not
     move when a segment is written the other way round. On a diagonal the upper
     end wins: from top-right to bottom-left, ``1`` is the top-right. Left unset it is the
@@ -302,38 +407,69 @@ class Current:
 
     segment: str
     label: str
-    at: int | str | None = None
+    _: KW_ONLY
+    #: ``1``, ``2``, ``3``, ``"p"``, ``"n"``, or a pin's own name.
+    spot: int | str | None = None
+    #: The pin the arrow points at: ``"p"``, ``"n"``, or a pin's own name.
     toward: str | None = None
+    #: ``"left"`` or ``"right"`` of an upright part or wire, ``"above"`` or
+    #: ``"below"`` a flat one. ``None`` is the side the part's own label leaves free.
     side: str | None = None
+    #: Moves the label by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle`` for the label.
     style: object = None
 
     def _toward(self, comp) -> str:
-        """The pin the arrow points at: the one named, or the usual one."""
+        """The end the arrow points at: the pin named, or the usual one."""
         if self.toward is not None:
-            return self.toward
+            return "pn"[_pin(comp, self.toward, "current toward", self.segment)]
         return "p" if comp is not None and comp.type.name in ("I", "i") else "n"
+
+    def _clear_of(self, placements, taken):
+        """This mark with its side settled: see :func:`beside`."""
+        placement = _placement_of(self.segment, placements, "current")
+        if placement.spec is not None:
+            return self                             # its wire has no label
+        return replace(self, side=beside(self.segment, placement, self.side,
+                                         taken))
+
+    def _at_pin(self, placements, circuit) -> "Current":
+        """This mark on the wire at one pin of a part that has several."""
+        from .place import pin_points
+        comp = circuit[self.segment]
+        pins = pin_points(comp, placements[self.segment])
+        if self.spot not in pins:
+            raise ValueError(
+                f"{self.segment} has {len(pins)} pins, so a current at it needs "
+                f"spot= to say which: {', '.join(repr(p) for p in pins)}")
+        point = pins[self.spot].key()
+        for name, p in placements.items():
+            if name in circuit.components or p.length <= EPS:
+                continue
+            ends = [e.key() for e in p.endpoints()]
+            if point in ends:
+                into = "pn"[ends.index(point)]
+                if self.toward not in (None, self.spot):
+                    raise ValueError(
+                        f"current toward {self.toward!r}: at a pin of "
+                        f"{self.segment} it is {self.spot!r}, into the part, or "
+                        f"left out, away from it")
+                away = "n" if into == "p" else "p"
+                return replace(self, segment=name, spot=None,
+                               toward=into if self.toward else away)
+        raise ValueError(f"no wire ends at {self.segment}.{self.spot}, so there "
+                         f"is nowhere to draw its current")
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import arrow_head
-
-        if self.toward not in (None, "p", "n"):
-            raise ValueError(
-                f"current toward {self.toward!r} must be 'p' or 'n'")
-        if self.at is not None and self.at not in CURRENT_SPOTS:
-            raise ValueError(
-                f"current at {self.at!r} must be one of "
-                f"{', '.join(repr(s) for s in CURRENT_SPOTS)}")
 
         placement = _placement_of(self.segment, placements, "current")
         if placement.spec is not None:
             # Its segment only says where the art goes, so an arrow there
             # would land on the symbol -- and could mean any of its pins.
-            wires = [n for n in placements if n.startswith(f"{self.segment}~")]
-            raise ValueError(
-                f"{self.segment!r} has more than two pins, so a current "
-                f"through it does not say which. Name one of its wires "
-                f"instead"
-                + (f": {', '.join(repr(w) for w in wires)}" if wires else ""))
+            return self._at_pin(placements, circuit).draw(placements, circuit,
+                                                          text)
         comp = circuit.components.get(self.segment)
         length = placement.length
         dx, dy = placement.end - placement.start
@@ -351,18 +487,14 @@ class Current:
         head = arrow_head(tip[0], tip[1], ux, uy,
                           CURRENT_MARK_LENGTH, CURRENT_MARK_WIDTH, BLACK)
 
-        side = self.side or _clear_side(placement)
+        side = beside(self.segment, placement, self.side, {})
         clear = CURRENT_MARK_WIDTH / 2.0 + LABEL_GAP
-        offset = {"left": (-clear, 0.0), "right": (clear, 0.0),
-                  "above": (0.0, -clear), "below": (0.0, clear)}
-        if side not in offset:
-            raise ValueError(
-                f"current side {side!r} must be one of {', '.join(offset)}")
-        ox, oy = offset[side]
+        way = _side_vector(side)
+        ox, oy = way[0] * clear, way[1] * clear
         reach = max(CURRENT_MARK_LENGTH, CURRENT_MARK_WIDTH) / 2.0
         return Mark([head], self.label, (cx + ox, cy + oy), side,
                     name=f"{self.segment}-i", boxes=[_box(cx, cy, reach)],
-                    style=_style_of(self, text))
+                    style=_style_of(self, text), offset=self.offset)
 
     def _spot(self, comp, length: float, starts_first: bool) -> float:
         """How far along the segment, from its p end, the arrow's centre sits.
@@ -370,15 +502,20 @@ class Current:
         ``starts_first`` says whether the segment's p end is its upper/left
         one; when it is not, spots 1 and 3 trade ends.
         """
-        at = self.at
+        at = self.spot
+        if at is not None and not isinstance(at, str) and at not in (1, 2, 3):
+            raise ValueError(f"current spot {at!r} must be one of 1, 2, 3, or the "
+                             f"name of a pin")
+        if isinstance(at, str):
+            if comp is None:
+                raise ValueError(
+                    f"current spot {at!r} names a pin, but {self.segment!r} is "
+                    f"a wire, which has none. Use 1, 2 or 3: near its upper or "
+                    f"left end, the middle, near the other end")
+            at = "pn"[_pin(comp, at, "current spot", self.segment)]
         if not starts_first and at in (1, 3):
             at = 4 - at
         if comp is None:                                   # a wire
-            if at in ("p", "n"):
-                raise ValueError(
-                    f"current at {at!r} names a component's lead, but "
-                    f"{self.segment!r} is a wire, which has no pins. Use 1 or 3 "
-                    f"for its two ends.")
             at = 2 if at is None else at
             inset = min(CURRENT_INSET, length / 2.0)
             return {1: inset, 2: length / 2.0, 3: length - inset}[at]
@@ -392,7 +529,7 @@ class Current:
         body_n = half + (stops[1] if stops and stops[1] else 0.0)
         if at == 2:
             raise ValueError(
-                f"current at 2 is the middle of {self.segment!r}, where its "
+                f"current spot 2 is the middle of {self.segment!r}, where its "
                 f"{comp.type.name} body is drawn. Use 'p' or 'n' for its leads, "
                 f"or 1 and 3 for the ends of the segment.")
         if at is None:
@@ -514,6 +651,7 @@ def _coil_end(placement: Placement, pin_is_first: bool, out: float
     return cx + u[0] * step, cy + u[1] * step
 
 
+@_by_name("the row", "the label", "Coupling('K1', dots=('p', 'n'))")
 @dataclass(frozen=True)
 class Coupling:
     """How a link between two coils is drawn: the dots, the mark and its label.
@@ -525,6 +663,9 @@ class Coupling:
     """
 
     relation: str
+    #: Overrides the row's own label.
+    label: str | None = None
+    _: KW_ONLY
     #: The pin each coil's dot sits at: ``"p"`` (the first) or ``"n"``. The
     #: default, ``None``, draws no dots at all: which ends they sit at is the
     #: sign of M, which a ``K`` row does not say, so the drawing does not
@@ -536,12 +677,19 @@ class Coupling:
     #: ``"above"``, ``"below"``, ``"left"`` or ``"right"``; ``None`` picks the
     #: coils' own upper (or left) ends.
     side: str | None = None
-    #: Overrides the row's own label.
-    label: str | None = None
-    style: object = None
     #: The word at the other end of a core: ``None`` is "Ideal" for a ``T``, and
     #: ``""`` leaves it out.
     word: str | None = None
+    #: Moves the label by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle`` for the label.
+    style: object = None
+
+    def __post_init__(self) -> None:
+        if (isinstance(self.label, (tuple, list)) and len(self.label) == 2
+                and all(x in ("p", "n") for x in self.label)):
+            raise TypeError(f"Coupling takes the dots by name: "
+                            f"Coupling({self.relation!r}, dots={self.label!r})")
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import Circle, Path, across_half
@@ -664,7 +812,8 @@ class Coupling:
                                _MARK_CLEAR) for i in range(11)]
 
         return Mark(strokes, label, at, _label_side(out),
-                    name=f"{self.relation}-k", boxes=boxes, style=style)
+                    name=f"{self.relation}-k", boxes=boxes, style=style,
+                    offset=self.offset)
 
 
     def _around_core(self, core, coils, out, strokes, boxes, label, style,
@@ -706,7 +855,8 @@ class Coupling:
                          style=style),)
         return Mark([*strokes, *lines], label, past(out, STROKE),
                     _label_side(out), name=f"{self.relation}-k",
-                    boxes=[*boxes, _around(lines)], style=style, also=also)
+                    boxes=[*boxes, _around(lines)], style=style, also=also,
+                    offset=self.offset)
 
 
 def _core(coils, across):
@@ -892,6 +1042,7 @@ NOTE_GAP = NODE_RADIUS + 0.5 * LABEL_GAP
 NOTE_SIDES = ("center", "above", "below", "left", "right")
 
 
+@_by_name("the point", "the text", "Note('R1.p', 'a', side='above')")
 @dataclass(frozen=True)
 class Note:
     """Free text at a point: a node's name, or anything else the book writes.
@@ -902,10 +1053,23 @@ class Note:
     text, and component labels slide clear of it like any annotation's.
     """
 
+    at: tuple[float, float] | str
     label: str
-    at: tuple[float, float]
+    _: KW_ONLY
+    #: ``"center"``, ``"above"``, ``"below"``, ``"left"`` or ``"right"`` of the point.
     side: str = "center"
+    #: Moves the text by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle`` for the text.
     style: object = None
+
+    def __post_init__(self) -> None:
+        lines = self.label if isinstance(self.label, (tuple, list)) else (
+            self.label,)
+        if not all(isinstance(t, str) for t in lines):
+            raise TypeError(f"Note takes the point first and then the text, as "
+                            f"Note('R1.p', 'a'), not Note({self.at!r}, "
+                            f"{self.label!r})")
 
     def draw(self, placements, circuit, text=None) -> Mark:
         if self.side not in NOTE_SIDES:
@@ -917,7 +1081,7 @@ class Note:
                   "below": (0.0, NOTE_GAP), "left": (-NOTE_GAP, 0.0),
                   "right": (NOTE_GAP, 0.0)}[self.side]
         return Mark([], self.label, (x + dx, y + dy), self.side,
-                    style=_style_of(self, text))
+                    style=_style_of(self, text), offset=self.offset)
 
 
 #: Every annotation kind, by the name a schematic file stores it under. A new

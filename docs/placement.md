@@ -26,7 +26,7 @@ placement = {
     'R1': '(0,0)-(3,0)',
     'C1': '(3,0)-(3,3)',
 }
-draw(netlist, placement, "placed.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "placed.svg", labels={'V1': 'left'})
 ```
 
 - **Make a part 3 long.** The symbols are drawn for that. A longer part has the
@@ -62,7 +62,7 @@ placement = {
     'top':    '(0,0)-(6,0)',
     'bottom': '(0,3)-(6,3)',
 }
-draw(netlist, placement, "rail.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "rail.svg", labels={'V1': 'left'})
 ```
 
 What is joined and what is not:
@@ -121,13 +121,13 @@ placement = {
     'G1': '(1.5,3)',
 }
 label_sides = {'V1': 'left'}
-draw(netlist, placement, "ground.svg", label_sides=label_sides)
+draw(netlist, placement, "ground.svg", labels=label_sides)
 ```
 
 ```python compare
 {'G1': '(0,3)'}
 {'G1': '(3,3)-(4,3)'}
-('tap', 'T1', ('a',), 'a'), {'T1': '(1.5,0)'}, label_sides={'T1': 'above'}
+('tap', 'T1', ('a',), 'a'), {'T1': '(1.5,0)'}, labels={'T1': 'above'}
 ```
 
 Give a ground two points to choose its stem's length and direction. A **port**
@@ -160,7 +160,7 @@ placement = {
     'C1': 'R1.n-(R1.n,V1.n)',     # down from the end of R1, as far as V1
     'G1': 'C1.n',
 }
-draw(netlist, placement, "named.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "named.svg", labels={'V1': 'left'})
 ```
 
 Move `V1` and the rest follows. Wires have the same two names.
@@ -210,7 +210,7 @@ placement = {
     'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)',
 }
 label_sides = {'V1': 'left'}
-draw(netlist, placement, "loop.svg", label_sides=label_sides)
+draw(netlist, placement, "loop.svg", labels=label_sides)
 ```
 
 ```python compare
@@ -238,7 +238,7 @@ placement = {
     'W1': '(0,0)-(2,0)', 'W2': '(0,3)-(2,3)',
     'W3': '(5,0)-(7,0)', 'W4': '(5,3)-(7,3)',
 }
-draw(netlist, placement, "box.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "box.svg", labels={'V1': 'left'})
 ```
 
 `fill=` colours it, and `label=` takes a tuple for several lines. With one side

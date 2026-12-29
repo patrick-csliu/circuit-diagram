@@ -81,7 +81,7 @@ placement = {
     'C1': '(3,0)-(3,3)',
     'G1': '(0,3)',              # a ground goes at one point
 }
-draw(netlist, placement, "placed.svg", label_sides={'V1': 'left'})
+draw(netlist, placement, "placed.svg", labels={'V1': 'left'})
 ```
 
 *More: [Placing parts](placement.md)*
@@ -92,7 +92,7 @@ draw(netlist, placement, "placed.svg", label_sides={'V1': 'left'})
 from circuit_diagram import Current, Voltage
 
 draw(netlist, placement, "marked.svg",
-     label_sides={'V1': 'left'},
+     labels={'V1': 'left'},
      annotations=[
          Voltage('C1', 'v_C', side='left'),
          Current('R1', 'i', side='below'),

@@ -99,7 +99,7 @@ def test_a_component_left_out_of_a_placement_with_wires_is_named():
 def test_a_label_of_spacing_alone_draws_nothing(label):
     blank = Diagram([LOOP[0], ('R', 'R1', ('a', '0'), label)], BOX)
     assert [t.name for t in blank.build().labels] == ['V1']
-    noted = Diagram(LOOP, BOX, annotations=[Note(label, at=(1.5, 1.5))])
+    noted = Diagram(LOOP, BOX, annotations=[Note((1.5, 1.5), label)])
     assert len(noted.build().labels) == 2
 
 
@@ -108,7 +108,7 @@ def _boxes(figure) -> dict:
 
 
 def test_a_label_and_a_voltage_on_its_side_do_not_share_the_place():
-    figure = Diagram(LOOP, BOX, label_sides={'V1': 'left'},
+    figure = Diagram(LOOP, BOX, labels={'V1': 'left'},
                      annotations=[Voltage('R1', 'v_o', side='right')])
     boxes = _boxes(figure)
     mark = next(b for n, b in boxes.items() if n not in ('V1', 'R1'))
@@ -122,7 +122,7 @@ def test_two_labels_between_close_parts_are_kept_apart():
            ('R', 'R2', ('a', '0'), r'12\,\Omega')]
     at = {'I1': '(0,0)-(0,3)', 'R1': '(1.5,0)-(1.5,3)', 'R2': '(3,0)-(3,3)',
           'W1': '(0,0)-(3,0)', 'W2': '(0,3)-(3,3)'}
-    boxes = _boxes(Diagram(net, at, label_sides={'I1': 'left', 'R2': 'left'}))
+    boxes = _boxes(Diagram(net, at, labels={'I1': 'left', 'R2': 'left'}))
     a, b = boxes['R1'], boxes['R2']
     assert not _hits(a, b)
     # Clear, and with room between: stacked edge to edge they read as one.
@@ -339,7 +339,7 @@ def test_a_figure_placed_by_hand_is_never_widened_and_names_what_is_covered():
            ('R', 'R2', ('a', '0'), None)]
     at = {'V1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)', 'R2': '(5,0)-(5,3)',
           'W1': '(0,0)-(5,0)', 'W2': '(0,3)-(5,3)'}
-    figure = Diagram(net, at, label_sides={'R1': 'right'})
+    figure = Diagram(net, at, labels={'R1': 'right'})
     assert figure.placements['R2'].start.x == 5
     [said] = _warned(LabelWarning, figure.svg)
     assert 'label of R1 is too long' in said and 'over R2' in said

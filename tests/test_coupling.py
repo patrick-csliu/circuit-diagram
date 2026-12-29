@@ -455,7 +455,7 @@ PAIR_AT = {'I1': '(0,0)-(0,3)', 'L1': '(3,0)-(3,3)', 'W1': 'I1.p-L1.p',
 def test_a_coupled_coils_label_goes_away_from_its_partner():
     figure = Diagram(PAIR, PAIR_AT)
     assert _label_x(figure, 'L1') < 3 and _label_x(figure, 'L2') > 4
-    said = Diagram(PAIR, PAIR_AT, label_sides={'L1': 'right'})
+    said = Diagram(PAIR, PAIR_AT, labels={'L1': 'right'})
     assert _label_x(said, 'L1') > 3
     # And only a coupled one: on its own a coil keeps its label to the right.
     alone = Diagram(PAIR[:-1], PAIR_AT)

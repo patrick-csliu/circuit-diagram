@@ -108,5 +108,5 @@ placement = {
     'R2': '(3,3)-(3,5)', 'G1': '(3,5)', 'W1': 'Q1.e-(Q1.e,5)', 'G2': '(Q1.e,5)',
     'E1': '(Q1.c,0)-Q1.c', 'P1': '(Q1.c,0)',
 }
-draw(netlist, placement, "mixed.svg", parts=parts, label_sides={'T1': 'left'})
+draw(netlist, placement, "mixed.svg", parts=parts, labels={'T1': 'left'})
 ```

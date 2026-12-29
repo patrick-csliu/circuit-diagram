@@ -15,12 +15,12 @@ is what the word means in EDA, and so is the thing that draws alone::
 The format is ordinary JSON with no cleverness in it:
 
     {
-      "version": 1,
+      "version": 2,
       "title": "Josephson parametric amplifier",
       "netlist": [["port", "P1", ["1", "0"], "P"],
                   ["R", "R1", ["1", "0"], "R"]],
       "placement": {"P1": "(0,0)-(0,3)", "R1": "(3,0)-(3,3)"},
-      "label_sides": {"R1": "left"},
+      "labels": {"R1": "left"},
       "annotations": [{"kind": "voltage", "component": "R1",
                        "label": "v_1", "side": "left"}]
     }
@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from dataclasses import fields
+from dataclasses import MISSING, fields
 from pathlib import Path
 
 from .annotate import KINDS
@@ -47,7 +47,7 @@ from .model import Circuit
 
 #: Bumped only for a change an old reader could not survive. Adding an optional
 #: key is not such a change.
-SCHEMATIC_VERSION = 1
+SCHEMATIC_VERSION = 2
 
 _REQUIRED = ("netlist", "placement")
 
@@ -88,7 +88,7 @@ def _annotation_rows(annotations) -> list[dict]:
         row = {"kind": kind}
         for f in fields(note):
             value = getattr(note, f.name)
-            if value != f.default:
+            if f.default is MISSING or value != f.default:
                 row[f.name] = _json(value)
         rows.append(row)
     return rows
@@ -187,7 +187,9 @@ def _parts_from(rows) -> list:
 
 def _check_note(given: dict, where: str) -> None:
     """The fields that are drawn with as they stand."""
-    for key in ("radius", "offset"):
+    if given.get("offset") is not None:
+        given["offset"] = _pair(given["offset"], f"'offset' in {where}")
+    for key in ("radius", "distance"):
         value = given.get(key)
         if value is not None and (isinstance(value, bool)
                                   or not isinstance(value, (int, float))
@@ -199,6 +201,81 @@ def _check_note(given: dict, where: str) -> None:
     if label is not None and not all(isinstance(t, str) for t in lines):
         raise SchematicError(f"'label' in {where} must be text, or a list of "
                              f"lines, not {label!r}")
+
+
+def _label_from(value, where: str):
+    """One entry of ``labels``: a side alone, or an object with more."""
+    from .text import Label
+    if isinstance(value, (str, Label)):
+        return value
+    given = dict(_a(dict, value, where))
+    extra = set(given) - {"side", "offset", "style"}
+    if extra:
+        raise SchematicError(f"{where} has no {', '.join(sorted(extra))}; it "
+                             f"takes side, offset and style")
+    if given.get("side") is not None:
+        _a(str, given["side"], f"'side' in {where}")
+    if given.get("offset") is not None:
+        given["offset"] = _pair(given["offset"], f"'offset' in {where}")
+    given["style"] = _style_from(given.get("style"), where)
+    return Label(**given)
+
+
+#: How version 1 named the label of each kind of annotation: by the part it is
+#: on, or by its place in the list.
+_LABEL_NAMES = {"voltage": ("component", "v"), "current": ("segment", "i"),
+                "coupling": ("relation", "k")}
+
+
+def _from_version_1(data: dict) -> dict:
+    """A file of circuit-diagram 0.1.0 as one of today.
+
+    Labels were told in three mappings, by side, offset and style, and the
+    offset of an annotation's label was among them, under a made-up name.
+    """
+    data = dict(data)
+    told = {}
+    for key in ("label_sides", "label_offsets", "label_styles"):
+        given = data.pop(key, None)
+        told[key] = {} if given is None else _a(dict, given, f"{key!r}")
+    offsets = dict(told["label_offsets"])
+    rows = []
+    for i, row in enumerate(_a(list, data.get("annotations") or [],
+                               "'annotations'")):
+        if not isinstance(row, dict) or not isinstance(
+                row.get("kind", ""), str):
+            rows.append(row)                    # refused below, by name
+            continue
+        row, kind = dict(row), row.get("kind", "voltage")
+        if kind == "voltage":
+            row.setdefault("side", "left")
+            if "offset" in row:
+                row["distance"] = row.pop("offset")
+        elif kind == "current" and "at" in row:
+            row["spot"] = row.pop("at")
+        field, letter = _LABEL_NAMES.get(kind, (None, None))
+        name = f"{row.get(field)}-{letter}" if field else f"{kind}-{i}"
+        if name in offsets:
+            row["offset"] = offsets.pop(name)
+        rows.append(row)
+    for row in data.get("netlist") or []:       # one that drew itself
+        name = f"{row[1]}-k" if isinstance(row, (list, tuple)) and len(
+            row) > 1 and row[0] in ("K", "T") else None
+        if name in offsets:
+            rows.append({"kind": "coupling", "relation": row[1],
+                         "offset": offsets.pop(name)})
+    if rows:
+        data["annotations"] = rows
+    labels: dict = {}
+    for key, given in (("side", told["label_sides"]), ("offset", offsets),
+                       ("style", told["label_styles"])):
+        for name, value in given.items():
+            labels.setdefault(name, {})[key] = value
+    if labels:
+        data["labels"] = {n: v["side"] if set(v) == {"side"} else v
+                          for n, v in labels.items()}
+    data["version"] = SCHEMATIC_VERSION
+    return data
 
 
 def _annotations_from(rows) -> tuple:
@@ -295,16 +372,12 @@ def to_schematic(figure) -> dict:
         out["component_scale"] = figure.component_scale
     if getattr(figure, "crossing", "plain") != "plain":
         out["crossing"] = figure.crossing
-    if figure.label_sides:
-        out["label_sides"] = dict(figure.label_sides)
     if getattr(figure, "text", None) is not None:
         out["text"] = figure.text.as_dict()
-    if getattr(figure, "label_styles", None):
-        out["label_styles"] = {n: st.as_dict()
-                               for n, st in figure.label_styles.items()}
-    if getattr(figure, "label_offsets", None):
-        out["label_offsets"] = {n: list(v)
-                                for n, v in figure.label_offsets.items()}
+    if figure.labels:
+        from .text import Label
+        out["labels"] = {n: Label.of(n, v).as_dict()
+                         for n, v in figure.labels.items()}
     if figure.annotations:
         out["annotations"] = _annotation_rows(figure.annotations)
     return out
@@ -317,7 +390,7 @@ def load_schematic(source) -> dict:
 
     ``source`` is a path, or an already-loaded dict -- so a caller can edit one
     in memory without a round trip through the disk. The result always has
-    ``netlist`` and ``placement``; ``title``, ``parts``, ``label_sides`` and
+    ``netlist`` and ``placement``; ``title``, ``parts``, ``labels`` and
     ``annotations`` appear only if the file carried them.
     """
     if isinstance(source, dict):
@@ -360,10 +433,10 @@ def _read(data: dict, where: str) -> dict:
             f"bare mapping of names to segments is a *placement*, not a "
             f"schematic; pass it as one, alongside its netlist."
         )
-    if version != SCHEMATIC_VERSION:
+    if version not in range(1, SCHEMATIC_VERSION + 1) or isinstance(version, bool):
         raise SchematicError(
-            f"{where}: schematic version {version!r}, but this reads version "
-            f"{SCHEMATIC_VERSION}."
+            f"{where}: schematic version {version!r}, but this reads versions "
+            f"1 to {SCHEMATIC_VERSION}."
         )
     missing = [k for k in _REQUIRED if k not in data]
     if missing:
@@ -372,6 +445,8 @@ def _read(data: dict, where: str) -> dict:
             f"mapping of names to segments is a *placement*, not a schematic; "
             f"pass it as one, alongside its netlist."
         )
+    if version == 1:
+        data = _from_version_1(data)
     unknown = sorted(str(k) for k in set(data) - set(_ORDER))
     if unknown:
         from .place import did_you_mean
@@ -380,9 +455,8 @@ def _read(data: dict, where: str) -> dict:
     if not hasattr(data["netlist"], "components"):
         _a(list, data["netlist"], "'netlist'")
     _a(dict, data["placement"], "'placement'")
-    for key in ("label_sides", "label_styles", "label_offsets"):
-        if data.get(key) is not None:
-            _a(dict, data[key], f"{key!r}")
+    if data.get("labels") is not None:
+        _a(dict, data["labels"], "'labels'")
     for key in ("parts", "annotations"):
         if key in data:
             _a(list, data[key], f"{key!r}")
@@ -392,19 +466,16 @@ def _read(data: dict, where: str) -> dict:
     # straight back -- to this, or to draw_schematic.
     out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
            "placement": _placement_from(data["placement"])}
-    for key in ("title", "label_sides", "component_scale", "crossing"):
+    for key in ("title", "component_scale", "crossing"):
         if key in data:
             out[key] = data[key]
     if "parts" in data:
         out["parts"] = _parts_from(data["parts"])
     if "text" in data:
         out["text"] = _style_from(data["text"], "'text'")
-    if "label_styles" in data:
-        out["label_styles"] = {n: _style_from(st, f"label_styles[{n!r}]")
-                               for n, st in (data["label_styles"] or {}).items()}
-    if "label_offsets" in data:
-        out["label_offsets"] = {n: _pair(v, f"label_offsets[{n!r}]")
-                                for n, v in (data["label_offsets"] or {}).items()}
+    if data.get("labels"):
+        out["labels"] = {n: _label_from(v, f"labels[{n!r}]")
+                         for n, v in data["labels"].items()}
     if "annotations" in data:
         out["annotations"] = _annotations_from(data["annotations"])
     return out
@@ -417,8 +488,7 @@ _HOLE = chr(0) + "row" + chr(0)
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
 _ORDER = ("version", "title", "parts", "netlist", "placement", "component_scale",
-          "crossing", "label_sides", "text", "label_styles", "label_offsets",
-          "annotations")
+          "crossing", "text", "labels", "annotations")
 
 #: Written one per line rather than one field per line.
 _BY_ROW = ("parts", "netlist", "annotations")
@@ -446,8 +516,7 @@ def write_schematic(path, data: dict) -> None:
 
 
 def save_schematic(path, netlist, placement=None, *, title: str | None = None,
-                   label_sides: dict[str, str] | None = None,
-                   annotations=(), **dress):
+                   labels: dict | None = None, annotations=(), **dress):
     """Write ``netlist`` and its geometry to ``path`` as a schematic.
 
     With no ``placement`` the geometry is worked out first, so this is how a
@@ -461,8 +530,7 @@ def save_schematic(path, netlist, placement=None, *, title: str | None = None,
     from .diagram import Diagram
 
     figure = Diagram(netlist, placement, title=title,
-                     label_sides=label_sides, annotations=annotations,
-                     **dress)
+                     labels=labels, annotations=annotations, **dress)
     write_schematic(path, to_schematic(figure))
     return figure
 
@@ -486,11 +554,9 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
     parts = load_schematic(source)
     figure = Diagram(parts["netlist"], parts["placement"],
                      title=parts.get("title"),
-                     label_sides=parts.get("label_sides"),
+                     labels=parts.get("labels"),
                      annotations=parts.get("annotations", ()),
                      text=parts.get("text"),
-                     label_styles=parts.get("label_styles"),
-                     label_offsets=parts.get("label_offsets"),
                      component_scale=parts.get("component_scale", 1.0),
                      parts=parts.get("parts"),
                      crossing=parts.get("crossing", "plain"))

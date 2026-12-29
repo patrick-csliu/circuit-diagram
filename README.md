@@ -75,7 +75,7 @@ placement = {
     'T2': '(6.5,2)',
     'G1': '(2.8,3)',
 }
-draw(netlist, placement, "amplifier.svg", label_sides={'T1': 'left'})
+draw(netlist, placement, "amplifier.svg", labels={'T1': 'left'})
 ```
 
 ![An inverting amplifier](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/amplifier.svg)

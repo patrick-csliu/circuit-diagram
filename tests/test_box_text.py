@@ -60,7 +60,7 @@ def test_a_box_label_is_not_placed_beside_it():
     figure = Diagram([('square', 'U1', ('a', 'b'), 'K'),
                       ('R', 'R9', ('b', 'a'), None)],
                      {'U1': '(0,0)-(3,0)', 'R9': '(3,0)-(0,0)'},
-                     label_sides={'U1': 'above'})
+                     labels={'U1': 'above'})
     labels = [t for t in figure.build().labels if t.name == 'U1']
     assert len(labels) == 1
     p = figure.placements['U1']

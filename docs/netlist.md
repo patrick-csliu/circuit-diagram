@@ -72,7 +72,7 @@ draw([
     ('R', 'R1', ('a', '0'), 'R_1'),
     ('I', 'I2', ('c', 'd'), 'I_2'),
     ('R', 'R2', ('c', 'd'), 'R_2'),
-], path="two-circuits.svg", label_sides={'V1': 'left', 'I2': 'left'})
+], path="two-circuits.svg", labels={'V1': 'left', 'I2': 'left'})
 ```
 
 They may still share the ground: every `gnd` symbol on one node is the same

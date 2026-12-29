@@ -18,7 +18,7 @@ own way:
 ``auto_jpa``
 
 Each is a namespace with the attributes a test reads: ``netlist`` always,
-``placement`` when it has one, and ``label_sides`` / ``annotations`` / the
+``placement`` when it has one, and ``labels`` / ``annotations`` / the
 ladder's ``TYPES`` and ``DROP`` where they matter. ``get(name)`` returns one by
 name, for tests parametrised over several.
 """
@@ -53,7 +53,7 @@ test13 = SimpleNamespace(
         'G1': '(6,6)-(6,6.8)',
         'W_top': '(0,0)-(9,0)', 'W_bot': '(0,6)-(9,6)',
     },
-    label_sides={'I1': 'left', 'E1': 'right', 'R1': 'right', 'R2': 'left',
+    labels={'I1': 'left', 'E1': 'right', 'R1': 'right', 'R2': 'left',
                  'I2': 'right', 'R3': 'below', 'R4': 'right', 'V1': 'right'},
     annotations=[Voltage('R1', 'V_x', side='left'),
                  Voltage('R2', 'V_o', side='right')],
@@ -98,7 +98,7 @@ jpa = SimpleNamespace(
         'C1': '(3,0)-(6,0)', 'Lj1': '(6,0)-(6,3)', 'W_2': '(6,0)-(9,0)',
         'C2': '(9,0)-(9,3)', 'W_gnd': '(0,3)-(9,3)',
     },
-    label_sides={'P1': 'left', 'R1': 'left', 'C1': 'above', 'Lj1': 'left',
+    labels={'P1': 'left', 'R1': 'left', 'C1': 'above', 'Lj1': 'left',
                  'C2': 'right'},
 )
 

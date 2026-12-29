@@ -110,7 +110,7 @@ placement = {
     'R5': '(0,1.5)-(3,1.5)',
 }
 sides = {'R1': 'left', 'R3': 'left'}
-draw(netlist, placement, "diamond.svg", label_sides=sides)
+draw(netlist, placement, "diamond.svg", labels=sides)
 ```
 
 ## A tighter figure

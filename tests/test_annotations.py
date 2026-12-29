@@ -99,26 +99,26 @@ def test_the_arrow_is_the_measured_size():
 
 @pytest.mark.parametrize("at", [1, 2, 3])
 def test_a_wire_takes_all_three_spots(at):
-    drawing = figure([Current('W1', 'i', at=at)])
+    drawing = figure([Current('W1', 'i', spot=at)])
     assert head(drawing)
 
 
 def test_the_three_spots_run_p_to_n_along_the_wire():
-    ys = [tip_of(head(figure([Current('W1', 'i', at=at)])).d)[1]
+    ys = [tip_of(head(figure([Current('W1', 'i', spot=at)])).d)[1]
           for at in (1, 2, 3)]
     assert ys[0] < ys[1] < ys[2]        # W1 runs (0,0) -> (0,4), downward
 
 
 @pytest.mark.parametrize("at", ['p', 'n'])
 def test_a_component_takes_its_two_leads(at):
-    drawing = figure([Current('R1', 'i', at=at)])
+    drawing = figure([Current('R1', 'i', spot=at)])
     assert head(drawing)
 
 
 def test_a_leads_arrow_clears_the_body():
     """R1 runs (0,0)-(6,0); a 0.78 body sits over 2.61..3.39."""
-    p_tip = tip_of(head(figure([Current('R1', 'i', at='p')])).d)[0]
-    n_tip = tip_of(head(figure([Current('R1', 'i', at='n')])).d)[0]
+    p_tip = tip_of(head(figure([Current('R1', 'i', spot='p')])).d)[0]
+    n_tip = tip_of(head(figure([Current('R1', 'i', spot='n')])).d)[0]
     assert p_tip < 2.61
     assert n_tip > 3.39
 
@@ -126,28 +126,28 @@ def test_a_leads_arrow_clears_the_body():
 def test_the_default_spot_is_the_lead_the_arrow_points_at():
     """So an arrow never points back into the body it has just left."""
     assert (tip_of(head(figure([Current('R1', 'i')])).d)
-            == tip_of(head(figure([Current('R1', 'i', at='n')])).d))
+            == tip_of(head(figure([Current('R1', 'i', spot='n')])).d))
     assert (tip_of(head(figure([Current('R1', 'i', toward='p')])).d)
-            == tip_of(head(figure([Current('R1', 'i', at='p', toward='p')])).d))
+            == tip_of(head(figure([Current('R1', 'i', spot='p', toward='p')])).d))
 
 
 def test_the_middle_of_a_component_is_refused():
     with pytest.raises(ValueError, match="where its R body is drawn"):
-        figure([Current('R1', 'i', at=2)])
+        figure([Current('R1', 'i', spot=2)])
 
 
 def test_a_wire_has_no_leads_to_name():
-    with pytest.raises(ValueError, match="is a wire, which has no pins"):
-        figure([Current('W1', 'i', at='p')])
+    with pytest.raises(ValueError, match="is a wire, which has none"):
+        figure([Current('W1', 'i', spot='p')])
 
 
 def test_an_unknown_spot_is_refused():
     with pytest.raises(ValueError, match="must be one of"):
-        figure([Current('W1', 'i', at=4)])
+        figure([Current('W1', 'i', spot=4)])
 
 
 def test_an_unknown_direction_is_refused():
-    with pytest.raises(ValueError, match="must be 'p' or 'n'"):
+    with pytest.raises(ValueError, match="has no pin 'x'; its pins are 'p', 'n'"):
         figure([Current('W1', 'i', toward='x')])
 
 
@@ -160,7 +160,7 @@ def test_every_listed_spot_works_somewhere():
     """CURRENT_SPOTS is the documented vocabulary; none of it is dead."""
     for spot in CURRENT_SPOTS:
         target = 'W1' if spot in (1, 2, 3) else 'R1'
-        assert head(figure([Current(target, 'i', at=spot)]))
+        assert head(figure([Current(target, 'i', spot=spot)]))
 
 
 # --- the three kinds together -----------------------------------------------
@@ -201,8 +201,8 @@ def _tall(*annotations, scale=1.0):
 
 def test_an_offset_puts_the_column_that_far_from_the_axis():
     """test10 centres V_b in a square by naming the distance outright."""
-    right = _tall(Voltage('R1', 'v', side='right', offset=1.5)).build()
-    left = _tall(Voltage('R1', 'v', side='left', offset=1.5)).build()
+    right = _tall(Voltage('R1', 'v', side='right', distance=1.5)).build()
+    left = _tall(Voltage('R1', 'v', side='left', distance=1.5)).build()
     assert _plus_x(right) == pytest.approx(4.5)
     assert _plus_x(left) == pytest.approx(1.5)
 
@@ -217,12 +217,12 @@ def test_a_port_column_sits_on_the_line_through_its_rings():
 
 
 def test_an_offset_overrides_the_port_rule_too():
-    drawing = _tall(Voltage('P1', 'V_o', side='right', offset=0.8)).build()
+    drawing = _tall(Voltage('P1', 'V_o', side='right', distance=0.8)).build()
     assert _plus_x(drawing) == pytest.approx(6.8)
 
 
 def test_an_offset_moves_with_the_grid():
-    drawing = _tall(Voltage('R1', 'v', side='right', offset=1.5),
+    drawing = _tall(Voltage('R1', 'v', side='right', distance=1.5),
                     scale=1.5).build()
     assert _plus_x(drawing) == pytest.approx(4.5 / 1.5)
 
@@ -231,13 +231,13 @@ def test_an_offset_moves_with_the_grid():
 
 def _note_box(side, at=(3.0, 0.0), scale=1.0):
     from circuit_diagram import Note
-    drawing = _tall(Note('x', at=at, side=side), scale=scale).build()
+    drawing = _tall(Note(at, 'x', side=side), scale=scale).build()
     return next(t for t in drawing.labels if t.name.startswith('note')).bounds()
 
 
 def test_a_note_draws_only_its_text():
     from circuit_diagram import Note
-    drawing = _tall(Note('x', at=(3.0, 0.0))).build()
+    drawing = _tall(Note((3.0, 0.0), 'x')).build()
     assert drawing.overlay == []
     assert any(t.name.startswith('note') for t in drawing.labels)
 
@@ -268,8 +268,8 @@ def test_a_note_moves_with_the_grid():
 def test_a_note_and_an_offset_survive_a_schematic_round_trip():
     from circuit_diagram import Note
     from circuit_diagram.schematic import load_schematic, to_schematic
-    fig = _tall(Voltage('R1', 'v', side='right', offset=1.5),
-                Note(('x', 'node'), at=(3.0, 0.0), side='above'))
+    fig = _tall(Voltage('R1', 'v', side='right', distance=1.5),
+                Note((3.0, 0.0), ('x', 'node'), side='above'))
     notes = load_schematic(to_schematic(fig))["annotations"]
     assert notes == fig.annotations
 
@@ -332,8 +332,8 @@ def _arrow_centre(placement, current):
 
 
 def _spots(placement, name):
-    return (_arrow_centre(placement, Current(name, 'i', at=1)),
-            _arrow_centre(placement, Current(name, 'i', at=3)))
+    return (_arrow_centre(placement, Current(name, 'i', spot=1)),
+            _arrow_centre(placement, Current(name, 'i', spot=3)))
 
 
 @pytest.mark.parametrize("written", ['(6,0)-(6,4)', '(6,4)-(6,0)'])
@@ -372,7 +372,7 @@ def test_a_note_clears_the_junction_dot_at_its_point(side):
     from circuit_diagram import Note
     from circuit_diagram.layout import _hits
     from circuit_diagram.style import NODE_RADIUS, STROKE
-    drawing = _tall(Note('x', at=(3.0, 0.0), side=side)).build()
+    drawing = _tall(Note((3.0, 0.0), 'x', side=side)).build()
     assert any((d.cx, d.cy) == (3.0, 0.0) for d in drawing.dots)
     reach = NODE_RADIUS + STROKE / 2
     dot = (3.0 - reach, -reach, 3.0 + reach, reach)

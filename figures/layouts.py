@@ -27,7 +27,7 @@ def named_pins() -> Diagram:
         'G1': 'C1.n',                   # a ground needs only its point
     }
     return Diagram(netlist, placement, title="placed by pin names",
-                   label_sides={'V1': 'left'})
+                   labels={'V1': 'left'})
 
 
 #: The figures shown both ways: a page of op-amp wiring, a three-pin switch, and

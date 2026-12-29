@@ -29,7 +29,7 @@ def follower() -> Diagram:
         'W_g': '(0,3.5)-(5,3.5)', 'G1': '(2.5,3.5)',
     }
     return Diagram(netlist, placement, title="voltage follower",
-                   label_sides={'V1': 'left'})
+                   labels={'V1': 'left'})
 
 
 def inverting() -> Diagram:
@@ -47,7 +47,7 @@ def inverting() -> Diagram:
         'W_g': '(0,4)-(7,4)', 'G1': '(2.8,4)',
     }
     return Diagram(netlist, placement, title="inverting amplifier",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Voltage('P1', r'V_o', side='right',
                                         span='ends')])
 
@@ -66,7 +66,7 @@ def noninverting() -> Diagram:
         'W_g': '(0,4.8)-(5.8,4.8)', 'G1': '(1.5,4.8)',
     }
     return Diagram(netlist, placement, title="non-inverting amplifier",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Voltage('P1', r'V_o', side='right',
                                         span='ends')])
 
@@ -89,7 +89,7 @@ def summing() -> Diagram:
         'G1': '(3.4,4.2)',
     }
     return Diagram(netlist, placement, title="summing amplifier",
-                   label_sides={'T1': 'left', 'T2': 'left', 'T3': 'left'})
+                   labels={'T1': 'left', 'T2': 'left', 'T3': 'left'})
 
 
 def integrator() -> Diagram:
@@ -107,7 +107,7 @@ def integrator() -> Diagram:
         'G1': '(2.4,4.2)',
     }
     return Diagram(netlist, placement, title="integrator with a reset switch",
-                   label_sides={'Ti': 'left'})
+                   labels={'Ti': 'left'})
 
 
 def difference() -> Diagram:
@@ -127,7 +127,7 @@ def difference() -> Diagram:
         'W_o': '(5.5,2)-(6.3,2)', 'To': '(6.3,2)',
     }
     return Diagram(netlist, placement, title="difference amplifier",
-                   label_sides={'T1': 'left', 'T2': 'left'})
+                   labels={'T1': 'left', 'T2': 'left'})
 
 
 def sallen_key() -> Diagram:
@@ -146,7 +146,7 @@ def sallen_key() -> Diagram:
         'W_o2': '(6.4,3.1)-(6.4,2)', 'W_o': '(6.4,2)-(7.2,2)', 'To': '(7.2,2)',
     }
     return Diagram(netlist, placement, title="Sallen-Key low-pass filter",
-                   label_sides={'Ti': 'left', 'C2': 'left'})
+                   labels={'Ti': 'left', 'C2': 'left'})
 
 
 def instrumentation() -> Diagram:
@@ -179,7 +179,7 @@ def instrumentation() -> Diagram:
         'To': '(9.5,3.4)',
     }
     return Diagram(netlist, placement, title="instrumentation amplifier",
-                   label_sides={'T1': 'left', 'T2': 'left', 'Rg': 'left'})
+                   labels={'T1': 'left', 'T2': 'left', 'Rg': 'left'})
 
 
 def switched_gain() -> Diagram:
@@ -201,7 +201,7 @@ def switched_gain() -> Diagram:
         'W_g': '(0,5.4)-(7.3,5.4)', 'G1': '(3,5.4)',
     }
     return Diagram(netlist, placement, title="gain chosen by a switch",
-                   label_sides={'V1': 'left'},
+                   labels={'V1': 'left'},
                    annotations=[Voltage('P1', r'v_o', side='right',
                                         span='ends')])
 
@@ -222,9 +222,9 @@ def rails(scale: float) -> Diagram:
     }
     return Diagram(netlist, placement, component_scale=scale,
                    title=f"supply rails, component_scale = {scale:g}",
-                   label_sides={'V1': 'left'}, annotations=[
-                       Note(r'V_{CC}', at='(U1.cc,0)', side='above'),
-                       Note(r'V_{EE}', at='(U1.ee,6)', side='below'),
+                   labels={'V1': 'left'}, annotations=[
+                       Note('(U1.cc,0)', r'V_{CC}', side='above'),
+                       Note('(U1.ee,6)', r'V_{EE}', side='below'),
                        Voltage('P1', r'V_o', side='right', span='ends')])
 
 

@@ -59,7 +59,7 @@ def square(type_name: str) -> Diagram:
         netlist.append((type_name, name, nodes, label))
         placement[name] = f"({x1:g},{y1:g})-({x2:g},{y2:g})"
         sides[name] = side
-    return Diagram(netlist, placement, label_sides=sides, title=type_name)
+    return Diagram(netlist, placement, labels=sides, title=type_name)
 
 
 def build(out) -> list[tuple[str, str, list]]:

@@ -242,7 +242,7 @@ def test_a_current_goes_on_a_wire_of_the_switch_not_on_the_switch():
         return Diagram(NET, dict(AROUND, S1=Switch(**points)),
                        annotations=[Current(name, 'i')]).build()
 
-    with pytest.raises(ValueError, match="'S1~p'"):
+    with pytest.raises(ValueError, match="needs spot= to say which: 'p', 'a', 'b'"):
         with_current('S1')
     x0, _y0, x1, _y1 = with_current('S1~p').marks[0]
     assert 0 < x0 < x1 < 3 - SWITCH_HALF            # on the wire, off the symbol

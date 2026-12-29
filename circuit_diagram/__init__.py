@@ -40,7 +40,7 @@ from .schematic import (SchematicError, draw_schematic, load_schematic,
 from .series import save_series
 from .sketch import sketch, write_sketch
 from .switch import Switch
-from .text import LabelError, LabelWarning, TextStyle
+from .text import Label, LabelError, LabelWarning, TextStyle
 from .topology import PlanarityError, TopologyError
 from .validate import Issue, ValidationError, check, problems
 from .wires import RoutingError
@@ -56,7 +56,7 @@ __all__ = [
     # component types of your own
     "Part", "At",
     # dressing and layout
-    "TextStyle", "Box",
+    "TextStyle", "Label", "Box",
     # debugging a placement
     "sketch", "write_sketch",
     # schematics: a figure as a file

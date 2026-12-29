@@ -120,7 +120,7 @@ def test_pairs_may_name_pins_too():
 
 
 def test_annotations_and_boxes_may_name_pins():
-    note = Note('x', at='(3,U1.inn)')
+    note = Note('(3,U1.inn)', 'x')
     mesh = Mesh((3, 'U1.inn'), 'i')
     figure = Diagram(NET, PLACE, annotations=[note, mesh], component_scale=1.5)
     drawn, (n, m), _ = figure._drawn()
@@ -136,7 +136,7 @@ def test_annotations_and_boxes_may_name_pins():
 
 
 def test_an_ordinary_note_still_moves_with_the_grid():
-    figure = Diagram(NET, PLACE, annotations=[Note('x', at=(3, 6))],
+    figure = Diagram(NET, PLACE, annotations=[Note((3, 6), 'x')],
                      component_scale=1.5)
     assert figure._drawn()[1][0].at == (2, 4)
 
@@ -208,7 +208,7 @@ def test_a_named_placement_survives_a_schematic_file():
 
 @pytest.mark.parametrize('scale', [1.0, 1.5])
 def test_a_note_may_name_a_pin_when_the_geometry_was_worked_out(scale):
-    figure = Diagram(RC, annotations=[Note('x', at='R1.n')],
+    figure = Diagram(RC, annotations=[Note('R1.n', 'x')],
                      component_scale=scale)
     drawn, (note,), _ = figure._drawn()
     assert note.at == pytest.approx(ends(drawn['R1'])[1])

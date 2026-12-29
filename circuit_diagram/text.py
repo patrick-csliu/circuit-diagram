@@ -13,7 +13,7 @@ import logging
 import re
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import KW_ONLY, dataclass, fields
 from numbers import Real
 
 import matplotlib
@@ -124,6 +124,44 @@ def _font(font: str, italic: bool) -> FontProperties:
 
 @dataclass(frozen=True)
 class Label:
+    """How one part's label is placed and set, for ``labels={name: Label(...)}``.
+
+    Whatever is left out is as it would have been. A side alone needs no
+    ``Label``: ``labels={"R1": "below"}`` says the same.
+    """
+
+    #: ``"left"`` or ``"right"`` of an upright part, ``"above"`` or ``"below"`` a
+    #: flat one.
+    side: str | None = None
+    _: KW_ONLY
+    #: Moves the label by hand, ``(dx, dy)`` in grid units.
+    offset: tuple[float, float] | None = None
+    #: A ``TextStyle``, over the figure's own.
+    style: TextStyle | None = None
+
+    @classmethod
+    def of(cls, name: str, value) -> "Label":
+        """``value`` as a :class:`Label`: one already, or a side alone."""
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, str) or value is None:
+            return cls(value)
+        raise TypeError(f"labels[{name!r}] must be a side, as 'below', or a "
+                        f"Label, as Label('below', offset=(0, 0.2)), not "
+                        f"{value!r}")
+
+    def as_dict(self):
+        """What a schematic file stores: a side alone as text."""
+        out = {"side": self.side} if self.side is not None else {}
+        if self.offset is not None:
+            out["offset"] = list(self.offset)
+        if self.style is not None:
+            out["style"] = self.style.as_dict()
+        return self.side if set(out) == {"side"} else out
+
+
+@dataclass(frozen=True)
+class Typeset:
     """A typeset label: outline path data plus the box it occupies."""
 
     d: str
@@ -189,7 +227,7 @@ def _split(latex: str | Sequence[str]) -> list[str]:
 
 
 def _stack(drawn: list[tuple[int, MPath, object]], gap: float,
-           align: str) -> Label:
+           align: str) -> Typeset:
     """Lay typeset lines one under another, flush on one edge.
 
     Every offset is measured from the *first* line, so a single-line label is
@@ -217,12 +255,12 @@ def _stack(drawn: list[tuple[int, MPath, object]], gap: float,
         tops.append(float(-ext.y1 + dy))
         bottoms.append(float(-ext.y0 + dy))
 
-    return Label(" ".join(pieces),
+    return Typeset(" ".join(pieces),
                  max(rights) - min(lefts), max(bottoms) - min(tops),
                  min(lefts), min(tops))
 
 
-_cache: dict[tuple, Label] = {}
+_cache: dict[tuple, Typeset] = {}
 
 #: matplotlib's maths parser and its settings belong to the whole process, so
 #: one thread typesets at a time.
@@ -319,7 +357,7 @@ def _set(line: str, size: float, prop: FontProperties) -> MPath | None:
 
 def typeset(latex: str | Sequence[str] | None, size: float,
             align: str = "left", font: str = "stix",
-            italic: bool = True) -> Label:
+            italic: bool = True) -> Typeset:
     """Typeset ``latex`` at ``size`` (the em height, in grid units).
 
     A label may run to several lines, written either as one string with
@@ -334,7 +372,7 @@ def typeset(latex: str | Sequence[str] | None, size: float,
     ``italic`` are as in :class:`TextStyle`.
     """
     if not latex:
-        return Label("", 0.0, 0.0, 0.0, 0.0)
+        return Typeset("", 0.0, 0.0, 0.0, 0.0)
     lines = _split(latex)
     key = (tuple(lines), size, align, font, italic)
     if key in _cache:
@@ -353,6 +391,6 @@ def typeset(latex: str | Sequence[str] | None, size: float,
             drawn.append((i, path, path.get_extents()))
 
     label = (_stack(drawn, LINE_HEIGHT * size, align) if drawn
-             else Label("", 0.0, 0.0, 0.0, 0.0))
+             else Typeset("", 0.0, 0.0, 0.0, 0.0))
     _cache[key] = label
     return label

@@ -160,9 +160,9 @@ def run_option(base: dict, option: str) -> str:
         settings.setdefault("placement", placement)
         settings.setdefault("parts", base.get("parts"))
         drawn = {row[1] for row in [*netlist, *rows.values()]}
-        settings["label_sides"] = {
-            **{n: side for n, side in base.get("label_sides", {}).items()
-               if n in drawn}, **settings.get("label_sides", {})}
+        settings["labels"] = {
+            **{n: side for n, side in base.get("labels", {}).items()
+               if n in drawn}, **settings.get("labels", {})}
         output = {name: settings.pop(name) for name in
                   ("scale", "background", "grid", "validate") if name in settings}
         return circuit_diagram.Diagram(

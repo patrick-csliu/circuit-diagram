@@ -18,7 +18,7 @@ def rectifier() -> Diagram:
         ('V', 'V1', ('in', '0'), r'V_s'), ('diode', 'D1', ('in', 'o'), r'D_1'),
         ('C', 'C1', ('o', '0'), r'C'), ('R', 'R1', ('o', '0'), r'R_L'),
         ('gnd', 'G1', ('0',), None)], parts=PARTS, title="rectifier",
-        label_sides={'V1': 'left'})
+        labels={'V1': 'left'})
 
 
 def bridge() -> Diagram:
@@ -31,7 +31,7 @@ def bridge() -> Diagram:
         'D4': '(0,3)-(3,6)', 'R1': '(6,3)-(0,3)', 'V1': '(-2,0)-(-2,6)',
         'W_t': '(-2,0)-(3,0)', 'W_b': '(-2,6)-(3,6)'}
     return Diagram(netlist, placement, parts=PARTS, title="bridge rectifier",
-                   label_sides={'V1': 'left', 'D3': 'left', 'D4': 'left'})
+                   labels={'V1': 'left', 'D3': 'left', 'D4': 'left'})
 
 
 def indicator() -> Diagram:
@@ -42,7 +42,7 @@ def indicator() -> Diagram:
         ('led', 'D1', ('c', '0'), r'D_1')], {
         'B1': '(0,0)-(0,3)', 'S1': '(0,0)-(3,0)', 'R1': '(3,0)-(6,0)',
         'D1': '(6,0)-(6,3)', 'W1': '(0,3)-(6,3)'}, parts=PARTS,
-        title="indicator", label_sides={'B1': 'left', 'D1': 'left'})
+        title="indicator", labels={'B1': 'left', 'D1': 'left'})
 
 
 def regulator() -> Diagram:
@@ -50,7 +50,7 @@ def regulator() -> Diagram:
         ('V', 'V1', ('in', '0'), r'V_{in}'), ('R', 'R1', ('in', 'o'), r'R_s'),
         ('zener', 'D1', ('0', 'o'), r'V_Z'), ('lamp', 'E1', ('o', '0'), r'E_1'),
         ('gnd', 'G1', ('0',), None)], parts=PARTS, title="zener regulator",
-        label_sides={'V1': 'left'})
+        labels={'V1': 'left'})
 
 
 def supplies() -> Diagram:
@@ -73,7 +73,7 @@ def amplifier() -> Diagram:
         'W_o': '(Q1.c,2)-(4.5,2)', 'T1': '(4.5,2)',
         'W_e': 'Q1.e-(Q1.e,5)', 'W_g': '(0,5)-(Q1.e,5)', 'G1': '(Q1.e,5)'}
     return Diagram(netlist, placement, parts=PARTS, title="common emitter",
-                   label_sides={'V1': 'left'})
+                   labels={'V1': 'left'})
 
 
 def pair() -> Diagram:
@@ -92,7 +92,7 @@ def pair() -> Diagram:
         'I1': '(3.5,6.2)-(3.5,4.2)', 'G1': '(3.5,6.2)',
         'T1': '(0.6,3)', 'T2': '(6.4,3)'}
     return Diagram(netlist, placement, parts=PARTS, title="differential pair",
-                   label_sides={'T1': 'left', 'T2': 'right', 'R1': 'left'})
+                   labels={'T1': 'left', 'T2': 'right', 'R1': 'left'})
 
 
 def rectangular() -> Diagram:
@@ -100,7 +100,7 @@ def rectangular() -> Diagram:
         ('V', 'V1', ('in', '0'), r'V_s'), ('R', 'R1', ('in', 'o'), r'R_1'),
         ('R', 'R2', ('o', '0'), r'R_2'), ('C', 'C1', ('o', '0'), r'C'),
         ('gnd', 'G1', ('0',), None)], parts=PARTS / "iec",
-        title="rectangular resistors", label_sides={'V1': 'left'})
+        title="rectangular resistors", labels={'V1': 'left'})
 
 
 #: Each figure, and the line written under it.
@@ -110,7 +110,7 @@ def meters() -> Diagram:
         ('R', 'R1', ('b', '0'), r'R_1'), ('voltmeter', 'M1', ('b', '0'), None),
         ('gnd', 'G1', ('0',), None)],
         {'A1': '(0,0)-(3,0)', 'M1': '(6,0)-(6,3)'}, parts=PARTS, title="meters",
-        label_sides={'V1': 'left'})
+        labels={'V1': 'left'})
 
 
 FIGURES = {

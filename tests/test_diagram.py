@@ -89,8 +89,8 @@ def test_build_is_cached():
     assert d.build() is d.build()
 
 
-def test_annotations_and_label_sides_reach_the_drawing():
-    d = Diagram(NETLIST, PLACEMENT, label_sides={'R1': 'left'},
+def test_annotations_and_labels_reach_the_drawing():
+    d = Diagram(NETLIST, PLACEMENT, labels={'R1': 'left'},
                 annotations=[Voltage('R1', 'V_x', side='right')])
     drawing = d.build()
     assert drawing.overlay                      # the +/- marks
