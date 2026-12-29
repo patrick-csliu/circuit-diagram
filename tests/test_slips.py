@@ -405,3 +405,8 @@ def test_show_clears_up_after_earlier_calls(tmp_path, monkeypatch):
     os.utime(old, (0, 0))                       # long ago
     figure.show()
     assert not old.exists() and len(list(tmp_path.glob("*.html"))) == 2
+
+
+def test_a_name_in_the_wrong_case_is_the_one_that_is_meant():
+    from circuit_diagram.place import did_you_mean
+    assert did_you_mean('r1', ['V1', 'R1']) == ". Did you mean 'R1'?"
