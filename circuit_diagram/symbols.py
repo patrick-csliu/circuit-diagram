@@ -47,6 +47,7 @@ from .model import Component
 from .style import (
     AMP_APEX_INSET,
     OPAMP_SIZE,
+    PAPER,
     ARROW_HEAD_LENGTH,
     ARROW_HEAD_WIDTH,
     ARROW_LENGTH,
@@ -474,7 +475,7 @@ def switch(comp: Component, length: float) -> list[Primitive]:
     """Hollow contacts with a blade lifted off them, i.e. drawn open.
 
     The blade is anchored at the pivot contact's *centre* and the contacts are
-    listed last, so their solid white fill covers both the blade's own end and
+    listed last, so their solid fill, the page's, covers both the blade's own end and
     the lead running in underneath. Order matters here: leads (``under``) paint
     first, then the blade, then the contacts on top. The blade is round-capped:
     its free tip is an exposed end, and its pivot end is well inside the
@@ -484,10 +485,18 @@ def switch(comp: Component, length: float) -> list[Primitive]:
     second throw is :func:`two_way_switch`.
     """
     h, r = SWITCH_OPEN_HALF, SWITCH_CONTACT
-    contacts = [Circle(x, 0, r, BLACK, fill="#ffffff") for x in (-h, h)]
+    contacts = [Circle(x, 0, r, BLACK, fill=PAPER) for x in (-h, h)]
     blade = line(-h, 0, SWITCH_OPEN_REACH - h, -SWITCH_OPEN_REACH, BLACK,
                  linecap="round")
     return [blade, *contacts, *leads(length, lead_stop(comp), BLACK)]
+
+
+def closed_switch(comp: Component, length: float) -> list[Primitive]:
+    """The same two contacts with the blade lying across both."""
+    h = SWITCH_OPEN_HALF
+    return [line(-h, 0, h, 0, BLACK),
+            *(Circle(x, 0, SWITCH_CONTACT, BLACK, fill=PAPER) for x in (-h, h)),
+            *leads(length, lead_stop(comp), BLACK)]
 
 
 def two_way_switch(comp: Component, placement) -> list[Primitive]:
@@ -503,7 +512,7 @@ def two_way_switch(comp: Component, placement) -> list[Primitive]:
     spec = placement.spec
     local = geometry(spec)
     blade = line(*local["p"], *local[spec.to], BLACK, linecap="round")
-    return [blade, *(Circle(x, y, SWITCH_CONTACT, BLACK, fill="#ffffff")
+    return [blade, *(Circle(x, y, SWITCH_CONTACT, BLACK, fill=PAPER)
                      for x, y in local.values())]
 
 
@@ -513,9 +522,9 @@ def _dot(x: float, color: str) -> Circle:
 
 
 def _ring(x: float, color: str) -> Circle:
-    """A hollow terminal, filled white so it paints over the wire running in."""
+    """A hollow terminal, filled so that it paints over the wire running in."""
     return Circle(x, 0, TERMINAL_RADIUS, color, GREY_TERMINAL_STROKE,
-                  fill="#ffffff")
+                  fill=PAPER)
 
 
 def port(comp: Component, length: float) -> list[Primitive]:
@@ -530,8 +539,9 @@ def port(comp: Component, length: float) -> list[Primitive]:
     return [_dot(-half, comp.type.color), _dot(half, comp.type.color)]
 
 
-def grey_port(comp: Component, length: float) -> list[Primitive]:
-    """Two hollow grey rings: a port held back from the circuit, as in test15."""
+def ring_port(comp: Component, length: float) -> list[Primitive]:
+    """Two hollow rings: grey, a port held back from the circuit as in test15, or
+    black."""
     half = length / 2.0
     return [_ring(-half, comp.type.color), _ring(half, comp.type.color)]
 
@@ -545,8 +555,8 @@ def tap(comp: Component, length: float) -> list[Primitive]:
     return [_dot(0, comp.type.color)]
 
 
-def grey_tap(comp: Component, length: float) -> list[Primitive]:
-    """One hollow grey ring: half a ``gport``."""
+def ring_tap(comp: Component, length: float) -> list[Primitive]:
+    """One hollow ring: half a ``gport`` or an ``oport``."""
     return [_ring(0, comp.type.color)]
 
 
@@ -765,10 +775,13 @@ BUILDERS = {
     "amp": amplifier,
     "opamp": opamp,
     "switch": switch,
+    "cswitch": closed_switch,
     "gnd": ground,
     "port": port,
-    "gport": grey_port,
+    "gport": ring_port,
+    "oport": ring_port,
     "tap": tap,
-    "gtap": grey_tap,
+    "gtap": ring_tap,
+    "otap": ring_tap,
     "wire": wire,
 }

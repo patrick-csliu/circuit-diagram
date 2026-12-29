@@ -7,7 +7,7 @@ from circuit_diagram.layout import build
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.style import (
     CAP_BOW, CAP_GAP, CAP_GAP_STRAIGHT, CAP_STROKE, GROUND_BAR_1,
-    PX_PER_MM, SCALE, STROKE, mm,
+    PX_PER_MM, SCALE, STROKE, PAPER, mm,
 )
 from circuit_diagram.symbols import Circle, Path, lead_stop
 
@@ -344,7 +344,7 @@ def test_switch_contacts_are_solid_white_and_painted_last():
     prims = _prims('switch')
     contacts = [p for p in prims if isinstance(p, Circle)]
     assert len(contacts) == 2
-    assert all(p.fill == "#ffffff" for p in contacts)
+    assert all(p.fill == PAPER for p in contacts)
     body = [p for p in prims if not p.under]
     assert body[1:] == contacts          # blade first, then the contacts
 

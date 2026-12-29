@@ -55,6 +55,7 @@ _FIXED = {
     "L": "coupled coils are turned to face each other",
     "square": "its label is written inside it",
     "switch": "its contacts and blade are its own",
+    "cswitch": "its contacts and blade are the open switch's",
     "opamp": "its five pins are its own",
     "K": "it is a link between two coils",
     "T": "it is a link between two coils",

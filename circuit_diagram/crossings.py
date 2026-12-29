@@ -126,6 +126,67 @@ def draw(items: list, joined: list, crossing: str) -> tuple[list, list]:
     return out, boxes
 
 
+#: A path of lines and arcs, whose ends can be moved along its first and last.
+_ENDS = re.compile(r"M ([-\d.e]+),([-\d.e]+) L ([-\d.e]+),([-\d.e]+)"
+                   r"(?:.* ([-\d.e]+),([-\d.e]+) L ([-\d.e]+),([-\d.e]+))?")
+
+
+def stopped(items: list, rings: list) -> list:
+    """``items`` with every line that ends in the middle of one of ``rings``,
+    ``(x, y, radius)``, ending at its edge, and one that runs on through it left
+    out inside it.
+
+    A ring is painted over its wire. On a transparent page it has no paint.
+    """
+    out = []
+    for item in items:
+        c = math.cos(math.radians(item.angle))
+        s = math.sin(math.radians(item.angle))
+        # The rings in the item's own frame.
+        near = [(c * (x - item.cx) + s * (y - item.cy),
+                 -s * (x - item.cx) + c * (y - item.cy), r) for x, y, r in rings]
+        out.append(replace(item, primitives=[
+            replace(p, d=_outside(p.d, near))
+            if hasattr(p, "d") and p.fill == "none" else p
+            for p in item.primitives]))
+    return out
+
+
+def _outside(d: str, rings: list) -> str:
+    found = _ENDS.fullmatch(d)
+    if not found:
+        return d
+    whole = _LINE.fullmatch(d)
+    n = [float(v) for v in found.groups() if v is not None]
+    points = [tuple(n[i:i + 2]) for i in range(0, len(n), 2)]
+    for x, y, r in rings:
+        for i, j in ((0, 1), (-1, -2)):
+            p, q = points[i], points[j]
+            length = math.dist(p, q)
+            if math.dist(p, (x, y)) < _EPS * 10 + 1e-3 and length > r:
+                points[i] = (p[0] + (q[0] - p[0]) * r / length,
+                             p[1] + (q[1] - p[1]) * r / length)
+    texts = [f"{x:.6g},{y:.6g}" for x, y in points]
+    if not whole:
+        middle = d[found.end(4):found.start(5)]
+        return f"M {texts[0]} L {texts[1]}{middle}{texts[2]} L {texts[3]}"
+    (x1, y1), (x2, y2) = points
+    length = math.dist(*points)
+    if length < _EPS:
+        return d
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    holes = []
+    for x, y, r in rings:
+        along = (x - x1) * ux + (y - y1) * uy
+        if abs((x - x1) * uy - (y - y1) * ux) < 1e-3 and r < along < length - r:
+            holes.append((along, r))
+    out = [f"M {texts[0]}"]
+    for along, r in sorted(holes):
+        out.append(f"L {x1 + ux * (along - r):.6g},{y1 + uy * (along - r):.6g} "
+                   f"M {x1 + ux * (along + r):.6g},{y1 + uy * (along + r):.6g}")
+    return " ".join([*out, f"L {texts[1]}"])
+
+
 def _path(wire: _Wire, crossing: str, reach: float) -> str:
     """The wire's path in its item's own frame, giving way at each cut."""
     x1, y1, x2, y2 = wire.local
@@ -149,4 +210,4 @@ def _path(wire: _Wire, crossing: str, reach: float) -> str:
     return " ".join(out)
 
 
-__all__ = ["CROSSINGS", "check_crossing", "draw"]
+__all__ = ["CROSSINGS", "check_crossing", "draw", "stopped"]

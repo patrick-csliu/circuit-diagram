@@ -18,15 +18,16 @@ def save_series(figures, **kw) -> None:
 
         save_series({"source.svg": step1, "with-load.svg": step2})
 
-    The keywords are :meth:`~circuit_diagram.Diagram.svg`'s and go for every
+    The keywords are :meth:`~circuit_diagram.Diagram.save`'s and go for every
     figure. Nothing is written unless all of them can be drawn.
 
     Settings:
 
         figures: {'step1.svg': Diagram(...), 'step2.svg': Diagram(...)}
-        kw: the settings of Diagram.svg()
+        kw: the settings of Diagram.save()
     """
     from .diagram import _PLAIN, Diagram, _check_file_type, _check_folder
+    from .export import check_dpi, write
 
     if not isinstance(figures, Mapping):
         raise TypeError("save_series takes the file names with their figures, as "
@@ -37,17 +38,18 @@ def save_series(figures, **kw) -> None:
                             f"{type(figure).__name__}")
         _check_file_type(path)
         _check_folder(path)
+        check_dpi(kw.get("dpi"), path)
     if not figures:
         return
 
     pages = [f._page(kw.get("grid", False)) for f in figures.values()]
     sheet = (min(p[0] for p in pages), min(p[1] for p in pages),
              max(p[2] for p in pages), max(p[3] for p in pages))
+    dpi = kw.pop("dpi", None)
     kw = {**_PLAIN, **kw}
     drawn = {path: f._on(sheet, **kw) for path, f in figures.items()}
     for path, svg in drawn.items():
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(svg)
+        write(svg, path, dpi)
 
 
 __all__ = ["save_series"]

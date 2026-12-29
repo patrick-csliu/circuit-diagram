@@ -194,16 +194,25 @@ TYPES: dict[str, ComponentType] = {
            across=NODE_RADIUS),
         _t("gport", ("p", "n"), GREY, open_terminal=True,
            behaviour="grey port", across=TERMINAL_RADIUS),
+        # The same rings in black, on black wires.
+        _t("oport", ("p", "n"), BLACK, open_terminal=True, behaviour="port",
+           across=TERMINAL_RADIUS),
         # One terminal on its own, labelled: the 'a' and 'b' of a two-terminal
-        # network. A dot, or a grey ring for `gtap`.
+        # network. A dot, or a ring for `gtap` and `otap`.
         _t("tap", ("p",), BLACK, open_terminal=True, behaviour="tap",
            across=NODE_RADIUS),
         _t("gtap", ("p",), GREY, open_terminal=True, behaviour="tap",
+           across=TERMINAL_RADIUS),
+        _t("otap", ("p",), BLACK, open_terminal=True, behaviour="tap",
            across=TERMINAL_RADIUS),
         # SPDT carries a third pin; SPST omits it.
         _t("switch", ("p", "a", "b"), BLACK, optional_pins=("b",),
            # The lead ends at the middle of a filled contact, not at an edge.
            stops=(SWITCH_OPEN_HALF,) * 2, across=SWITCH_OPEN_REACH,
+           body=2.0 * (SWITCH_OPEN_HALF + SWITCH_CONTACT)),
+        # The two-pin switch, closed; its pins are named as when it is open.
+        _t("cswitch", ("p", "a"), BLACK, stops=(SWITCH_OPEN_HALF,) * 2,
+           across=SWITCH_CONTACT,
            body=2.0 * (SWITCH_OPEN_HALF + SWITCH_CONTACT)),
         # Mutual coupling names two inductors, not two nets.
         _t("K", ("l1", "l2"), INDUCTOR, relation=True),

@@ -9,12 +9,14 @@ import math
 import re
 from xml.sax.saxutils import escape as _escape
 
+from .crossings import stopped
 from .layout import Drawing, bounds, build
+from .look import OF_THE_LOOK, Paint
 from .model import Circuit
 from .place import Placement
-from .style import GRID, GRID_NUMBER, GRID_NUMBER_SIZE, SCALE
+from .style import GRID, GRID_NUMBER, GRID_NUMBER_SIZE, PAPER, SCALE
 from .symbols import Circle, Path, Primitive
-from .text import LabelWarning, check_color, typeset
+from .text import LabelWarning, typeset
 from .validate import check
 
 #: Blank space around the circuit, in grid units.
@@ -48,25 +50,27 @@ def grid_step(count: float, least: int = 1) -> int:
     return step
 
 
-def _primitive(p: Primitive) -> str:
+def _primitive(p: Primitive, paint: Paint) -> str:
+    # Filled in the colour of its outline it is ink; otherwise it has an inside.
+    fill = paint.ink(p.fill) if p.fill == p.stroke else paint.area(p.fill)
     if isinstance(p, Path):
         return (
-            f'<path d="{p.d}" fill="{escape(p.fill)}" '
-            f'stroke="{escape(p.stroke)}" '
+            f'<path d="{p.d}" fill="{escape(fill)}" '
+            f'stroke="{escape(paint.ink(p.stroke))}" '
             f'stroke-width="{_fmt(p.width)}" stroke-linejoin="{p.linejoin}" '
             f'stroke-linecap="{p.linecap}"/>'
         )
     if isinstance(p, Circle):
         return (
             f'<circle cx="{_fmt(p.cx)}" cy="{_fmt(p.cy)}" r="{_fmt(p.r)}" '
-            f'fill="{escape(p.fill)}" stroke="{escape(p.stroke)}" '
+            f'fill="{escape(fill)}" stroke="{escape(paint.ink(p.stroke))}" '
             f'stroke-width="{_fmt(p.width)}"/>'
         )
     raise TypeError(f"cannot render {type(p).__name__}")
 
 
 def _grid(x0: float, y0: float, x1: float, y1: float,
-          per_unit: float) -> list[str]:
+          per_unit: float, paint: Paint) -> list[str]:
     """Every whole placement coordinate as a line, numbered along the top and
     the left. The numbers are outlines, like every other label, so the figure
     still needs no font."""
@@ -91,7 +95,7 @@ def _grid(x0: float, y0: float, x1: float, y1: float,
         numbers.append(
             f'<path transform="translate({_fmt(x - text.x0 - text.width / 2)},'
             f'{_fmt(y - text.y0 - text.height / 2)})" d="{text.d}" '
-            f'fill="{GRID_NUMBER}"/>')
+            f'fill="{paint.ink(GRID_NUMBER)}"/>')
 
     for i in ticks(left, x1):
         x = i / per_unit
@@ -102,7 +106,7 @@ def _grid(x0: float, y0: float, x1: float, y1: float,
         lines.append(f"M {_fmt(left)},{_fmt(y)} H {_fmt(x1)}")
         number(i, x0 + GRID_STRIP / 2, y)
     return ['<g id="grid">',
-            f'<path d="{" ".join(lines)}" fill="none" stroke="{GRID}" '
+            f'<path d="{" ".join(lines)}" fill="none" stroke="{paint.area(GRID)}" '
             f'stroke-width="0.02"/>', *numbers, "</g>"]
 
 
@@ -114,17 +118,30 @@ def page(circuit: Circuit, placements: dict[str, Placement], drawing: Drawing,
     return x0 - edge, y0 - edge, x1 + MARGIN, y1 + MARGIN
 
 
+def _rings(items) -> list[tuple[float, float, float]]:
+    """The middle and the radius of every hollow ring, on the figure."""
+    found = []
+    for item in items:
+        c = math.cos(math.radians(item.angle))
+        s = math.sin(math.radians(item.angle))
+        found += [(item.cx + c * p.cx - s * p.cy, item.cy + s * p.cx + c * p.cy, p.r)
+                  for p in item.primitives
+                  if isinstance(p, Circle) and p.fill == PAPER]
+    return found
+
+
 def to_svg(circuit: Circuit, placements: dict[str, Placement],
            scale: float = SCALE, title: str | None = None,
-           validate: bool = True, background: str | None = "#ffffff",
+           validate: bool = True, background: str | None = OF_THE_LOOK,
            labels: dict | None = None,
            annotations=(), grid: float | None = None,
            sheet: tuple[float, float, float, float] | None = None,
-           **dress) -> str:
+           look: str = "color", **dress) -> str:
     """Render a placed circuit to an SVG document.
 
-    The art is black-on-white, so a white ``background`` is the default. Pass
-    ``None`` for a transparent document.
+    ``look`` is laid over the art's own colours (:mod:`.look`), and brings its
+    page with it: white, or dark grey. ``background`` is another colour for the
+    page, or ``None`` for a transparent document.
 
     Corner rounding is not a parameter: it is art, always on, at
     ``style.CORNER_RADIUS``. See ``layout.build``.
@@ -139,8 +156,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     ``dress`` is passed on to ``layout.build``: ``text``, ``boxes`` and
     ``crossing``.
     """
-    background = background or None
-    check_color(background, "background")
+    paint = Paint(look, background)
     if validate:
         check(circuit, placements, dress.get("boxes"))
 
@@ -150,6 +166,9 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
         import warnings
         for label in drawing.crowded:
             warnings.warn(label.message, LabelWarning, stacklevel=4)
+    items = drawing.items
+    if paint.page is None:
+        items = stopped(items, _rings(items))
     x0, y0, x1, y1 = sheet or page(circuit, placements, drawing, grid)
     w, h = (x1 - x0) * scale, (y1 - y0) * scale
 
@@ -159,23 +178,23 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     ]
     if title:
         out.append(f"<title>{escape(title)}</title>")
-    if background:
+    if paint.page:
         out.append(
-            f'<rect width="{_fmt(w)}" height="{_fmt(h)}" fill="{escape(background)}"/>')
+            f'<rect width="{_fmt(w)}" height="{_fmt(h)}" fill="{escape(paint.page)}"/>')
     out.append(
         f'<g transform="scale({_fmt(scale)}) '
         f'translate({_fmt(-x0)},{_fmt(-y0)})">'
     )
 
     if grid:
-        out += _grid(x0, y0, x1, y1, grid)
+        out += _grid(x0, y0, x1, y1, grid, paint)
 
     # Corner fillets first. They sit at bends, where nothing else is drawn, so
     # the order is not load-bearing -- but under is the safe side, and the
     # shortened stubs these arcs join are ordered inside their own item.
     if drawing.corners:
         out.append('<g id="corners">')
-        out.extend(_primitive(p) for p in drawing.corners)
+        out.extend(_primitive(p, paint) for p in drawing.corners)
         out.append("</g>")
 
     # Two layers, not one pass per component. Every wire and every lead
@@ -187,7 +206,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     # Primitive order within each layer is item.primitives' own, which
     # corner-rounding and several tests rely on positionally.
     for layer, suffix in ((True, "-leads"), (False, "")):
-        for item in drawing.items:
+        for item in items:
             prims = [p for p in item.primitives if p.under == layer]
             if not prims:
                 continue
@@ -199,24 +218,24 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
                 f'<g id="{escape(name)}" transform="translate('
                 f'{_fmt(item.cx)},{_fmt(item.cy)}) rotate({_fmt(item.angle)})">'
             )
-            out.extend(_primitive(p) for p in prims)
+            out.extend(_primitive(p, paint) for p in prims)
             out.append("</g>")
 
     if drawing.dots:
         out.append('<g id="junctions">')
-        out.extend(_primitive(d) for d in drawing.dots)
+        out.extend(_primitive(d, paint) for d in drawing.dots)
         out.append("</g>")
 
     if drawing.overlay:
         out.append('<g id="annotations">')
-        out.extend(_primitive(p) for p in drawing.overlay)
+        out.extend(_primitive(p, paint) for p in drawing.overlay)
         out.append("</g>")
 
     for text in drawing.labels:
         out.append(
             f'<g id="label-{escape(text.name)}" transform="translate('
             f'{_fmt(text.x)},{_fmt(text.y)})">'
-            f'<path d="{text.d}" fill="{escape(text.color)}" stroke="none"/></g>'
+            f'<path d="{text.d}" fill="{escape(paint.ink(text.color))}" stroke="none"/></g>'
         )
 
     out.append("</g></svg>")

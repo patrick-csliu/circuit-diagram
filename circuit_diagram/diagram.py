@@ -15,7 +15,9 @@ from __future__ import annotations
 
 from numbers import Real
 
+from .export import FORMATS, check_dpi, suffix_of
 from .layout import Drawing, build
+from .look import OF_THE_LOOK, check_look
 from .model import Circuit, parse_netlist
 from .place import Placement, parse_placement
 from .render import page, to_svg
@@ -33,7 +35,8 @@ class _Unset:
 AS_DRAWN = _Unset()
 
 #: How a figure is written when nothing else was said.
-_PLAIN = {"scale": None, "background": "#ffffff", "validate": True, "grid": False}
+_PLAIN = {"scale": None, "background": OF_THE_LOOK, "validate": True,
+          "grid": False}
 
 
 class Diagram:
@@ -59,7 +62,7 @@ class Diagram:
     ``annotations`` are anchored by component name, never by coordinate.
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
     ``crossing`` is how two wires that cross unjoined are drawn: ``"plain"``,
-    ``"gap"`` or ``"bump"``.
+    ``"gap"`` or ``"bump"``. ``look`` is the colours of the whole figure.
 
     Settings:
 
@@ -72,12 +75,14 @@ class Diagram:
         component_scale: how dense the grid is; 2 halves the wires, symbols stay
         parts: your own parts: a list of Part or of SVG files, or a folder
         crossing: how wires cross unjoined: 'plain', 'gap' or 'bump'
+        look: 'color', 'black' for print, or 'dark' for a dark page
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
                  labels: dict | None = None, annotations=(), text=None,
                  component_scale: float | None = None, parts=None,
-                 crossing: str | None = None, **unknown) -> None:
+                 crossing: str | None = None, look: str | None = None,
+                 **unknown) -> None:
         _refuse(unknown, Diagram.__init__)
         annotations = _several(annotations)
         kept: dict = {}                         # what a file says beside it
@@ -107,6 +112,9 @@ class Diagram:
             crossing = kept.get("crossing", "plain")
         from .crossings import check_crossing
         check_crossing(crossing)
+        if look is None:
+            look = kept.get("look", "color")
+        check_look(look)
         if (isinstance(component_scale, bool)
                 or not isinstance(component_scale, Real)
                 or not 0 < component_scale < float("inf")):
@@ -189,15 +197,17 @@ class Diagram:
         self.text = text
         self.component_scale = float(component_scale)
         self.crossing = crossing
+        self.look = look
         self._drawing: Drawing | None = None
         self._drawn_from = ""
         #: How the figure is written: what `draw` was given, over the usual.
         self._output: dict = dict(_PLAIN)
+        self._dpi: float | None = None
         self._made = True
 
     #: What a caller may change on a figure that is made. It is drawn again.
     SETTINGS = ("title", "labels", "annotations", "text", "component_scale",
-                "crossing")
+                "crossing", "look")
 
     def __setattr__(self, name: str, value) -> None:
         if (getattr(self, "_made", False) and not name.startswith("_")
@@ -323,8 +333,8 @@ class Diagram:
         ``scale`` is SVG user units per grid unit and so sets the output's pixel
         size. The art is fixed in grid units, so at any ``component_scale`` a
         component comes out the same size -- only the wires shorten.
-        ``background`` is white by default because the art is
-        black-on-white -- pass ``None`` for a transparent document.
+        ``background`` is the look's own when left out: white, or dark grey for
+        ``look="dark"``. Pass ``None`` for a transparent document.
         ``validate=False`` renders anyway when the netlist and the placement
         disagree, which is occasionally what you want (a deliberately dangling
         stub, say). ``grid=True`` puts a numbered coordinate grid behind the
@@ -348,7 +358,7 @@ class Diagram:
         self._require_placement()
         return page(self.circuit, self._drawn()[0], self.build(), grid)
 
-    def _on(self, sheet, *, scale=None, background="#ffffff", validate=True,
+    def _on(self, sheet, *, scale=None, background=OF_THE_LOOK, validate=True,
             grid=False) -> str:
         """:meth:`svg`, on a ``sheet`` that may be larger than it needs."""
         self._require_placement()
@@ -364,7 +374,7 @@ class Diagram:
         placements, annotations, dress = self._drawn()
         return to_svg(self.circuit, placements, scale=scale,
                       title=self.title, validate=False,
-                      background=background, labels=self.labels,
+                      background=background, look=self.look, labels=self.labels,
                       annotations=annotations,
                       grid=self.component_scale if grid else None,
                       sheet=sheet, **dress)
@@ -384,6 +394,8 @@ class Diagram:
             kw: scale, the size of one grid unit
         """
         from .sketch import sketch
+        if path is not None:
+            _check_file_type(path, drawn=False)
         out = sketch(self.circuit, self.placements, title=self.title,
                      boxes=self.boxes, **{"generated": self._filled, **kw})
         if path is not None:
@@ -391,20 +403,29 @@ class Diagram:
                 fh.write(out)
         return out
 
-    def save(self, path, **kw) -> Drawing:
-        """Write the SVG to ``path``. Returns the :class:`Drawing`, so the
-        caller can report what was drawn or skipped. Takes :meth:`svg`'s
-        keywords; one left out is as :func:`draw` was given it.
+    def save(self, path, *, dpi: float | None = AS_DRAWN, **kw) -> Drawing:
+        """Write the picture to ``path``, as what its ending says: ``.svg``,
+        ``.pdf`` or ``.png``. Returns the :class:`Drawing`, so the caller can
+        report what was drawn or skipped. Takes :meth:`svg`'s keywords; one left
+        out is as :func:`draw` was given it.
+
+        The size on the page is the same in all three. ``dpi`` is how finely a
+        PNG is made, 300 dots to the inch unless given.
 
         Settings:
 
-            path: the file to write, 'fig.svg'
+            path: the file to write, 'fig.svg', 'fig.pdf' or 'fig.png'
+            dpi: dots to the inch, for a PNG
             kw: the settings of svg()
         """
+        from .export import write
         _check_file_type(path)
+        if dpi is AS_DRAWN:
+            dpi = self._dpi
+        else:
+            check_dpi(dpi, path)
         svg = self.svg(**kw)            # first: if it raises, the old file stays
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(svg)
+        write(svg, path, dpi)
         return self.build()
 
     # --- on screen ---------------------------------------------------------
@@ -488,24 +509,27 @@ class Diagram:
 
 
 #: What a figure is not written as, so that a name ending in one is a mistake.
-_NOT_SVG = (".png", ".pdf", ".jpg", ".jpeg", ".gif", ".eps", ".ps", ".tif",
-            ".tiff", ".bmp", ".webp")
+_NOT_WRITTEN = (".jpg", ".jpeg", ".gif", ".eps", ".ps", ".tif", ".tiff", ".bmp",
+                ".webp")
 
 
-def _check_file_type(path) -> None:
-    """Refuse a file name that promises a format this does not write."""
+def _check_file_type(path, drawn: bool = True) -> None:
+    """Refuse a file name that promises a format this does not write. The layout
+    view, which is not ``drawn``, is an SVG and nothing else."""
     import os
-    suffix = os.path.splitext(os.fspath(path))[1].lower()
+    name, suffix = os.fspath(path), suffix_of(path)
     if suffix == ".json":
         raise ValueError(
-            f"{os.fspath(path)!r}: a figure is written as a picture, and a .json "
+            f"{name!r}: a figure is written as a picture, and a .json "
             f"file is a schematic. To write one, use "
-            f"schematic_path={os.fspath(path)!r}")
-    if suffix in _NOT_SVG:
+            f"schematic_path={name!r}")
+    if not drawn and suffix in (*FORMATS, *_NOT_WRITTEN):
+        raise ValueError(f"{name!r}: the layout view is written as SVG only. "
+                         f"Name it .svg")
+    if suffix in _NOT_WRITTEN:
         raise ValueError(
-            f"{os.fspath(path)!r}: a figure is written as SVG only, so this "
-            f"would be an SVG file named {suffix}. Name it .svg, and convert "
-            f"that to {suffix[1:].upper()} with a browser's print or Inkscape")
+            f"{name!r}: a figure is written as .svg, .pdf or .png, not as "
+            f"{suffix}. A .png is as sharp and goes in the same places")
 
 
 def _check_folder(path) -> None:
@@ -533,7 +557,7 @@ def _not_a_figure_file(placement) -> None:
     except TypeError:
         return
     suffix = os.path.splitext(name)[1].lower()
-    if suffix == ".svg" or suffix in _NOT_SVG:
+    if suffix in (".svg", *FORMATS, *_NOT_WRITTEN):
         from .place import PlacementError
         raise PlacementError(
             f"{name!r} was given as the placement, which is the second "
@@ -676,9 +700,10 @@ def _scaled_note(note, f: float, names):
 def draw(netlist, placement=None, path=None, *, title: str | None = None,
          labels: dict | None = None, annotations=(), text=None,
          component_scale: float | None = None, parts=None,
-         crossing: str | None = None, schematic_path=None, scale: float | None = None,
-         background: str | None = "#ffffff", validate: bool = True,
-         grid: bool = False, **unknown) -> Diagram:
+         crossing: str | None = None, look: str | None = None,
+         schematic_path=None, scale: float | None = None,
+         background: str | None = OF_THE_LOOK, validate: bool = True,
+         grid: bool = False, dpi: float | None = None, **unknown) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
 
     There are two, and they are independent -- ask for either or both::
@@ -706,7 +731,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
 
         netlist: rows of (type, name, nodes, label)
         placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
-        path: the picture to write, 'fig.svg'
+        path: the picture to write, 'fig.svg', 'fig.pdf' or 'fig.png'
         title: a line under the figure, or None
         labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
         annotations: a list of Voltage, Current, Mesh, Note and Coupling
@@ -714,13 +739,16 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
         component_scale: how dense the grid is; 2 halves the wires, symbols stay
         parts: your own parts: a list of Part or of SVG files, or a folder
         crossing: how wires cross unjoined: 'plain', 'gap' or 'bump'
+        look: 'color', 'black' for print, or 'dark' for a dark page
         schematic_path: the editable file to write, 'fig.json'
         scale: size of one grid unit in the file, 54 unless given
         background: page colour, or None for transparent
         validate: False draws even if the drawing does not match the netlist
         grid: True puts numbered coordinates behind the figure
+        dpi: dots to the inch, for a PNG; 300 unless given
     """
     _refuse(unknown, draw)
+    check_dpi(dpi, path)
     # Before the layout, which may take a while, rather than after it.
     if path is not None:
         _check_file_type(path)
@@ -730,9 +758,10 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     diagram = Diagram(netlist, placement, title=title,
                       labels=labels, annotations=annotations, text=text,
                       component_scale=component_scale, parts=parts,
-                      crossing=crossing)
+                      crossing=crossing, look=look)
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
+    diagram._dpi = dpi
     if path is not None:
         diagram.save(path)
     if schematic_path is not None:

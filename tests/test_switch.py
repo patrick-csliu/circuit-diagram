@@ -4,7 +4,8 @@ import pytest
 from circuit_diagram import (Current, Diagram, PlacementError, Switch,
                              ValidationError)
 from circuit_diagram.schematic import load_schematic, to_schematic
-from circuit_diagram.style import SWITCH_CONTACT, SWITCH_HALF, SWITCH_LIFT
+from circuit_diagram.style import (PAPER, SWITCH_CONTACT, SWITCH_HALF,
+                                   SWITCH_LIFT)
 from circuit_diagram.symbols import Circle
 
 #: A source switched onto one of two loads.
@@ -71,7 +72,7 @@ def test_the_art_lands_on_the_pins(facing, to):
                 item.cy + x * math.sin(turn) + y * math.cos(turn))
 
     blade, *contacts = item.primitives
-    assert all(isinstance(c, Circle) and c.fill == '#ffffff'
+    assert all(isinstance(c, Circle) and c.fill == PAPER
                and c.r == SWITCH_CONTACT for c in contacts)
     pins = spec.pins()
     drawn = [world(c.cx, c.cy) for c in contacts]

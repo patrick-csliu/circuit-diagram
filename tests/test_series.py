@@ -66,7 +66,7 @@ def test_nothing_is_written_unless_all_can_be(tmp_path):
 @pytest.mark.parametrize("figures, error, says", [
     ([ONE], TypeError, 'file names'),
     ({'a.svg': 'R1'}, TypeError, 'expected a Diagram'),
-    ({'a.png': ONE}, ValueError, 'SVG'),
+    ({'a.jpg': ONE}, ValueError, 'written as .svg, .pdf or .png'),
     ({'nowhere/a.svg': ONE}, FileNotFoundError, 'no folder'),
 ])
 def test_what_it_cannot_take_is_said(figures, error, says):

@@ -7,9 +7,9 @@ from circuit_diagram.layout import build
 from circuit_diagram.network_layout import solve
 from circuit_diagram.place import PlacementError, parse_placement as place
 from circuit_diagram.style import (BLACK, GREY, GREY_TERMINAL_STROKE,
-                                   NODE_RADIUS, TERMINAL_RADIUS)
+                                   NODE_RADIUS, PAPER, TERMINAL_RADIUS)
 
-TERMINALS = ("port", "gport", "tap", "gtap")
+TERMINALS = ("port", "gport", "oport", "tap", "gtap", "otap")
 
 
 def _figure(netlist, placement):
@@ -26,13 +26,15 @@ def test_every_terminal_type_is_marked_as_one(name):
 
 
 @pytest.mark.parametrize("name,pins", [("port", 2), ("gport", 2),
-                                       ("tap", 1), ("gtap", 1)])
+                                       ("oport", 2), ("tap", 1), ("gtap", 1),
+                                       ("otap", 1)])
 def test_terminal_arity(name, pins):
     assert len(COMPONENT_TYPES[name].pins) == pins
 
 
 @pytest.mark.parametrize("name,color", [("port", BLACK), ("gport", GREY),
-                                        ("tap", BLACK), ("gtap", GREY)])
+                                        ("tap", BLACK), ("gtap", GREY),
+                                        ("oport", BLACK), ("otap", BLACK)])
 def test_terminal_colour(name, color):
     assert COMPONENT_TYPES[name].color == color
 
@@ -54,17 +56,18 @@ def test_a_black_terminal_is_a_junction_dot(kind, pins):
     assert all(c.r == NODE_RADIUS and c.fill == BLACK for c in prims)
 
 
-@pytest.mark.parametrize("kind,pins", [("gport", 2), ("gtap", 1)])
-def test_a_grey_terminal_is_a_hollow_ring(kind, pins):
-    """test15's held-back port: grey rings, filled white."""
+@pytest.mark.parametrize("kind,pins,color", [
+    ("gport", 2, GREY), ("gtap", 1, GREY), ("oport", 2, BLACK), ("otap", 1, BLACK)])
+def test_an_open_terminal_is_a_hollow_ring(kind, pins, color):
+    """test15's held-back port, and the same in black, filled as the page is."""
     prims = _terminal(kind, pins)
     assert len(prims) == pins
-    assert all(c.r == TERMINAL_RADIUS and c.fill == "#ffffff"
-               and c.stroke == GREY and c.width == GREY_TERMINAL_STROKE
+    assert all(c.r == TERMINAL_RADIUS and c.fill == PAPER
+               and c.stroke == color and c.width == GREY_TERMINAL_STROKE
                for c in prims)
 
 
-@pytest.mark.parametrize("kind", ["tap", "gtap"])
+@pytest.mark.parametrize("kind", ["tap", "gtap", "otap"])
 def test_a_tap_sits_exactly_at_its_point(kind):
     """No stub and no lead: the circle is drawn on the point itself."""
     c, p = _figure([('R', 'R1', ('a', 'b'), None), (kind, 'T1', ('a',), None)],

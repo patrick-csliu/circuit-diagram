@@ -48,6 +48,9 @@ MESH = "#841f27"
 #: from the figure -- a flat 184,184,186 over the whole run-out, read as neutral.
 GREY = "#b8b8b8"
 
+#: Not a colour: the inside of what is hollow, whatever the page is (look.py).
+PAPER = "paper"
+
 #: The op-amp shares the resistor's blue.
 OPAMP = RESISTOR
 
@@ -322,13 +325,13 @@ NODE_RADIUS = 0.092
 CROSSING_BUMP = 0.20
 CROSSING_GAP = 0.14
 
-#: Radius of the hollow grey terminal ring (`gport`, `gtap`), in grid units.
-#: Black terminals are not rings: `port` and `tap` are filled dots drawn at
-#: NODE_RADIUS, like a junction. test15's grey ring measures 20 px across
-#: against a 72.5 px grid unit.
+#: Radius of a hollow terminal ring, grey (`gport`, `gtap`) or black (`oport`,
+#: `otap`), in grid units. `port` and `tap` are filled dots drawn at NODE_RADIUS,
+#: like a junction. test15's grey ring measures 20 px across against a 72.5 px
+#: grid unit.
 TERMINAL_RADIUS = 0.127
 
-#: Stroke width of the grey terminal ring, set apart from STROKE.
+#: Stroke width of a terminal ring, set apart from STROKE.
 GREY_TERMINAL_STROKE = STROKE * 0.83
 
 #: Length and width of the small solid triangle that marks a current's direction

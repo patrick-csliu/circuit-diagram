@@ -52,9 +52,9 @@ def test_a_colour_that_is_one_is_taken(color):
     assert Diagram(LOOP).svg(background=color).startswith('<svg')
 
 
-@pytest.mark.parametrize('name', ['fig.png', 'fig.PDF', 'fig.jpeg'])
+@pytest.mark.parametrize('name', ['fig.jpg', 'fig.EPS', 'fig.jpeg'])
 def test_a_figure_is_not_written_under_another_format_s_name(tmp_path, name):
-    with pytest.raises(ValueError, match="written as SVG only"):
+    with pytest.raises(ValueError, match="written as .svg, .pdf or .png"):
         Diagram(LOOP).save(tmp_path / name)
     assert not (tmp_path / name).exists()
 

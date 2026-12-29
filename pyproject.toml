@@ -41,7 +41,8 @@ Changelog = "https://github.com/patrick-csliu/circuit-diagram/blob/master/CHANGE
 
 [project.optional-dependencies]
 # Unit tests and linting.
-dev = ["pytest>=7", "pyflakes>=3"]
+# resvg draws SVG files; a test compares our PNGs with its.
+dev = ["pytest>=7", "pyflakes>=3", "resvg-py>=0.1"]
 # Running and re-executing the example notebook.
 notebook = ["jupyter", "nbformat>=5", "nbclient>=0.7", "ipython>=8"]
 # The documentation site.

@@ -372,6 +372,8 @@ def to_schematic(figure) -> dict:
         out["component_scale"] = figure.component_scale
     if getattr(figure, "crossing", "plain") != "plain":
         out["crossing"] = figure.crossing
+    if getattr(figure, "look", "color") != "color":
+        out["look"] = figure.look
     if getattr(figure, "text", None) is not None:
         out["text"] = figure.text.as_dict()
     if figure.labels:
@@ -470,7 +472,7 @@ def _read(data: dict, where: str) -> dict:
     # straight back -- to this, or to draw_schematic.
     out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
            "placement": _placement_from(data["placement"])}
-    for key in ("title", "component_scale", "crossing"):
+    for key in ("title", "component_scale", "crossing", "look"):
         if key in data:
             out[key] = data[key]
     if "parts" in data:
@@ -492,7 +494,7 @@ _HOLE = chr(0) + "row" + chr(0)
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
 _ORDER = ("version", "title", "parts", "netlist", "placement", "component_scale",
-          "crossing", "text", "labels", "annotations")
+          "crossing", "look", "text", "labels", "annotations")
 
 #: Written one per line rather than one field per line.
 _BY_ROW = ("parts", "netlist", "annotations")
@@ -530,15 +532,15 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
 
     Returns the :class:`~circuit_diagram.diagram.Diagram` whether or not
     ``path`` was given. Extra keywords go on to
-    :meth:`~circuit_diagram.diagram.Diagram.svg` or
+    :meth:`~circuit_diagram.diagram.Diagram.save` or
     :meth:`~circuit_diagram.diagram.Diagram.sketch`.
 
     Settings:
 
         source: a saved file, 'fig.json', or what load_schematic gave
-        path: the picture to write, 'fig.svg'
+        path: the picture to write, 'fig.svg', 'fig.pdf' or 'fig.png'
         sketch: True draws the layout view instead
-        kw: the settings of Diagram.svg(), or of Diagram.sketch()
+        kw: the settings of Diagram.save(), or of Diagram.sketch()
     """
     from .diagram import Diagram
 
@@ -550,7 +552,8 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
                      text=parts.get("text"),
                      component_scale=parts.get("component_scale", 1.0),
                      parts=parts.get("parts"),
-                     crossing=parts.get("crossing", "plain"))
+                     crossing=parts.get("crossing", "plain"),
+                     look=parts.get("look", "color"))
     if path is not None:
         if sketch:
             figure.sketch(path, **kw)

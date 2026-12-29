@@ -18,7 +18,7 @@ from . import corners, crossings, symbols
 from .model import Circuit, Component
 from .place import EPS, Placement, Point, did_you_mean, is_wire
 from .style import (BLACK, BODY_LENGTH, BOX_TEXT_PAD, CORNER_RADIUS,
-                    LABEL_GAP, LABEL_SIZE, STROKE)
+                    LABEL_GAP, LABEL_SIZE, PAPER, STROKE)
 from .symbols import Primitive, across_half, lead_stop
 from .text import DEFAULT_TEXT, Label, LabelError, TextStyle, resolve, typeset
 
@@ -647,7 +647,7 @@ def _settle(text: PlacedText, placement: Placement, side: str,
 
 def _draw_box(name: str, box, text: TextStyle | None,
               drawing: Drawing) -> tuple[Placed, PlacedText | None]:
-    """A network box: an outline filled white, its label fitted inside."""
+    """A network box: a filled outline, its label fitted inside."""
     from .symbols import Path
 
     x0, y0, x1, y1 = box.rect(name)
@@ -655,7 +655,7 @@ def _draw_box(name: str, box, text: TextStyle | None,
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     outline = Path(f"M {-w / 2:g},{-h / 2:g} H {w / 2:g} V {h / 2:g} "
                    f"H {-w / 2:g} Z", BLACK, STROKE,
-                   fill=box.fill or "#ffffff")
+                   fill=box.fill or PAPER)
     drawing.marks.append((x0, y0, x1, y1))
 
     style = resolve(text, box.style)
