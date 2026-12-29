@@ -39,6 +39,13 @@ class At:
     ``at`` is the middle of its drawing. The part's own pin names are keywords,
     each the point that pin's wire ends at. ``facing`` is where the drawing's
     right-hand side points, and ``flip`` swaps its top and bottom.
+
+    Settings:
+
+        at: the middle of the part, '(6,1)'
+        facing: where its right side points: 'right', 'left', 'up' or 'down'
+        flip: True swaps its top and bottom
+        wires: each pin's name, and the point its wire ends at, c='(6,0)'
     """
 
     #: The part this places, once it is known.

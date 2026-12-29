@@ -1,7 +1,7 @@
 """Placement parsing and the netlist/drawing cross-check."""
 import pytest
 
-from circuit_diagram import parse_netlist as parse
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.place import PlacementError, Point
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.validate import ValidationError, check, problems

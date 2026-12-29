@@ -16,8 +16,14 @@ and files saved by 0.1.0 are still read:
 - **`offset=(dx, dy)`** moves the label of any mark by hand. It used to be done in
   `label_offsets` under a made-up name such as `'R1-v'`.
 
+- **Fewer names to import**: the 17 you write figures with, and the errors. What was
+  public only for the package itself, such as `parse_netlist` or `Circuit`, is
+  reached from a figure: `figure.circuit`, `figure.problems()`.
+
 New, and stricter:
 
+- **`help(draw)`**, and the help your editor shows, list every setting in one line
+  each, with what it accepts.
 - **`Voltage` picks its side**, the one the part's own label leaves free. Left out
   it used to be `'left'`, which is an error on a flat part.
 - **Parts of your own may have any shape**: more than three pins, as a chip has, or

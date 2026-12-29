@@ -1,7 +1,7 @@
 """LaTeX labels and annotations."""
 import pytest
 
-from circuit_diagram import parse_netlist as parse
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.annotate import Voltage, marks
 from circuit_diagram.layout import build, default_side
 from circuit_diagram.place import parse_placement as place

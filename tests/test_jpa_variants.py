@@ -3,7 +3,7 @@ jpa_two_junction, from sample_circuits."""
 
 import pytest
 
-from circuit_diagram import parse_netlist as parse
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.layout import build
 from circuit_diagram.place import parse_placement as place
 import sample_circuits

@@ -1,7 +1,8 @@
 """A ground is placed at the point it connects to; its stem is art."""
 import pytest
 
-from circuit_diagram import Diagram, PlacementError, parse_netlist
+from circuit_diagram import Diagram, PlacementError
+from circuit_diagram.model import parse_netlist
 from circuit_diagram.schematic import load_schematic, to_schematic
 from circuit_diagram.style import GROUND_STEM
 

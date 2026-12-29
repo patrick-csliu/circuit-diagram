@@ -392,6 +392,10 @@ def load_schematic(source) -> dict:
     in memory without a round trip through the disk. The result always has
     ``netlist`` and ``placement``; ``title``, ``parts``, ``labels`` and
     ``annotations`` appear only if the file carried them.
+
+    Settings:
+
+        source: a saved file, 'fig.json', or a dict in its form
     """
     if isinstance(source, dict):
         data, where = source, "<dict>"
@@ -515,27 +519,6 @@ def write_schematic(path, data: dict) -> None:
     Path(path).write_text(text, encoding="utf-8")
 
 
-def save_schematic(path, netlist, placement=None, *, title: str | None = None,
-                   labels: dict | None = None, annotations=(),
-                   validate: bool = True, **dress):
-    """Write ``netlist`` and its geometry to ``path`` as a schematic.
-
-    With no ``placement`` the geometry is worked out first, so this is how a
-    netlist alone becomes a file you can keep::
-
-        save_schematic("jpa.schematic.json", netlist)
-
-    Returns the :class:`~circuit_diagram.diagram.Diagram`, so the figure stays
-    available -- the same shape as :func:`circuit_diagram.draw`.
-    """
-    from .diagram import Diagram
-
-    figure = Diagram(netlist, placement, title=title,
-                     labels=labels, annotations=annotations, **dress)
-    figure.save_schematic(path, validate=validate)
-    return figure
-
-
 # --- drawing from one -------------------------------------------------------
 
 def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
@@ -549,6 +532,13 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
     ``path`` was given. Extra keywords go on to
     :meth:`~circuit_diagram.diagram.Diagram.svg` or
     :meth:`~circuit_diagram.diagram.Diagram.sketch`.
+
+    Settings:
+
+        source: a saved file, 'fig.json', or what load_schematic gave
+        path: the picture to write, 'fig.svg'
+        sketch: True draws the layout view instead
+        kw: the settings of Diagram.svg(), or of Diagram.sketch()
     """
     from .diagram import Diagram
 

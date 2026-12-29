@@ -1,7 +1,8 @@
 """Netlist parsing and validation."""
 import pytest
 
-from circuit_diagram import NetlistError, parse_netlist as parse
+from circuit_diagram import NetlistError
+from circuit_diagram.model import parse_netlist as parse
 
 
 # --- basics ----------------------------------------------------------------

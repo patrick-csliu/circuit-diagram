@@ -5,6 +5,9 @@ import pytest
 
 import circuit_diagram as cd
 from circuit_diagram import Diagram, ValidationError, Voltage, draw
+from circuit_diagram.model import parse_netlist
+from circuit_diagram.place import parse_placement
+from circuit_diagram.validate import Issue
 
 NETLIST = [
     ('V', 'V1', ('a', 'b'), '12 V'),
@@ -32,8 +35,8 @@ def test_no_duplicate_exports():
 def test_the_two_parsers_no_longer_collide():
     """`parse` used to mean the netlist parser or the placement parser
     depending on which module it came from. Flat, both are unambiguous."""
-    circuit = cd.parse_netlist(NETLIST)
-    placed = cd.parse_placement(PLACEMENT, circuit)
+    circuit = parse_netlist(NETLIST)
+    placed = parse_placement(PLACEMENT, circuit)
     assert set(placed) == set(PLACEMENT)
     assert not hasattr(cd, 'parse')
 
@@ -80,7 +83,7 @@ def test_validate_defaults_on_and_can_be_turned_off():
 def test_problems_reports_without_raising():
     flipped = dict(PLACEMENT, R1='(4,3)-(4,0)')
     found = Diagram(NETLIST, flipped).problems()
-    assert found and all(isinstance(i, cd.Issue) for i in found)
+    assert found and all(isinstance(i, Issue) for i in found)
     assert Diagram(NETLIST, PLACEMENT).problems() == []
 
 
@@ -154,8 +157,8 @@ def test_save_returns_the_drawing(tmp_path):
 def test_draw_matches_the_low_level_path(tmp_path):
     """The front door is a shortcut, not a different renderer."""
     from circuit_diagram.render import to_svg
-    circuit = cd.parse_netlist(NETLIST)
-    placed = cd.parse_placement(PLACEMENT, circuit)
+    circuit = parse_netlist(NETLIST)
+    placed = parse_placement(PLACEMENT, circuit)
     assert Diagram(NETLIST, PLACEMENT, title="x").svg() == to_svg(
         circuit, placed, title="x")
 

@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from circuit_diagram import OpAmp, Switch, parse_netlist, parse_placement
+from circuit_diagram import OpAmp, Switch
+from circuit_diagram.model import parse_netlist
+from circuit_diagram.place import parse_placement
 from circuit_diagram.components import PLACE_ONLY, TYPES
 from circuit_diagram.layout import build
 from circuit_diagram.symbols import Circle

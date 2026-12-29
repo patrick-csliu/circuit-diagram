@@ -404,7 +404,8 @@ def test_a_flat_pair_one_above_the_other_bumps_inward():
 
 def test_an_uncoupled_coil_is_never_mirrored():
     from circuit_diagram.annotate import coil_facing
-    from circuit_diagram import parse_netlist, parse_placement
+    from circuit_diagram.model import parse_netlist
+    from circuit_diagram.place import parse_placement
     c = parse_netlist([('L', 'L1', ('a', 'b'), None)])
     assert coil_facing(c, parse_placement({'L1': '(0,3)-(0,0)'}, c)) == {}
 

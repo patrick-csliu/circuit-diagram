@@ -12,10 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from circuit_diagram import (At, Current, Diagram, Label, Note, OpAmp,
-                             Part, PartError, PlacementError, RoutingError,
-                             TextStyle, ValidationError, Voltage, load_schematic,
-                             parse_netlist, parse_placement, problems)
+from circuit_diagram import (At, Current, Diagram, Label, Note, OpAmp, Part,
+                             PartError, PlacementError, RoutingError,
+                             TextStyle, ValidationError, Voltage,
+                             load_schematic)
+from circuit_diagram.model import parse_netlist
+from circuit_diagram.place import parse_placement
+from circuit_diagram.validate import problems
 from circuit_diagram.validate import _interior
 
 ROOT = Path(__file__).resolve().parent.parent

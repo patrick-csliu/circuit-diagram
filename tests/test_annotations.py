@@ -1,7 +1,8 @@
 """Mesh-current loops and wire-current arrows."""
 import pytest
 
-from circuit_diagram import Current, Mesh, Voltage, parse_netlist as parse
+from circuit_diagram import Current, Mesh, Voltage
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.annotate import CURRENT_SPOTS
 from circuit_diagram.layout import build
 from circuit_diagram.place import parse_placement as place

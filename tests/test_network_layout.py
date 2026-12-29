@@ -15,9 +15,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # figures
 
-from circuit_diagram import (                                  # noqa: E402
-    Diagram, parse_netlist, parse_placement, problems,
-)
+from circuit_diagram import Diagram  # noqa: E402
+from circuit_diagram.model import parse_netlist  # noqa: E402
+from circuit_diagram.place import parse_placement  # noqa: E402
+from circuit_diagram.validate import problems  # noqa: E402
 from circuit_diagram.autoplace import LayoutError              # noqa: E402
 from circuit_diagram.network_layout import solve               # noqa: E402
 from circuit_diagram.topology import (                         # noqa: E402

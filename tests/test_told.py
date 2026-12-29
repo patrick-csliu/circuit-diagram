@@ -8,7 +8,7 @@ import pytest
 from circuit_diagram import (Current, Diagram, Label, LabelError, LabelWarning,
                              Mesh, Note, Part, Switch, TextStyle,
                              ValidationError, Voltage, draw, draw_schematic,
-                             load_schematic, save_schematic)
+                             load_schematic)
 
 NET = [('V', 'V1', ('a', '0'), 'V_1'), ('R', 'R1', ('a', 'b'), 'R_1'),
        ('C', 'C1', ('b', '0'), 'C_1')]
@@ -149,7 +149,7 @@ def test_a_figure_drawn_from_a_file_keeps_what_the_file_says(tmp_path):
     path = tmp_path / 'f.json'
     dress = dict(labels={'V1': 'left'}, component_scale=1.4, title='t',
                  text=TextStyle(size=0.4), annotations=[Current('R1', 'i')])
-    save_schematic(path, NET, AT, **dress)
+    Diagram(NET, AT, **dress).save_schematic(path)
     assert draw(NET, path).svg() == draw_schematic(path).svg()
     new = draw(NET, path, labels={'V1': 'right'}, component_scale=1.0)
     assert (new.labels, new.component_scale) == ({'V1': 'right'}, 1.0)
@@ -163,7 +163,7 @@ def test_a_picture_is_not_written_into_a_json_file(tmp_path):
 @pytest.mark.parametrize('save', [
     lambda at, p, **k: draw(NET, at, schematic_path=p, **k),
     lambda at, p, **k: Diagram(NET, at).save_schematic(p, **k),
-    lambda at, p, **k: save_schematic(p, NET, at, **k)])
+    lambda at, p, **k: draw(NET, at, schematic_path=p, **k)])
 def test_a_wrong_drawing_is_not_saved_unless_that_is_asked(tmp_path, save):
     path = tmp_path / 'f.json'
     path.write_text('old')

@@ -20,6 +20,11 @@ def save_series(figures, **kw) -> None:
 
     The keywords are :meth:`~circuit_diagram.Diagram.svg`'s and go for every
     figure. Nothing is written unless all of them can be drawn.
+
+    Settings:
+
+        figures: {'step1.svg': Diagram(...), 'step2.svg': Diagram(...)}
+        kw: the settings of Diagram.svg()
     """
     from .diagram import _PLAIN, Diagram, _check_file_type, _check_folder
 

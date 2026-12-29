@@ -1,7 +1,10 @@
 """The placement debug view."""
 import xml.etree.ElementTree as ET
 
-from circuit_diagram import Diagram, parse_netlist, parse_placement, sketch
+from circuit_diagram import Diagram
+from circuit_diagram.model import parse_netlist
+from circuit_diagram.place import parse_placement
+from circuit_diagram.sketch import sketch
 
 NETLIST = [
     ('V', 'V1', ('a', 'b'), '12 V'),
@@ -46,7 +49,7 @@ def test_problems_are_captioned():
     c = parse_netlist(NETLIST)
     p = parse_placement(BROKEN, c)
     out = sketch(c, p)
-    from circuit_diagram import problems
+    from circuit_diagram.validate import problems
     found = problems(c, p)
     assert found
     for issue in found:

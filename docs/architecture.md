@@ -226,7 +226,7 @@ through them.
 |---|---|
 | `__init__.py` | Re-exports everything a caller needs, so you never need to know which module holds what. See [api.md](api.md). |
 | `diagram.py` | `Diagram` and `draw()`. Runs the whole pipeline and picks the engine from how much placement you gave. |
-| `schematic.py` | A figure as a JSON file: `save_schematic`, `load_schematic`, `draw_schematic`. See [schematic.md](schematic.md). |
+| `schematic.py` | A figure as a JSON file: `write_schematic`, `load_schematic`, `draw_schematic`. See [schematic.md](schematic.md). |
 
 ### 2. The input
 

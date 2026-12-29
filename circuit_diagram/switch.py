@@ -40,6 +40,15 @@ class Switch:
     ``at`` is the symbol's centre. ``p``, ``a`` and ``b`` are the points those
     pins' wires end at, or ``None`` to leave the contact as it is and draw to
     it yourself.
+
+    Settings:
+
+        at: the middle of the symbol, '(3,0)'
+        p: where the wire of the common contact ends
+        a: where the wire of contact a ends
+        b: where the wire of contact b ends
+        to: the contact it stands on, 'a' or 'b'
+        facing: where a and b point: 'right', 'left', 'up' or 'down'
     """
 
     at: str | tuple[float, float]

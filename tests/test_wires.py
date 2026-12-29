@@ -2,9 +2,10 @@
 
 import pytest
 
-from circuit_diagram import (
-    Diagram, parse_netlist, parse_placement, problems,
-)
+from circuit_diagram import Diagram
+from circuit_diagram.model import parse_netlist
+from circuit_diagram.place import parse_placement
+from circuit_diagram.validate import problems
 from circuit_diagram.wires import RoutingError, complete
 import sample_circuits
 

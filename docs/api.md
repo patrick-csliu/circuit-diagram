@@ -8,25 +8,22 @@ them, read the Guide, beginning with [The netlist](netlist.md).
 Everything public imports from the package itself, whichever module it lives in:
 
 ```python
-from circuit_diagram import draw, Diagram, Voltage, save_schematic
+from circuit_diagram import draw, Diagram, Voltage
 ```
 
 Signatures below are taken from the code. Every name in
-`circuit_diagram.__all__` is documented here.
+`circuit_diagram.__all__` is documented here, and `help(draw)` lists the same
+settings in Python. What a figure gives back when you ask it is under
+[Reading a figure](#reading-a-figure).
 
 | group | names |
 |---|---|
-| [Drawing a figure](#drawing-a-figure) | `draw`, `Diagram` |
-| [Schematic files](#schematic-files) | `save_schematic`, `load_schematic`, `draw_schematic` |
-| [Parsing and checking](#parsing-and-checking) | `parse_netlist`, `parse_placement`, `problems`, `check`, `Issue` |
-| [Debugging a placement](#debugging-a-placement) | `sketch`, `write_sketch` |
+| [Drawing a figure](#drawing-a-figure) | `draw`, `Diagram`, `save_series` |
+| [Schematic files](#schematic-files) | `draw_schematic`, `load_schematic` |
 | [Annotations](#annotations) | `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` |
 | [Text](#text) | `Label`, `TextStyle` |
 | [Placing by object](#op-amps) | `OpAmp`, `Switch`, `Box` |
 | [Parts of your own](#parts-of-your-own) | `Part`, `At` |
-| [The circuit model](#the-circuit-model) | `Circuit`, `Component`, `Net`, `COMPONENT_TYPES` |
-| [Geometry](#geometry) | `Placement`, `Point` |
-| [The drawing](#the-drawing) | `Drawing` |
 | [Errors](#errors) | `NetlistError`, `PlacementError`, `ValidationError`, `SchematicError`, `TopologyError`, `PlanarityError`, `LayoutError`, `RoutingError`, `PartError`, `LabelError`, `AnnotationError`, `LabelWarning` |
 
 Coordinates are grid units with `y` growing **downward**, as in SVG. The
@@ -140,7 +137,7 @@ changed; the figure is then drawn again. Any other name is an error.
 | `svg(*, scale=None, background="#ffffff", validate=True, grid=False)` | `str` | the SVG document |
 | `save(path, **kw)` | `Drawing` | write the SVG; takes `svg`'s keywords |
 | `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
-| `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#debugging-a-placement) |
+| `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#the-layout-view) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
 | `save_schematic(path, *, validate=True)` | `dict` | write it; returns what was written. A drawing that does not match its netlist is an error, and nothing is written; `validate=False` writes it unchecked |
 
@@ -155,6 +152,49 @@ changed; the figure is then drawn again. Any other name is an error.
 
 `svg()` raises `ValueError` if there is nothing to draw, or a setting names a
 component that is not there.
+
+#### The netlist
+
+Each row is exactly four slots:
+
+| slot | meaning |
+|---|---|
+| `type` | a component type name — see [components.md](components.md) |
+| `name` | unique within the netlist |
+| `nodes` | a tuple (or list) of net names, one per pin. Integer names become strings; `None` leaves an optional pin unconnected |
+| `label` | a LaTeX string, a tuple of strings for several lines, or `None` for no label; `''` is the same as `None` |
+
+#### The placement
+
+A name that is not in the netlist is a **wire**. Each value takes one of these
+forms:
+
+| value | for | example |
+|---|---|---|
+| a segment string | components and wires | `"(0,0)-(0,3)"` |
+| a pair of points | the same | `((0, 0), (0, 3))` |
+| a point string or pair | a `gnd`, a `tap`, a `gtap`, or a one-pin part | `"(4,1.5)"` |
+| `OpAmp`, `Switch`, `At` | the parts with more pins | `At('(6,3)')` |
+
+The first endpoint is the part's first pin, and diagonal segments are allowed.
+
+#### The layout view
+
+`sketch()` draws what the placement *says*, on a numbered grid. It never
+validates and never raises. Its one setting is `scale`, `64.0` SVG user units per
+grid unit unless given.
+
+| on it | means |
+|---|---|
+| a box | a component, with its pins named where there is room; dashed for a port, which joins nothing |
+| a strong blue line | a wire you wrote, by name |
+| a pale blue line | a wire made for you: an op-amp's or a switch's own lead (`U1~inn`), or one filled in |
+| a green tag | a net: one tag for each connected piece, so two tags are a net in two pieces |
+| a large dot | a junction |
+| a red ring | a loose end, where something is missing |
+
+Hover over a point for its coordinates and pin. For the finished figure on a
+grid, with none of the names, use `Diagram.svg(grid=True)`.
 
 ---
 
@@ -190,24 +230,6 @@ examples: [schematic.md](schematic.md).
 | `annotations` | no | objects with a `kind` — `"voltage"`, `"current"`, `"mesh"`, `"note"` or `"coupling"` — and the fields given |
 
 An unknown key, kind or version is refused by name.
-
-### `save_schematic`
-
-```python
-save_schematic(path, netlist, placement=None, *, title=None, labels=None,
-               annotations=(), validate=True, **dress) -> Diagram
-```
-
-Builds the figure and writes it to `path`. Returns the `Diagram`.
-
-| argument | default | meaning |
-|---|---|---|
-| `path` | — | where the JSON is written |
-| `netlist` | — | the netlist rows |
-| `placement` | `None` | as for `Diagram`; `None` works the geometry out first |
-| `title`, `labels`, `annotations` | `None`, `None`, `()` | as for `Diagram` |
-| `validate` | `True` | `False` writes a drawing that does not match its netlist |
-| `**dress` | — | `text`, `component_scale`, `parts`, `crossing`, as for `Diagram` |
 
 ### `load_schematic`
 
@@ -255,138 +277,6 @@ Draws a schematic. Returns the `Diagram` whether or not `path` is given.
 | `path` | `None` | write the drawing here |
 | `sketch` | `False` | `False` draws the circuit; `True` draws the placement view |
 | `**kw` | — | passed on to `Diagram.svg` or `Diagram.sketch` |
-
----
-
-## Parsing and checking
-
-The steps `Diagram` runs, available on their own.
-
-### `parse_netlist`
-
-```python
-parse_netlist(rows, parts=None) -> Circuit
-```
-
-Parses netlist rows. `parts` are types of your own, as for `Diagram`. Each row is exactly four slots:
-
-| slot | meaning |
-|---|---|
-| `type` | a component type name — see [components.md](components.md) |
-| `name` | unique within the netlist |
-| `nodes` | a tuple (or list) of net names, one per pin. Integer names become strings; `None` leaves an optional pin unconnected |
-| `label` | a LaTeX string, a tuple of strings for several lines, or `None` for no label; `''` is the same as `None` |
-
-Raises `NetlistError` for:
-
-- a row without four slots;
-- an unknown type;
-- the wrong number of nodes for the type;
-- a duplicate component name;
-- a relation (`K`) naming components that are missing or of the wrong type.
-
-### `parse_placement`
-
-```python
-parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]
-```
-
-Parses a placement mapping. A name not in the netlist is a **wire**. Each value
-takes one of these forms:
-
-| value | for | example |
-|---|---|---|
-| a segment string | components and wires | `"(0,0)-(0,3)"` |
-| a pair of points | the same | `((0, 0), (0, 3))` |
-| a point string or pair | a `gnd`, a `tap`, a `gtap`, or a one-pin part | `"(4,1.5)"` |
-| `OpAmp`, `Switch`, `At` | the parts with more pins | `At('(6,3)')` |
-
-The first endpoint is the component's first pin, and diagonal segments are
-allowed. A network `Box` is handled by `Diagram`, which takes it out of the
-mapping before this is called.
-
-Raises `PlacementError` for:
-
-- an unreadable value;
-- a zero-length segment;
-- a segment shorter than the component's body;
-- a point given for a part with two ends, or a segment given for a tap;
-- a wire that would run back through its op-amp, switch or part.
-
-### `problems`, `check`
-
-```python
-problems(circuit: Circuit, placements: dict[str, Placement],
-         boxes: dict | None = None) -> list[Issue]
-check(circuit: Circuit, placements: dict[str, Placement],
-      boxes: dict | None = None) -> None
-```
-
-Cross-checks a drawing against its netlist.
-
-| argument | meaning |
-|---|---|
-| `circuit` | the parsed netlist |
-| `placements` | the parsed placement, wires included |
-| `boxes` | the network boxes, name → `Box`, if the figure has any |
-
-- `problems` lists every issue and never raises.
-- `check` raises `ValidationError` if there are any.
-
-### `Issue`
-
-```python
-Issue(kind: str, message: str)
-```
-
-One disagreement between the drawing and its netlist.
-
-| field | meaning |
-|---|---|
-| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"` or `"scale"` — see [troubleshooting.md](troubleshooting.md) |
-| `message` | names the nets, components and points involved |
-
----
-
-## Debugging a placement
-
-### `sketch`
-
-```python
-sketch(circuit: Circuit, placements: dict[str, Placement], title=None,
-       scale=64.0, boxes=None, generated=()) -> str
-```
-
-An SVG of what the placement *says*, on a numbered grid. It never validates and
-never raises. `Diagram.sketch(path)` is the usual way in.
-
-| on it | means |
-|---|---|
-| a box | a component, with its pins named where there is room; dashed for a port, which joins nothing |
-| a strong blue line | a wire you wrote, by name |
-| a pale blue line | a wire made for you: an op-amp's or a switch's own lead (`U1~inn`), or one filled in |
-| a green tag | a net: one tag for each connected piece, so two tags are a net in two pieces |
-| a large dot | a junction |
-| a red ring | a loose end, where something is missing |
-
-Hover over a point for its coordinates and pin. For the finished figure on a
-grid, with none of the names, use `Diagram.svg(grid=True)`.
-
-| argument | default | meaning |
-|---|---|---|
-| `circuit`, `placements` | — | as for `problems` |
-| `title` | `None` | a caption for the sketch |
-| `scale` | `64.0` | SVG user units per grid unit |
-| `boxes` | `None` | network boxes, drawn as outlines |
-| `generated` | `()` | names of wires to draw pale, besides the leads that always are; `Diagram.sketch` passes the ones it filled in |
-
-### `write_sketch`
-
-```python
-write_sketch(path, circuit: Circuit, placements: dict[str, Placement], **kw) -> None
-```
-
-Writes `sketch(...)` to `path`; `**kw` are `sketch`'s keywords.
 
 ---
 
@@ -654,17 +544,21 @@ placement = {..., 'N': Box(left='(4,0)-(4,3)', right='(5.5,0)-(5.5,3)',
 
 ---
 
-## The circuit model
+## Reading a figure
 
-### `Circuit`
+A figure can be asked what is in it. These are its answers, not things to import
+or to build:
 
-```python
-Circuit(components: dict[str, Component], nets: dict[str, Net],
-        types: dict[str, ComponentType])
-```
+| from | you get |
+|---|---|
+| `figure.circuit` | a [circuit](#a-circuit): the parts and the nets |
+| `figure.circuit['R1']` | one [part](#a-part) |
+| `figure.circuit.nets['a']` | one [net](#a-net) |
+| `figure.placements['R1']` | [where a part or a wire is](#where-a-part-is) |
+| `figure.problems()` | a list of [problems](#a-problem) |
+| `figure.build()` | [everything drawn](#what-is-drawn) |
 
-The fields default to empty. You normally get a `Circuit` from `parse_netlist`
-or `Diagram.circuit` rather than building one.
+### A circuit
 
 | member | meaning |
 |---|---|
@@ -676,10 +570,9 @@ or `Diagram.circuit` rather than building one.
 | `of_type(type_name)` | the components of one type |
 | `circuit[name]` | the component; `KeyError` if absent |
 
-### `Component`
+### A part
 
-```python
-Component(type: ComponentType, name: str, nodes: tuple[str | None, ...], label: str | None = None)
+| None, ...], label: str | None = None)
 ```
 
 | member | meaning |
@@ -691,22 +584,7 @@ Component(type: ComponentType, name: str, nodes: tuple[str | None, ...], label: 
 | `is_relation` | whether it names components rather than nets |
 | `net_of(pin)` | the net on a pin; `KeyError` for no such pin |
 
-### `Net`
-
-```python
-Net(name: str, connections: list[tuple[str, str]])
-```
-
-| member | meaning |
-|---|---|
-| `name` | the net name |
-| `connections` | `(component, pin)` pairs attached to it |
-| `degree` | how many pins attach |
-
-### `COMPONENT_TYPES`
-
-`dict[str, ComponentType]` — every known type, keyed by name. Each
-`ComponentType` has:
+Its `type` has:
 
 | member | meaning |
 |---|---|
@@ -718,21 +596,19 @@ Net(name: str, connections: list[tuple[str, str]])
 | `relation` | `True` for types naming components (`K`) |
 | `accepts(count)` | whether `count` nodes is legal |
 
-The full table, with pin meanings and what is not yet drawn:
-[components.md](components.md).
+The types there are: [components.md](components.md).
 
----
+### A net
 
-## Geometry
+| member | meaning |
+|---|---|
+| `name` | the net name |
+| `connections` | `(component, pin)` pairs attached to it |
+| `degree` | how many pins attach |
 
-### `Placement`
+### Where a part is
 
-```python
-Placement(name: str, start: Point, end: Point, virtual: bool = False,
-          spec=None, hung: bool = False)
-```
-
-One segment. `start` is the component's first pin.
+One segment. `start` is the part's first pin.
 
 | member | meaning |
 |---|---|
@@ -745,11 +621,7 @@ One segment. `start` is the component's first pin.
 | `angle` | direction from `start` to `end`, in **radians** |
 | `endpoints()` | `(start, end)` |
 
-### `Point`
-
-```python
-Point(x: float, y: float)
-```
+A point has:
 
 | member | meaning |
 |---|---|
@@ -758,13 +630,16 @@ Point(x: float, y: float)
 | `key()` | a quantised identity, so coincident points compare equal |
 | `str(point)` | `"(x,y)"` |
 
----
+### A problem
 
-## The drawing
+One disagreement between the drawing and its netlist.
 
-### `Drawing`
+| field | meaning |
+|---|---|
+| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"`, `"overlap"` or `"scale"` — see [troubleshooting.md](troubleshooting.md) |
+| `message` | names the nets, components and points involved |
 
-What `Diagram.build()` returns: everything positioned, ready to render.
+### What is drawn
 
 | field | meaning |
 |---|---|
@@ -812,9 +687,9 @@ it. It is a `UserWarning`, importable from `circuit_diagram`.
 
 | error | raised by | when |
 |---|---|---|
-| `NetlistError` | `parse_netlist`, `Diagram` | a netlist row is malformed |
-| `PlacementError` | `parse_placement`, `Diagram` | a segment is malformed, zero-length or too short |
-| `ValidationError` | `check`, `Diagram.check`, `Diagram.svg` | the drawing disagrees with the netlist |
+| `NetlistError` | `Diagram` | a netlist row does not have four slots, its type is unknown or takes another number of nodes, a name is used twice, or a `K` or `T` names what is not a coil |
+| `PlacementError` | `Diagram` | a segment is malformed, zero-length or too short, or a wire would run back through its op-amp, switch or part |
+| `ValidationError` | `Diagram.check`, `Diagram.svg`, and every way of saving | the drawing disagrees with the netlist |
 | `SchematicError` | `load_schematic`, `draw_schematic`, `Diagram` | a schematic file is missing, invalid, the wrong version, or incomplete |
 | `TopologyError` | `Diagram` | a component with more than two connected pins, when geometry must be worked out |
 | `PlanarityError` | `Diagram` | the circuit cannot be laid out without a crossing; the message names the components |

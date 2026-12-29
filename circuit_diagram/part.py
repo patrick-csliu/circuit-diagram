@@ -95,6 +95,19 @@ class Part:
 
     ``replace=True`` says the name is meant to be a built-in type's, whose shape
     this one takes over; what the type does stays as it was.
+
+    Settings:
+
+        name: the type name used in a netlist row, 'LED'
+        pins: {'a': (0, 5), 'k': (10, 5)}, where the wires touch, in row order
+        path: SVG path data drawn as lines
+        solid: SVG path data that is filled in
+        width: of the page it is drawn on
+        height: of the page it is drawn on
+        like: the built-in type it is laid out as: 'V', 'gnd' or 'supply'
+        color: any SVG colour; None is black
+        replace: True to take the place of the built-in type of that name
+        upright: letters and signs that stay level when the part turns
     """
 
     name: str

@@ -69,6 +69,13 @@ class TextStyle:
 
     ``size`` is the em height in grid units, ``font`` one of :data:`FONTS`,
     ``color`` any SVG colour, and ``italic=False`` sets variables upright.
+
+    Settings:
+
+        size: the height of the letters, in grid units
+        font: 'stix', 'stixsans', 'cm', 'dejavusans' or 'dejavuserif'
+        color: any SVG colour, 'navy' or '#1f4e79'
+        italic: False sets variables upright
     """
 
     size: float | None = None
@@ -128,6 +135,12 @@ class Label:
 
     Whatever is left out is as it would have been. A side alone needs no
     ``Label``: ``labels={"R1": "below"}`` says the same.
+
+    Settings:
+
+        side: 'left', 'right', 'above' or 'below'
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     #: ``"left"`` or ``"right"`` of an upright part, ``"above"`` or ``"below"`` a

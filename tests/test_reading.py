@@ -1,7 +1,8 @@
 """How a circuit is read (``reading.py``), and the drawings that come of it."""
 import pytest
 
-from circuit_diagram import Diagram, parse_netlist
+from circuit_diagram import Diagram
+from circuit_diagram.model import parse_netlist
 from circuit_diagram import reading
 from circuit_diagram.topology import net_graph
 

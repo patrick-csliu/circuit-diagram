@@ -410,13 +410,6 @@ def sketch(circuit: Circuit, placements: dict[str, Placement],
     return "\n".join(out)
 
 
-def write_sketch(path, circuit: Circuit, placements: dict[str, Placement],
-                 **kw) -> None:
-    """Write :func:`sketch` to ``path``."""
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(sketch(circuit, placements, **kw))
-
-
 # --- the pieces -------------------------------------------------------------
 
 def _span(values: list[float]) -> tuple[int, int]:

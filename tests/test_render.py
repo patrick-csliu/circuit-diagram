@@ -3,7 +3,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from circuit_diagram import parse_netlist as parse
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.layout import build, junction_points
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.render import to_svg

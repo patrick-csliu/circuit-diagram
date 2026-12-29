@@ -36,6 +36,17 @@ class Box:
 
     ``left``/``right`` ports are vertical segments, ``top``/``bottom`` ones
     horizontal: each runs between the port's two terminal points.
+
+    Settings:
+
+        left: the two ends of the port on the left, '(4,0)-(4,3)'
+        right: the same on the right
+        top: the same on top, '(4,0)-(7,0)'
+        bottom: the same at the bottom
+        label: LaTeX, or a tuple with one entry per line
+        style: a TextStyle for the label
+        fill: the colour inside; None is white
+        depth: how deep the box is behind a port with none opposite
     """
 
     left: str | None = None

@@ -43,6 +43,17 @@ class OpAmp:
     -- or ``None`` to leave the pin as it comes out of the symbol: the back
     edge for an input, the apex for the output, the end of its stub for a
     supply.
+
+    Settings:
+
+        at: the middle of the triangle, '(6,1)'
+        inp: where the wire of the + input ends
+        inn: where the wire of the - input ends
+        out: where the wire of the output ends
+        cc: where the wire of the upper supply ends
+        ee: where the wire of the lower supply ends
+        flip: True puts the - input on top
+        facing: where the output points, 'right' or 'left'
     """
 
     at: str | tuple[float, float]

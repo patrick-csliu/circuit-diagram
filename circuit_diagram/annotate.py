@@ -198,6 +198,17 @@ class Voltage:
     ``+`` goes at the component's first pin by default, which is the reference
     direction the netlist already fixed, so the marks cannot disagree with the
     topology. ``plus="n"`` turns the marks round without touching the netlist.
+
+    Settings:
+
+        component: the name of a part with two pins, 'R1'
+        label: LaTeX without the dollar signs, 'v_o'
+        side: 'left', 'right', 'above' or 'below'; None picks a clear one
+        span: 'body' for marks beside the symbol, 'ends' for marks at its ends
+        distance: how far the marks stand from the part, in grid units
+        plus: the pin the + is at: 'p', 'n' or the part's own name for it
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     component: str
@@ -340,6 +351,15 @@ class Mesh:
     ``centre`` is a point, not a name, because a mesh is a face of the drawing
     rather than any one component -- see the module docstring. ``direction`` is
     ``"cw"`` or ``"ccw"``; ``radius`` defaults to the measured art size.
+
+    Settings:
+
+        centre: a point, '(1.5,1.5)'
+        label: LaTeX without the dollar signs, 'i_1'
+        direction: 'cw' or 'ccw'
+        radius: of the circle, in grid units
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     centre: tuple[float, float] | str
@@ -406,6 +426,16 @@ class Current:
     end wins: from top-right to bottom-left, ``1`` is the top-right. Left unset it is the
     midpoint of a wire, or, on a component, the lead the arrow points at -- so
     an arrow never points back into the body it has just left.
+
+    Settings:
+
+        segment: the name of a part or a wire, 'R1'
+        label: LaTeX without the dollar signs, 'i_1'
+        spot: 1, 2 or 3 along it, or a pin's name; None picks one
+        toward: the pin the arrow points at: 'p', 'n' or the part's own name
+        side: 'left', 'right', 'above' or 'below'; None picks a clear one
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     segment: str
@@ -666,6 +696,17 @@ class Coupling:
     themselves, so this is only needed to override what they work out: which end
     of each coil carries its dot (which is what sets the sign of M, or of the
     turns ratio), what the mark is, and which side of the coils its label takes.
+
+    Settings:
+
+        relation: the name of a K or T row, 'M1'
+        label: LaTeX in place of the row's own; None keeps that
+        dots: the pin with the dot on each coil, ('p', 'n')
+        mark: 'arc', 'arrows' or 'core'; None picks one
+        side: 'above' or 'below' the coils; None picks a clear one
+        word: the word at a transformer's core; '' for none
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     relation: str
@@ -1057,6 +1098,14 @@ class Note:
     text against it -- ``"above"`` sets the text above the point -- with a
     small gap; ``"center"`` centres it on the point. Nothing is drawn but the
     text, and component labels slide clear of it like any annotation's.
+
+    Settings:
+
+        at: a point, '(3,0)'
+        label: LaTeX without the dollar signs, 'a'
+        side: 'above', 'below', 'left', 'right' or 'center' of the point
+        offset: (dx, dy) in grid units, moves the label by hand
+        style: a TextStyle for this label
     """
 
     at: tuple[float, float] | str

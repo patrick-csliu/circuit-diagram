@@ -1,7 +1,8 @@
 """Open terminals: ports, taps, and the grey run-out that reaches them."""
 import pytest
 
-from circuit_diagram import COMPONENT_TYPES, parse_netlist as parse
+from circuit_diagram.components import TYPES as COMPONENT_TYPES
+from circuit_diagram.model import parse_netlist as parse
 from circuit_diagram.layout import build
 from circuit_diagram.network_layout import solve
 from circuit_diagram.place import PlacementError, parse_placement as place

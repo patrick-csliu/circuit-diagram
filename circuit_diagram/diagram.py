@@ -60,6 +60,18 @@ class Diagram:
     ``parts`` are component types of your own (:class:`~circuit_diagram.Part`).
     ``crossing`` is how two wires that cross unjoined are drawn: ``"plain"``,
     ``"gap"`` or ``"bump"``.
+
+    Settings:
+
+        netlist: rows of (type, name, nodes, label)
+        placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
+        title: a line under the figure, or None
+        labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
+        annotations: a list of Voltage, Current, Mesh, Note and Coupling
+        text: a TextStyle for all the text in the figure
+        component_scale: how dense the grid is; 2 halves the wires, symbols stay
+        parts: your own parts: a list of Part or of SVG files, or a folder
+        crossing: how wires cross unjoined: 'plain', 'gap' or 'bump'
     """
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
@@ -318,6 +330,13 @@ class Diagram:
         stub, say). ``grid=True`` puts a numbered coordinate grid behind the
         figure, in the coordinates the placement was written in; for the names
         of the wires and pins as well, see :meth:`sketch`.
+
+        Settings:
+
+            scale: size of one grid unit in the file, 54 unless given
+            background: page colour, or None for transparent
+            validate: False draws even if the drawing does not match the netlist
+            grid: True puts numbered coordinates behind the figure
         """
         given = {"scale": scale, "background": background,
                  "validate": validate, "grid": grid}
@@ -358,6 +377,11 @@ class Diagram:
         captioned underneath. Unlike
         :meth:`svg` it never validates and never raises, because the placement
         worth looking at is usually the one that does not validate.
+
+        Settings:
+
+            path: a file to write it to as well, 'sketch.svg'
+            kw: scale, the size of one grid unit
         """
         from .sketch import sketch
         out = sketch(self.circuit, self.placements, title=self.title,
@@ -370,7 +394,13 @@ class Diagram:
     def save(self, path, **kw) -> Drawing:
         """Write the SVG to ``path``. Returns the :class:`Drawing`, so the
         caller can report what was drawn or skipped. Takes :meth:`svg`'s
-        keywords; one left out is as :func:`draw` was given it."""
+        keywords; one left out is as :func:`draw` was given it.
+
+        Settings:
+
+            path: the file to write, 'fig.svg'
+            kw: the settings of svg()
+        """
         _check_file_type(path)
         svg = self.svg(**kw)            # first: if it raises, the old file stays
         with open(path, "w", encoding="utf-8") as fh:
@@ -392,6 +422,11 @@ class Diagram:
         :meth:`svg`'s keywords; one left out is as :func:`draw` was given it.
         ``sketch=True`` shows the layout view instead, and takes
         :meth:`sketch`'s.
+
+        Settings:
+
+            sketch: True shows the layout view instead
+            kw: the settings of svg(), or of sketch()
         """
         from .screen import show
         show(self.sketch(**kw) if sketch else self.svg(**kw), self.title)
@@ -413,6 +448,11 @@ class Diagram:
         A drawing that does not match its netlist is not written, as
         :meth:`save` does not write one. ``validate=False`` writes it as it is,
         to go on with later.
+
+        Settings:
+
+            path: the file to write, 'fig.json'
+            validate: False saves even if the drawing does not match the netlist
         """
         from .schematic import write_schematic
         if validate is AS_DRAWN:
@@ -661,6 +701,24 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
         print(len(d.build().items), "symbols")
 
     For the SVG as a string, use ``Diagram(...).svg()``.
+
+    Settings:
+
+        netlist: rows of (type, name, nodes, label)
+        placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
+        path: the picture to write, 'fig.svg'
+        title: a line under the figure, or None
+        labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
+        annotations: a list of Voltage, Current, Mesh, Note and Coupling
+        text: a TextStyle for all the text in the figure
+        component_scale: how dense the grid is; 2 halves the wires, symbols stay
+        parts: your own parts: a list of Part or of SVG files, or a folder
+        crossing: how wires cross unjoined: 'plain', 'gap' or 'bump'
+        schematic_path: the editable file to write, 'fig.json'
+        scale: size of one grid unit in the file, 54 unless given
+        background: page colour, or None for transparent
+        validate: False draws even if the drawing does not match the netlist
+        grid: True puts numbered coordinates behind the figure
     """
     _refuse(unknown, draw)
     # Before the layout, which may take a while, rather than after it.

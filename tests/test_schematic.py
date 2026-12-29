@@ -3,10 +3,8 @@ import json
 
 import pytest
 
-from circuit_diagram import (
-    Current, Diagram, Mesh, SchematicError, Voltage, draw, draw_schematic,
-    load_schematic, save_schematic,
-)
+from circuit_diagram import (Current, Diagram, Mesh, SchematicError, Voltage,
+                             draw, draw_schematic, load_schematic)
 from circuit_diagram.schematic import (
     SCHEMATIC_VERSION, to_schematic, write_schematic,
 )
@@ -67,7 +65,7 @@ def test_optional_pins_round_trip(tmp_path):
     placed = {'S1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)',
               'W1': '(0,0)-(3,0)', 'W2': '(0,3)-(3,3)'}
     path = tmp_path / "f.json"
-    save_schematic(path, netlist, placed)
+    Diagram(netlist, placed).save_schematic(path)
     assert draw_schematic(path).circuit['S1'].nodes == ('1', '0')
 
 
@@ -100,7 +98,7 @@ def test_a_schematic_draws_its_own_placement_view(tmp_path, figure):
 def test_a_netlist_alone_becomes_a_file(tmp_path):
     """No placement given: it is worked out, then written down."""
     path = tmp_path / "f.json"
-    save_schematic(path, JPA)
+    Diagram(JPA).save_schematic(path)
     assert len(load_schematic(path)["placement"]) == len(JPA) + 3   # + wires
 
 

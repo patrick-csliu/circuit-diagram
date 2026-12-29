@@ -3,7 +3,7 @@ import itertools
 
 import pytest
 
-from circuit_diagram import parse_netlist
+from circuit_diagram.model import parse_netlist
 from circuit_diagram.topology import (
     PlanarityError, TopologyError, embed, net_graph,
 )

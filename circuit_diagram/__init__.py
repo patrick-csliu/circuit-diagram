@@ -16,60 +16,79 @@ Start here::
 
     draw(netlist, placement, "figure.svg", title="Figure 1")
 
-Everything a caller needs is importable from this package directly, whichever
-module it happens to live in -- see ``__all__`` below. The art (palette,
+Everything a caller needs is importable from this package directly -- see
+``__all__`` below. The modules are its inside and may change. The art (palette,
 proportions, joints, corner rounding) is fixed in code and is never a
 parameter; see docs/art.md. README.md is the introduction; docs/index.md is
 the front page of the documentation, and docs/api.md the full API reference.
 """
 __version__ = "0.1.0"
 
-from .components import TYPES as COMPONENT_TYPES
-from .at import At
 from .annotate import AnnotationError, Coupling, Current, Mesh, Note, Voltage
+from .at import At
+from .autoplace import LayoutError
 from .box import Box
+from .diagram import Diagram, draw
+from .model import NetlistError
 from .opamp import OpAmp
 from .part import Part, PartError
-from .autoplace import LayoutError
-from .diagram import Diagram, draw
-from .layout import Drawing
-from .model import Circuit, Component, Net, NetlistError, parse_netlist
-from .place import Placement, PlacementError, Point, parse_placement
-from .schematic import (SchematicError, draw_schematic, load_schematic,
-                        save_schematic)
+from .place import PlacementError
+from .schematic import SchematicError, draw_schematic, load_schematic
 from .series import save_series
-from .sketch import sketch, write_sketch
+from . import sketch
 from .switch import Switch
 from .text import Label, LabelError, LabelWarning, TextStyle
 from .topology import PlanarityError, TopologyError
-from .validate import Issue, ValidationError, check, problems
+from .validate import ValidationError
 from .wires import RoutingError
 
 __all__ = [
-    # front door
-    "draw", "Diagram", "save_series",
-    # inputs
-    "parse_netlist", "parse_placement",
-    # annotations
-    "Voltage", "Mesh", "Current", "Note", "Coupling",
-    "OpAmp", "Switch",
+    # figures
+    "draw", "Diagram", "save_series", "draw_schematic", "load_schematic",
+    # marks and labels
+    "Voltage", "Current", "Mesh", "Note", "Coupling", "Label", "TextStyle",
+    # parts that need more than a line in the placement
+    "OpAmp", "Switch", "At", "Box",
     # component types of your own
-    "Part", "At",
-    # dressing and layout
-    "TextStyle", "Label", "Box",
-    # debugging a placement
-    "sketch", "write_sketch",
-    # schematics: a figure as a file
-    "save_schematic", "load_schematic", "draw_schematic",
-    # results worth inspecting
-    "Circuit", "Component", "Net", "Placement", "Point", "Drawing", "Issue",
-    # checking
-    "problems", "check",
-    # errors
-    "NetlistError", "LabelError", "LabelWarning", "AnnotationError",
-    "PlacementError", "ValidationError", "SchematicError",
+    "Part",
+    # what can go wrong
+    "NetlistError", "PlacementError", "ValidationError", "SchematicError",
     "TopologyError", "PlanarityError", "LayoutError", "RoutingError",
-    "PartError",
-    # reference
-    "COMPONENT_TYPES",
+    "PartError", "LabelError", "AnnotationError", "LabelWarning",
 ]
+
+#: What was public in 0.1.0 and is not any more, and what to use for it.
+_MOVED = {
+    "parse_netlist": "Diagram(netlist).circuit",
+    "parse_placement": "Diagram(netlist, placement).placements",
+    "problems": "figure.problems()",
+    "check": "figure.check()",
+    "Issue": "figure.problems(), which lists them",
+    "sketch": "figure.sketch(), or figure.sketch('sketch.svg') for a file",
+    "write_sketch": "figure.sketch('sketch.svg')",
+    "save_schematic": "draw(netlist, schematic_path='fig.json'), or "
+                      "figure.save_schematic('fig.json')",
+    "Circuit": "figure.circuit",
+    "Component": "figure.circuit['R1']",
+    "Net": "figure.circuit.nets['a']",
+    "Placement": "figure.placements['R1']",
+    "Point": "figure.placements['R1'].start",
+    "Drawing": "figure.build()",
+    "COMPONENT_TYPES": "the table in docs/components.md; the types of one "
+                       "figure are on its components, "
+                       "figure.circuit['R1'].type",
+}
+
+# A module of that name is in the package too, and would be found instead.
+del sketch
+
+
+def __getattr__(name):
+    if name in _MOVED:
+        raise ImportError(f"circuit_diagram.{name} is no longer public; "
+                          f"use {_MOVED[name]}")
+    raise AttributeError(f"module 'circuit_diagram' has no attribute {name!r}")
+
+
+def __dir__():
+    return [*__all__, "__version__"]
