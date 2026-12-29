@@ -49,7 +49,7 @@ LIKE = {
 }
 
 #: Built-in types whose shape a part may take over with ``replace=True``.
-REPLACEABLE = ("R", "C", "Cpol", "V", "I", "v", "i", "xbox", "amp", "gnd")
+REPLACEABLE = ("R", "C", "Cpol", "D", "V", "I", "v", "i", "xbox", "amp", "gnd")
 
 #: Why the others may not be.
 _FIXED = {

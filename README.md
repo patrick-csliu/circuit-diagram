@@ -111,7 +111,7 @@ nets 'a' and 'b' are drawn joined, but the netlist keeps them separate (a: R1.p,
 ## Make your own parts
 
 A part that is not built in is a name, its pins and a shape, given here or in an SVG
-file:
+file. This is a diode drawn as an outline; the solid one is built in, as `D`:
 
 ```python
 from circuit_diagram import Part, draw
@@ -134,7 +134,7 @@ draw(netlist, path="rectifier.svg", parts=[diode])
 
 | | |
 |---|---|
-| **Parts** | resistors, capacitors, coils, coupled coils, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
+| **Parts** | resistors, capacitors, coils, coupled coils, diodes, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
 | **Marks** | voltages, currents, mesh currents, notes, polarity dots |
 | **Output** | SVG, a file that keeps the circuit and its layout, and a view with a grid and every name |
 

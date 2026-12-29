@@ -16,6 +16,8 @@ from .style import (
     AMP_APEX_INSET,
     BLACK,
     BODY_LENGTH,
+    DIODE_BAR,
+    DIODE_LENGTH,
     CAP_GAP,
     CAP_GAP_STRAIGHT,
     CAP_PLATE_LENGTH,
@@ -158,6 +160,10 @@ TYPES: dict[str, ComponentType] = {
         _t("Cpol", ("p", "n"), CAPACITOR,
            stops=(CAP_GAP / 2.0 + _EDGE,) * 2,
            across=CAP_PLATE_LENGTH / 2.0),
+        # Conducts from p, its anode, to n, its cathode. Both leads run into
+        # solid ink of their own colour.
+        _t("D", ("p", "n"), BLACK, stops=(DIODE_LENGTH / 2.0,) * 2,
+           across=DIODE_BAR / 2.0),
         # Independent sources: circle.
         _t("V", ("p", "n"), VOLTAGE, behaviour="source", stops=_CIRCLE,
            across=SOURCE_RADIUS),

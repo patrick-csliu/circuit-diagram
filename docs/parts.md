@@ -2,11 +2,13 @@
 
 [← documentation index](index.md)
 
-A component that is not built in — a diode, a lamp, a transistor — is a drawing
+A component that is not built in — a lamp, a meter, a transistor — is a drawing
 with its pins marked. You give it to a figure with `parts=`, and use it like any
 other type.
 
-## A diode, start to finish
+## An open diode, start to finish
+
+The built-in diode, `D`, is a solid triangle. This makes one drawn as an outline.
 
 **1. Draw it** in an SVG file, by hand or in a drawing program:
 
@@ -101,6 +103,7 @@ a figure's grid, for every part, so you can compare yours with ours:
 | symbol | width × height |
 |---|---|
 | `C`, `Cpol` | 2 × 6 |
+| `D` | 3 × 5 |
 | `R` | 7 × 3 |
 | `L` | 8 × 4 |
 | `square`, `xbox`, `amp` | 7 × 7 |
@@ -285,7 +288,7 @@ draw(netlist, path="rectangles.svg", parts=[resistor])
 Only the shape changes. The pins must be the same, a replaced `V` still goes on the
 left, and the colour stays ours unless you give one. Other figures keep our `R`.
 
-These can be replaced: `R`, `C`, `Cpol`, `V`, `I`, `v`, `i`, `xbox`, `amp`, `gnd`.
+These can be replaced: `R`, `C`, `Cpol`, `D`, `V`, `I`, `v`, `i`, `xbox`, `amp`, `gnd`.
 The others do something a shape alone cannot, and the error says what. In a file,
 write `data-replace="true"`.
 

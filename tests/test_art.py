@@ -10,7 +10,7 @@ from circuit_diagram import parse_netlist as parse
 from circuit_diagram.layout import build
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.style import (
-    ARROW_LENGTH, BODY_LENGTH, CAP_PLATE_LENGTH, DIAMOND_DIAGONAL, DIAMOND_HALF,
+    ARROW_LENGTH, BODY_LENGTH, CAP_PLATE_LENGTH, DIODE_BAR, DIAMOND_DIAGONAL, DIAMOND_HALF,
     GLYPH_LENGTH, GLYPH_MINUS_OFFSET, GLYPH_PLUS_OFFSET, GROUND_BAR_1,
     INDUCTOR_HEIGHT, INDUCTOR_JOG, INDUCTOR_LENGTH, MESH_RADIUS, NODE_RADIUS,
     R_AMPLITUDE, SOURCE_DIAMETER, SOURCE_RADIUS, STROKE, WINDING_STROKE,
@@ -30,6 +30,7 @@ from circuit_diagram.symbols import Path as SPath
     ("coil width", INDUCTOR_JOG + INDUCTOR_HEIGHT * BODY_LENGTH
      - STROKE + WINDING_STROKE, 0.216),
     ("capacitor plate", CAP_PLATE_LENGTH, 0.621),
+    ("diode's bar", DIODE_BAR, 0.539),
     ("ground's first bar", GROUND_BAR_1 + STROKE, 0.392),
     ("mesh loop", 2 * MESH_RADIUS, 1.263),
 ])

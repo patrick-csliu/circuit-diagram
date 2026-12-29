@@ -331,6 +331,38 @@ def crossing(look: str) -> Diagram:
                    title=f"crossing={look}", label_sides={'V1': 'left'})
 
 
+def diodes() -> Diagram:
+    """Two diodes, one of them across a resistor, with its current."""
+    netlist = [('V', 'V1', ('a', '0'), r'40\,\mathrm{V}'),
+               ('D', 'D1', ('a', 'b'), 'D_1'), ('D', 'D2', ('b', 'c'), 'D_2'),
+               ('R', 'R1', ('b', 'c'), r'5.6\,\mathrm{k}\Omega'),
+               ('R', 'R2', ('c', '0'), r'3.3\,\mathrm{k}\Omega')]
+    placement = {
+        'V1': '(0,0)-(0,3)', 'D1': '(0,0)-(3,0)', 'D2': '(3,0)-(3,3)',
+        'R1': '(3,0)-(6,0)', 'W1': '(6,0)-(6,3)', 'W2': '(6,3)-(3,3)',
+        'R2': '(3,3)-(0,3)'}
+    return Diagram(netlist, placement, title="diodes",
+                   label_sides={'V1': 'left', 'R2': 'below'},
+                   annotations=[Current('D2', 'I_D')])
+
+
+def diode_bridge() -> Diagram:
+    """A bridge rectifier: diodes on the slant, and two wires that cross."""
+    netlist = [('V', 'V1', ('t', 'b'), 'v(t)'), ('D', 'D1', ('t', 'r'), 'D_1'),
+               ('D', 'D2', ('b', 'r'), 'D_2'), ('D', 'D3', ('l', 't'), 'D_3'),
+               ('D', 'D4', ('l', 'b'), 'D_4'), ('R', 'R1', ('r', 'l'), 'R')]
+    placement = {
+        'V1': '(0,0)-(0,5)', 'W1': '(0,0)-(4.5,0)', 'W2': '(0,5)-(4.5,5)',
+        'D1': '(4.5,0)-(7,2.5)', 'D2': '(4.5,5)-(7,2.5)',
+        'D3': '(2,2.5)-(4.5,0)', 'D4': '(2,2.5)-(4.5,5)',
+        'W3': '(7,2.5)-(9,2.5)', 'R1': '(9,2.5)-(9,6)',
+        'W4': '(2,2.5)-(2,6)', 'W5': '(2,6)-(9,6)'}
+    return Diagram(netlist, placement, title="diode bridge",
+                   label_sides={'V1': 'left', 'D3': 'left', 'D4': 'left',
+                                'R1': 'left'},
+                   annotations=[Voltage('R1', 'v_o', side='right')])
+
+
 FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "meshes": meshes, "labels": labels, "terminals": terminals,
            "styles": styles, "boxes": boxes, "one-port": one_port,
@@ -338,7 +370,8 @@ FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "scale-1": lambda: _ladder(1.0),
            "scale-1.5": lambda: _ladder(1.5),
            "crossing-gap": lambda: crossing("gap"),
-           "crossing-bump": lambda: crossing("bump")}
+           "crossing-bump": lambda: crossing("bump"),
+           "diodes": diodes, "diode-bridge": diode_bridge}
 
 
 def build(out: Path) -> list[tuple[str, str, list]]:

@@ -175,6 +175,14 @@ CAP_GAP_STRAIGHT = 0.171
 #: -- sits at CAP_GAP/2 and its two ends flare CAP_BOW/2 outward.
 CAP_BOW = 0.27 * CAP_PLATE_LENGTH
 
+#: Diode: the solid triangle, from its base to the middle of the bar and across
+#: its base, and the bar's length. Measured on six diodes in two figures of a
+#: second textbook, against the resistor beside them. The bar is as thick as a
+#: wire there, and is stroked like one.
+DIODE_LENGTH = 0.313
+DIODE_HEIGHT = 0.355
+DIODE_BAR = 0.539
+
 #: Inductor: a straight perpendicular jog at each end, shifting the coil's own
 #: baseline off the leads' centreline before the bumps start.
 INDUCTOR_JOG = 0.068

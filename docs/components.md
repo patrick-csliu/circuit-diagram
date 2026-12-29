@@ -3,7 +3,7 @@
 [← documentation index](index.md)
 
 What you can write as a row's **type**. For something that is not here, such as a
-diode or a meter, [make your own part](parts.md).
+lamp or a meter, [make your own part](parts.md).
 
 ## Two pins
 
@@ -20,6 +20,7 @@ draw(netlist, placement, "part.svg")
 ('L', 'X1', ('a', 'b'), 'L')
 ('C', 'X1', ('a', 'b'), 'C')
 ('Cpol', 'X1', ('a', 'b'), 'C')
+('D', 'X1', ('a', 'b'), 'D')
 ('V', 'X1', ('a', 'b'), 'V')
 ('I', 'X1', ('a', 'b'), 'I')
 ('v', 'X1', ('a', 'b'), 'V')
@@ -38,6 +39,7 @@ All of them are drawn here with the first node on top.
   are dependent ones, diamonds.
 - **`square`** has its label inside.
 - **`Cpol`**: the straight plate is at the first node.
+- **`D`**: a diode. It conducts from the first node to the second.
 
 ## Ground and terminals
 

@@ -23,6 +23,12 @@ Polarised:
 ('Cpol', 'C1', ('a', 'b'), 'C')
 ```
 
+## Diode
+
+```python row
+('D', 'D1', ('a', 'b'), 'D')
+```
+
 ## Sources
 
 ```python row

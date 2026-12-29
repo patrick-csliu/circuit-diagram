@@ -117,5 +117,5 @@ draw_schematic("filter.json", "again.svg")
 ## Where next
 
 - Find a circuit like yours in the [Gallery](gallery/index.md) and copy it.
-- Need a diode or a meter? [Make your own part](parts.md).
+- Need a lamp or a meter? [Make your own part](parts.md).
 - A message you do not understand? [When something goes wrong](troubleshooting.md).

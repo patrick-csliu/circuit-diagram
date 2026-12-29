@@ -24,7 +24,7 @@ art.
 
 | role | constant | hex |
 |---|---|---|
-| wires, leads, node dots, ground, black terminals, text | `BLACK` | `#000000` |
+| wires, leads, node dots, diode, ground, black terminals, text | `BLACK` | `#000000` |
 | resistor | `RESISTOR` | `#257eb8` |
 | inductor | `INDUCTOR` | `#572581` |
 | capacitor, `C` and `Cpol` | `CAPACITOR` | `#875e7f` |
@@ -62,6 +62,7 @@ picks the *shape* — circle or diamond — not the colour.
 | `CAP_GAP` | `0.098` | `Cpol`'s plate distance, centre to centre |
 | `CAP_GAP_STRAIGHT` | `0.171` | plain `C`'s plate distance |
 | `CAP_BOW` | `0.27 × CAP_PLATE_LENGTH` | how deep `Cpol`'s curved plate bows |
+| `DIODE_LENGTH` / `DIODE_HEIGHT` / `DIODE_BAR` | `0.313` / `0.355` / `0.539` | the diode's solid triangle, along and across, and its bar, which is stroked like a wire |
 | `GROUND_STEM` | `0.8` grid units | the stem of a ground placed at a point, the same at every `component_scale` |
 | `GROUND_SHIFT` | `−0.137` | the ground bars' distance from the circuit |
 | `GROUND_BAR_1` / `_2` / `_3` | `0.343` / `0.245` / `0.096` | the three bars, end to end |

@@ -66,6 +66,9 @@ from .style import (
     GLYPH_STROKE,
     GROUND_BAR_1,
     GROUND_BAR_2,
+    DIODE_BAR,
+    DIODE_HEIGHT,
+    DIODE_LENGTH,
     GROUND_BAR_3,
     GROUND_BAR_GAP,
     GROUND_SHIFT,
@@ -391,6 +394,20 @@ def capacitor_polarized(comp: Component, length: float) -> list[Primitive]:
         line(-gap, -half, -gap, half, color, width=CAP_STROKE),
         Path(f"M {gap + bow:g},{-half:g} Q {gap - bow:g},0 "
              f"{gap + bow:g},{half:g}", color, CAP_STROKE),
+        *leads(length, lead_stop(comp), BLACK),
+    ]
+
+
+def diode(comp: Component, length: float) -> list[Primitive]:
+    """A solid triangle pointing at the second pin, the way it conducts, with a
+    bar across its tip. The triangle has no outline: its size is what is seen.
+    """
+    half, high, bar = DIODE_LENGTH / 2.0, DIODE_HEIGHT / 2.0, DIODE_BAR / 2.0
+    color = comp.type.color
+    return [
+        Path(f"M {-half:g},{-high:g} L {half:g},0 L {-half:g},{high:g} Z",
+             color, 0, fill=color),
+        line(half, -bar, half, bar, color),
         *leads(length, lead_stop(comp), BLACK),
     ]
 
@@ -738,6 +755,7 @@ BUILDERS = {
     "L": inductor,
     "C": capacitor,
     "Cpol": capacitor_polarized,
+    "D": diode,
     "V": voltage_source,
     "v": voltage_source,
     "I": current_source,

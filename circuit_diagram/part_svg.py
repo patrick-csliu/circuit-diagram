@@ -570,7 +570,8 @@ def _bodies(kind: str) -> list:
 
 
 #: Built-in symbols to compare a part with, and their size in drawing units.
-SIZES = {"R": (7, 3), "L": (8, 4), "C": (2, 6), "square": (7, 7), "amp": (7, 7),
+SIZES = {"R": (7, 3), "D": (3, 5), "L": (8, 4), "C": (2, 6),
+         "square": (7, 7), "amp": (7, 7),
          "V": (9, 9), "I": (9, 9), "v": (11, 11), "i": (11, 11)}
 
 
