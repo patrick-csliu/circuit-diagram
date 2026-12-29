@@ -209,6 +209,8 @@ class Diagram:
         The solvers give a ground its stem as a segment. It is hung from its
         point instead, as one placed by hand is, so the stem stays full length
         at any scale and a saved file holds only the point."""
+        from .network_layout import lead_out
+        solved = lead_out(self.circuit, solved)
         solved = {n: text.split(")-(")[0] + ")"
                   if ")-(" in text and n in self.circuit.components
                   and self.circuit[n].type.hang else text

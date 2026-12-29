@@ -58,6 +58,9 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   shapes, a row less tried before a column less, and more tries on the last
   shape. The search itself is a third quicker. Without wishes nothing is drawn
   differently.
+- **2026-12-30** — `wishes` may be given together with `asks`. The asks are kept
+  and the wishes decide the rest; before, they were left out. With only one of
+  the two nothing is drawn differently.
 
 ## Re-sync
 

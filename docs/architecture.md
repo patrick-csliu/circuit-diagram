@@ -130,7 +130,17 @@ and not only a bar. Better is one sum, in grid points, and the lowest wins:
 Of drawings that cost the same, the one is taken where parts run straight on into
 one another, down or across: it is what makes a bridge look like one.
 
-The first two are the engine's, which knows only geometry. The others are wishes:
+A circuit with some of its parts placed has the same prices. What was asked for is
+kept and costs nothing; the prices decide the rest, and of the drawings the
+solvers offer the one that reads best is taken (`partial.misread`).
+
+Two things are settled after the search, each by one rule. An output at the border
+whose ends are the ends of another upright part or wire is led out by half a cell
+(`network_layout.lead_out`). And a circuit that only its ground holds together,
+with coupled coils on both sides, is drawn as two are, coil beside coil, with the
+ground run on between them (`_apart_at_ground`).
+
+The first two prices are the engine's, which knows only geometry. The others are wishes:
 `reading.py` finds where a circuit starts and ends and what it stands on, and
 prices each part by it. Nothing there is a rule to be broken, so there are no
 exceptions to keep: a twin-T, which makes a poor ladder, simply costs less drawn

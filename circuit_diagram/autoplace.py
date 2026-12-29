@@ -696,7 +696,8 @@ def solve(circuit: Circuit, placement: dict | None = None
     all of it is the answer: this module's own solver, which works around the
     pins; the drawing made with nothing placed, which often keeps them as it
     stands; and the layout engine's search, asked for exactly this. One that
-    does not start at the left or end at the right is kept as second best.
+    does not read as a figure should (:func:`.partial.misread`) is kept, and the
+    best of those is taken where there is nothing better.
 
     Raises :class:`LayoutError` when none of them does, saying what was asked.
     """
@@ -736,11 +737,13 @@ def solve(circuit: Circuit, placement: dict | None = None
         broken, lesser = partial.missed(circuit, placement, solved)
         if broken:
             continue
-        if not lesser and not partial.misread(circuit, placement, solved):
+        rank = lesser, partial.misread(circuit, placement, solved)
+        if rank == (0, 0):
             return solved
-        second = second or solved
+        if second is None or rank < second[0]:
+            second = rank, solved
     if second is not None:
-        return second
+        return second[1]
     raise LayoutError(
         f"no drawing was found that keeps all of this: "
         f"{partial.wishes(circuit, placement)}. Leave one of them out, or "

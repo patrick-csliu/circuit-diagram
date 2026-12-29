@@ -1,5 +1,6 @@
 """The ideal transformer: a ``T`` row linking two coils."""
 import re
+import warnings
 
 import pytest
 
@@ -102,3 +103,44 @@ def test_it_links_two_coils_and_is_saved(tmp_path):
     figure = Diagram(NET, annotations=[Coupling('T1', dots=('p', 'p'), word='')])
     figure.save_schematic(tmp_path / 't.json')
     assert draw_schematic(tmp_path / 't.json').svg() == figure.svg()
+
+
+# --- sides that share their ground -------------------------------------------------
+
+def _shared(kind='T', ground='0', symbol=True, more=()):
+    return [('V', 'V1', ('a', ground), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
+            ('L', 'L1', ('b', ground), None), ('L', 'L2', ('c', ground), None),
+            ('R', 'RL', ('c', ground), 'R_L'),
+            (kind, 'T1', ('L1', 'L2'), '1{:}2'), *more,
+            *([('gnd', 'G1', (ground,), None)] if symbol else [])]
+
+
+@pytest.mark.parametrize('kind, apart', [('T', WINDINGS_APART), ('K', 1.0)])
+@pytest.mark.parametrize('ground, symbol', [('0', True), ('0', False), ('g', True),
+                                            ('g', False)])
+def test_the_coils_stand_side_by_side(kind, apart, ground, symbol):
+    figure = Diagram(_shared(kind, ground, symbol))
+    assert figure.problems() == []
+    one, other = (figure.placements[n] for n in ('L1', 'L2'))
+    assert one.start.x == one.end.x and other.start.x == other.end.x
+    assert other.start.x - one.start.x == pytest.approx(apart)
+    assert one.start.y == other.start.y
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        figure.svg()                            # the word is clear of the ground
+
+
+def test_what_only_the_ground_joins_goes_with_the_first():
+    figure = Diagram(_shared(more=[('I', 'I9', ('z', '0'), None),
+                                   ('R', 'R9', ('z', '0'), None)]))
+    assert figure.problems() == []
+    assert figure.placements['L2'].start.x - figure.placements['L1'].start.x == \
+        pytest.approx(WINDINGS_APART)
+
+
+def test_an_autotransformer_is_one_circuit_still():
+    figure = Diagram([('V', 'V1', ('a', '0'), None), ('L', 'L1', ('a', 'm'), None),
+                      ('L', 'L2', ('m', '0'), None), ('R', 'RL', ('m', '0'), None),
+                      ('K', 'M1', ('L1', 'L2'), 'M')])
+    assert figure.problems() == []
+    assert not [n for n in figure.placements if n.endswith('_joined')]

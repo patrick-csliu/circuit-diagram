@@ -35,6 +35,13 @@ New, and stricter:
 - **A wire that is too short** gets only its missing piece. It used to be drawn
   over by a whole one, with dots where nothing branches.
 - **`0`, `gnd` and `GND`** in one netlist are one node.
+- **Placing some of the parts** reads as well as placing none. The other parts no
+  longer lie down in the ground wire: a bridge with its upper two parts placed is
+  the familiar bridge.
+- **A transformer whose sides share their ground** is drawn coil beside coil, and
+  the word below its core is clear of the ground symbol.
+- **An output stands clear of the circuit.** Where its dots would be the ends of
+  other parts as well, and look like joints, it is led out by half a square.
 - **`save()` and `svg()`** use the settings `draw()` was given, and
   `draw(netlist, "fig.json")` keeps the labels, marks and scale of the file.
 

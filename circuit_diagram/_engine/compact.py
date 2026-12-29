@@ -1279,29 +1279,35 @@ def compact(n, edges, constraints, drawing, border=None, prefer="balanced",
     return found
 
 
-def _as_wished(n, edges, cons, candidates, border, pairs, wishes, prefer, level):
+def _as_wished(n, edges, cons, candidates, border, pairs, wishes, prefer, level,
+               asks=None, found=None):
     """The drawing of lowest cost, wishes and all, or None if no candidate
     meets the pins.
 
     `compact` gives up the construction's order only for room. Here the wishes
     say what order is worth, so the lowest cost simply wins, whatever its
     size. Each candidate is also tried turned left to right, which costs the
-    construction nothing and is all some drawings need."""
+    construction nothing and is all some drawings need.
+
+    With `asks` every drawing considered meets them all: they are not weighed
+    against the wishes. `found` is one that does, to begin from, since the
+    construction knows nothing of them."""
     if any(e.u == e.v for e in edges):
         return None
     wishes, weight = Wishes(wishes, edges), PREFER[prefer]
     need = dict(Counter((min(e.u, e.v), max(e.u, e.v)) for e in edges))
     sides = {side: tuple(ids) for side, ids in (border or {}).items() if ids}
+    asks = _Asks(asks, edges) if asks else None
 
     def drawn(rows):
-        return _drawing(n, edges, cons, rows, sides, None, wishes)
+        return _drawing(n, edges, cons, rows, sides, asks, wishes)
 
     def cost(rows):
         return _key(cons, rows, drawn(rows)[3], pairs, weight, wishes)
 
     starts = []
-    for candidate in candidates:
-        rows = _rows_of(*candidate[:3], cons.bottom)
+    for drawing in [*candidates, *([found] if found else [])]:
+        rows = _rows_of(*drawing[:3], cons.bottom)
         for way in (rows, [row[::-1] for row in rows]):
             if way not in starts and cost(way)[:2] == (0, 0):
                 starts.append(way)
@@ -1318,7 +1324,7 @@ def _as_wished(n, edges, cons, candidates, border, pairs, wishes, prefer, level)
             return rows
         return _squeeze(n, need, cons, pairs, rows,
                         "fast" if len(rows) * len(rows[0]) > LARGE else level,
-                        _seed(n, edges), prefer, None, known, wishes)
+                        _seed(n, edges), prefer, asks, known, wishes)
 
     for rows in starts[:min(STARTS.get(level, 1), WISH_STARTS)]:
         rows = squeezed(rows)
@@ -1331,7 +1337,7 @@ def _as_wished(n, edges, cons, candidates, border, pairs, wishes, prefer, level)
 
         def again(rows, fresh, allow):
             return _fill(n, need, cons, pairs, rows, width, height,
-                         LEVELS[level][0], fresh, rng, allow, False, None,
+                         LEVELS[level][0], fresh, rng, allow, False, asks,
                          wishes, weight)
 
         left = _allowance(now, wishes.room(width, height), weight, FINE_STEP)
@@ -1377,8 +1383,8 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     `wishes` is a list of `wishes.Wish`es: what each way a component can stand
     is worth, in grid points. The drawing is then the one whose points, bends
     and unkept wishes cost least together, and report["cost"] is that sum. A
-    wish is weighed, not obeyed; what has to hold belongs in the pins. Not
-    together with `asks`.
+    wish is weighed, not obeyed; what has to hold belongs in the pins, or in
+    `asks`: given both, the asks are kept and the wishes decide the rest.
 
     `prefer` says what a smaller drawing is worth:
 
@@ -1462,8 +1468,14 @@ def build_compact_layout(n, edges, constraints=None, border=None,
     if asks:
         first = min(range(len(candidates)),
                     key=lambda i: (key(candidates[i], PREFER[prefer]), i))
-        return compact(n, edges, constraints, candidates[first], border,
-                       prefer, asks)
+        asked = compact(n, edges, constraints, candidates[first], border,
+                        prefer, asks)
+        if wishes and not asked[3].get("unasked"):
+            wished = _as_wished(n, edges, cons, candidates, border, pairs, wishes,
+                                prefer, level, asks, asked)
+            if wished is not None and not wished[3].get("unasked"):
+                return wished
+        return asked
     if starts == 1 and not large:
         return squeezed(prefer)[0]          # "fast": one search, nothing more
 

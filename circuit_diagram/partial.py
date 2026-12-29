@@ -180,8 +180,8 @@ def may_mirror(circuit: Circuit) -> bool:
 
 def misread(circuit: Circuit, placement: dict, solved: dict) -> int:
     """How much of ``solved`` is not where a reader looks for it: the start of
-    the circuit at the left border, its end at the right one. A part the
-    placement sends to an edge has its place from there."""
+    the circuit at the left border, its end at the right one, and nothing lying
+    in the ground wire. What the placement asks for is not counted."""
     from .reading import read
     from .topology import net_graph
 
@@ -190,10 +190,16 @@ def misread(circuit: Circuit, placement: dict, solved: dict) -> int:
     xs = [p.x for ends in drawn.values() for p in ends]
     reading = read(circuit, net_graph(circuit))
     sent = set(words(placement).values())
-    return sum(name is not None and name in drawn and name not in sent
-               and any(p.x != edge for p in drawn[name])
-               for name, edge in ((reading.start, min(xs, default=0)),
-                                  (reading.end, max(xs, default=0))))
+    lying = sum(
+        reading.rail in c.nodes and c.name in drawn and c.name not in placement
+        and drawn[c.name][0].y == drawn[c.name][1].y
+        for c in circuit.placeable if len(c.connected_pins) == 2)
+    astray = sum(
+        name is not None and name in drawn and name not in sent
+        and any(p.x != edge for p in drawn[name])
+        for name, edge in ((reading.start, min(xs, default=0)),
+                           (reading.end, max(xs, default=0))))
+    return lying + astray
 
 
 def as_written(circuit: Circuit, placement: dict, solved: dict) -> dict:

@@ -427,7 +427,9 @@ def solve_asked(circuit: Circuit, placement: dict
     The engine's search is asked for it together with the usual conventions,
     and then with fewer of them: the ports or the source at the borders are
     given up first, then the way along the page a flat part runs, and last the
-    ground along the bottom.
+    ground along the bottom. What was asked for is kept; how the rest reads is
+    weighed, by the same prices a figure with nothing placed has
+    (:mod:`.reading`).
     """
     from . import partial
 
@@ -444,6 +446,11 @@ def solve_asked(circuit: Circuit, placement: dict
     order = list(range(len(edges)))
     read = reading.read(circuit, graph)
     ground = read.rail
+    wishes = reading.wishes(circuit, graph, read)
+    for name, wish in wishes.items():
+        wish.edge = number[name]
+        if name in placement:                   # asked for, so at no price
+            wish.ways = (0, 0, 0, 0)
     sides = partial.words(placement)
     usual = {s: n for s, n in (("left", read.start), ("right", read.end))
              if n in number and n not in placement} | sides
@@ -467,7 +474,8 @@ def solve_asked(circuit: Circuit, placement: dict
                 left=held.get("left", ()), right=held.get("right", ()))
             grid, blobs, routed, report = build_compact_layout(
                 len(nets), edges, cons,
-                {s: [number[n]] for s, n in border.items()}, asks=asks)
+                {s: [number[n]] for s, n in border.items()}, asks=asks,
+                wishes=list(wishes.values()) if what[0] else None)
             if report.get("unasked") or report.get("warnings"):
                 continue
             columns = {graph.edges[e.id][0]: e.component_edge[0][0]
@@ -609,10 +617,17 @@ def _apart_at_marks(circuit: Circuit) -> list[list[str]] | None:
     return out
 
 
-def _sub_circuit(circuit: Circuit, names: list[str]) -> Circuit:
+def _sub_circuit(circuit: Circuit, names: list[str],
+                 ground: str | None = None) -> Circuit:
+    """The circuit of ``names`` alone. ``ground`` is a net that is the ground
+    though nothing in this part of it may say so, and is given its name."""
     from .model import parse_netlist
     chosen = set(names)
-    return parse_netlist([[c.type.name, c.name, list(c.nodes), c.label]
+    if set(circuit.nets) & set(GROUND_NAMES):
+        ground = None                           # it has it already
+    return parse_netlist([[c.type.name, c.name,
+                           ["0" if n is not None and n == ground else n
+                            for n in c.nodes], c.label]
                           for c in circuit.components.values()
                           if c.name in chosen], circuit.types)
 
@@ -720,6 +735,128 @@ def _beside(circuit: Circuit, placement, right: float, names: list[str],
     return FIGURE_GAP, 0.0
 
 
+def _apart_at_ground(circuit: Circuit) -> tuple[str, list[list[str]]] | None:
+    """The ground net, and the parts of a circuit that only it holds together,
+    where coupled coils stand in two of them.
+
+    A transformer whose sides share their ground is one circuit, but it is drawn
+    as two are: coil beside coil, and here with the ground run on from one to the
+    other. A part that is coupled to nothing goes with the first.
+    """
+    ground = reading.read(circuit, net_graph(circuit)).rail
+    if ground is None or not circuit.relations:
+        return None
+    root = {c.name: c.name for c in circuit.placeable}
+
+    def find(a):
+        while root[a] != a:
+            a = root[a]
+        return a
+
+    at: dict[str, str] = {}
+    for comp in circuit.placeable:
+        for net in comp.nodes:
+            if net is not None and net != ground:
+                root[find(comp.name)] = find(at.setdefault(net, comp.name))
+    coupled = {find(coil) for rel in circuit.relations for coil in rel.nodes}
+    if len(coupled) < 2:
+        return None
+    out: dict[str, list[str]] = {}
+    for comp in circuit.placeable:
+        group = find(comp.name)
+        out.setdefault(group if group in coupled else "", []).append(comp.name)
+    loose = out.pop("", [])
+    groups = list(out.values())
+    groups[0] = groups[0] + loose
+    return ground, groups
+
+
+def _join_grounds(circuit: Circuit, ground: str, groups: list[list[str]],
+                  out: dict[str, str]) -> dict[str, str] | None:
+    """``out`` with the ground run on from each group to the next, or ``None``
+    where the two are not at one level."""
+    def rail(names) -> list:
+        found = [p for n in names if circuit[n].type.behaviour != "ground"
+                 for net, p in zip(circuit[n].nodes, ends(out[n], n))
+                 if net == ground]
+        foot = max(p.y for p in found)
+        return [p for p in found if p.y == foot]
+
+    out = dict(out)
+    for one, other in zip(groups, groups[1:]):
+        a = max(rail(one), key=lambda p: p.x)
+        b = min(rail(other), key=lambda p: p.x)
+        if a.y != b.y:
+            return None
+        out[fresh(f"W_net{ground}_joined", out, circuit.components)] = f"{a}-{b}"
+    return out
+
+
+#: How far an output is led out of the circuit: half a cell.
+LEAD_OUT = PITCH / 2.0
+
+
+def lead_out(circuit: Circuit, placement: dict[str, str]) -> dict[str, str]:
+    """``placement`` with every output drawn apart from the circuit.
+
+    A port stands at the border, where its two dots may be the ends of an upright
+    part or wire as well, and then they look like joints. Such a port is moved
+    out, on two short wires. Nothing is outside the border, so there is room.
+    """
+    at = {n: ends(text, n) for n, text in placement.items()}
+    xs = [p.x for points in at.values() for p in points]
+    out = dict(placement)
+    for comp in circuit.behaving("port") + circuit.behaving("grey port"):
+        points = at.get(comp.name, ())
+        if len(points) != 2 or points[0].x != points[1].x:
+            continue
+        x = points[0].x
+        side = (x == max(xs)) - (x == min(xs))
+        dots = {p.key() for p in points}
+        shared = any(
+            len(q) == 2 and q[0].x == q[1].x == x and dots & {p.key() for p in q}
+            and not (n in circuit.components
+                     and circuit[n].type.behaviour == "ground")
+            for n, q in at.items() if n != comp.name)
+        if not side or not shared:
+            continue
+        there = [type(p)(x + side * LEAD_OUT, p.y) for p in points]
+        out[comp.name] = f"{there[0]}-{there[1]}"
+        for p, q in zip(points, there):
+            out[fresh(f"W_{comp.name}_out", out, circuit.components)] = f"{p}-{q}"
+    return out
+
+
+def _off_the_core(circuit: Circuit, out: dict[str, str]) -> dict[str, str]:
+    """``out`` with no ground symbol under a coil of a transformer.
+
+    The word that says what the core is stands below it, between the coils. The
+    symbol goes under the nearest other part that stands on the same wire.
+    """
+    coils = {coil for rel in circuit.relations if rel.type.core
+             for coil in rel.nodes if coil in out}
+    if not coils:
+        return out
+    out = dict(out)
+    under = {p.key() for coil in coils for p in ends(out[coil], coil)}
+    for mark in circuit.behaving("ground"):
+        if mark.name not in out or mark.type.art is not None:
+            continue
+        top, *rest = ends(out[mark.name], mark.name)
+        if top.key() not in under:
+            continue
+        spots = [p for c in circuit.placeable
+                 if c.name in out and not c.type.open_terminal and c is not mark
+                 for net, p in zip(c.nodes, ends(out[c.name], c.name))
+                 if net == mark.nodes[0] and p.y == top.y and p.key() not in under]
+        if not spots:
+            continue
+        there = min(spots, key=lambda p: (abs(p.x - top.x), p.x))
+        out[mark.name] = "-".join(str(type(p)(p.x + there.x - top.x, p.y))
+                                  for p in (top, *rest))
+    return out
+
+
 def _as_placed(pieces: list[list[str]], placement: dict) -> list[list[str]]:
     """The circuits in the left-to-right order they were placed in, those with
     nothing placed staying where they are in the row."""
@@ -760,15 +897,19 @@ def solve(circuit: Circuit, placement: dict | None = None
 
     parts = pieces(circuit)
     placement = placement or {}
+    ground = None
     if len(parts) < 2:
-        return _draw(circuit).placement
+        apart = None if placement else _apart_at_ground(circuit)
+        if apart is None:
+            return _draw(circuit).placement
+        ground, parts = apart
     if placement:
         parts = _as_placed(parts, placement)
 
     out: dict[str, str] = {}
     right = None
     for i, names in enumerate(parts):
-        sub = _sub_circuit(circuit, names)
+        sub = _sub_circuit(circuit, names, ground)
         given = {n: placement[n] for n in names if n in placement}
         if given:
             from .autoplace import solve as around
@@ -802,4 +943,7 @@ def solve(circuit: Circuit, placement: dict | None = None
     top = min((p.y for n, text in out.items() for p in ends(text, n)), default=0.0)
     if top < 0.0 and len(parts) > 1:
         out, _right = _shift(out, 0.0, -top, "", set())     # levelled above the top
-    return out
+    if ground is not None:
+        out = (_join_grounds(circuit, ground, parts, out)
+               or _draw(circuit).placement)
+    return _off_the_core(circuit, out)

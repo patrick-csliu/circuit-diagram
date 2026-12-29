@@ -79,11 +79,12 @@ def test_nothing_lies_in_the_common_wire(netlist):
 
 def test_a_circuit_that_makes_a_poor_ladder_is_not_forced_into_one():
     """The two branches of a twin-T shut one leg in: with the source at the left
-    and the output at the right it is 5 x 5. The output keeps its side."""
+    and the output at the right it is 5 x 5. The output keeps its side, half a
+    square clear of the circuit."""
     at = _where(TWIN_T)
     xs = [x for p in at.values() for x in (p.start.x, p.end.x)]
     ys = [y for p in at.values() for y in (p.start.y, p.end.y)]
-    assert (max(xs) - min(xs), max(ys) - min(ys)) == (9, 6)
+    assert (max(xs) - min(xs), max(ys) - min(ys)) == (10.5, 6)
     assert at['P1'].start.x == max(xs)
 
 
@@ -149,3 +150,53 @@ def test_a_partly_placed_circuit_is_read_from_the_left_too():
         at = Diagram([V('V1', 'a'), *legs], {left: '(3,0)-(3,3)',
                                              right: '(6,0)-(6,3)'}).placements
         assert at['V1'].start.x < at[left].start.x < at[right].start.x
+
+
+# --- a partly placed circuit is read the same way ----------------------------------
+
+BRIDGE = [R('R1', 'a', 'b'), R('R2', 'a', 'c'), R('R3', 'b'), R('R4', 'c'),
+          R('R5', 'b', 'c')]
+
+
+def test_what_is_not_placed_does_not_lie_in_the_ground_wire():
+    at = Diagram([V('V1', 'a'), *BRIDGE],
+                 {'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}).placements
+    for name in ('V1', 'R1', 'R2', 'R3', 'R4'):
+        assert at[name].start.x == at[name].end.x, name
+    assert at['R1'].start.x < at['R2'].start.x
+
+
+def test_what_is_asked_to_lie_there_does_and_makes_nothing_longer():
+    """What is asked for has no price, so the figure does not grow to dodge it."""
+    net = [V('V1', 'a'), R('R1', 'a'), R('R2', 'a')]
+    figure = Diagram(net, {'R1': '(0,0)-(3,0)'})
+    at = figure.placements
+    assert at['R1'].start.y == at['R1'].end.y
+    xs = [p.x for q in at.values() for p in (q.start, q.end)]
+    assert max(xs) - min(xs) == 6
+
+
+# --- an output stands clear of the circuit -------------------------------------------
+
+def _twin_t():
+    return [V('V1', 'a'), R('R1', 'a', 'm'), R('R2', 'm', 'o'), C('C3', 'm'),
+            ('C', 'C1', ('a', 'k'), None), ('C', 'C2', ('k', 'o'), None),
+            R('R3', 'k'), ('port', 'P1', ('o', '0'), None)]
+
+
+def test_an_output_whose_end_is_a_corner_is_led_out():
+    figure = Diagram(_twin_t())
+    assert figure.problems() == []
+    port = figure.placements['P1']
+    others = [p.x for n, q in figure.placements.items()
+              if n != 'P1' and not n.startswith('W_P1_out')
+              for p in (q.start, q.end)]
+    assert port.start.x - max(others) == 1.5
+    leads = [q for n, q in figure.placements.items() if n.startswith('W_P1_out')]
+    assert {q.end.key() for q in leads} == {port.start.key(), port.end.key()}
+
+
+def test_an_output_that_is_clear_already_stays():
+    figure = Diagram([V('V1', 'a'), R('R1', 'a', 'b'), C('C1', 'b'),
+                      ('port', 'P1', ('b', '0'), None)])
+    assert not [n for n in figure.placements if n.startswith('W_P1_out')]
