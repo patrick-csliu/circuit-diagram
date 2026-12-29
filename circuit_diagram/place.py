@@ -115,7 +115,9 @@ def _is_point_text(text: object) -> bool:
 def did_you_mean(name: str, known) -> str:
     """The end of a message about a name that is not there: the nearest one."""
     from difflib import get_close_matches
-    near = get_close_matches(str(name), [str(k) for k in known], 1, 0.5)
+    known = [str(k) for k in known]
+    near = ([k for k in known if k.lower() == str(name).lower()]
+            or get_close_matches(str(name), known, 1, 0.5))
     return f". Did you mean {near[0]!r}?" if near else ""
 
 

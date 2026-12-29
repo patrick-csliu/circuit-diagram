@@ -68,7 +68,7 @@ class Diagram:
 
         netlist: rows of (type, name, nodes, label)
         placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
-        title: a line under the figure, or None
+        title: the file's title, for whoever opens it; it is not drawn
         labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
         annotations: a list of Voltage, Current, Mesh, Note and Coupling
         text: a TextStyle for all the text in the figure
@@ -819,7 +819,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
         netlist: rows of (type, name, nodes, label)
         placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
         path: the picture to write, 'fig.svg', 'fig.pdf' or 'fig.png'
-        title: a line under the figure, or None
+        title: the file's title, for whoever opens it; it is not drawn
         labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
         annotations: a list of Voltage, Current, Mesh, Note and Coupling
         text: a TextStyle for all the text in the figure
