@@ -43,20 +43,19 @@ class Diagram:
     """One figure: a netlist, optionally a placement, and what they render to.
 
     ``netlist`` is the required, authoritative statement of topology -- see
-    ``docs/input.md``. ``placement`` is optional and may be partial:
+    ``docs/input.md``. Where everything goes is said in one of three ways:
 
-    * name every component and those coordinates are authoritative -- nothing
-      moves -- and any wires the drawing still needs are filled in;
-    * name some of them and the rest is worked out around those, which are
-      read as *relations* -- orientation, which net is above, left-to-right
-      order -- rather than as literal coordinates, so a pinned component keeps
-      its arrangement but may move;
-    * name none and the whole geometry is worked out, by the layout engine
+    * ``placement`` names every component, and those coordinates are
+      authoritative -- nothing moves -- and any wires the drawing still needs
+      are filled in;
+    * ``arrange`` names some, as hints: their orientation, which net is above and
+      their left-to-right order are kept, and the rest is laid out around them;
+    * with neither the whole geometry is worked out, by the layout engine
       vendored at :mod:`circuit_diagram._engine` -- every planar circuit
       draws, and ladders and grids come out flat.
 
-    ``.auto`` says whether the solver ran, so it is true for a partial
-    placement as well as for no placement at all.
+    ``.auto`` says whether the solver ran, so it is true for ``arrange`` as well
+    as for no placement at all.
 
     ``labels`` says where single labels go and how they are set;
     ``annotations`` are anchored by component name, never by coordinate.
@@ -67,8 +66,9 @@ class Diagram:
     Settings:
 
         netlist: rows of (type, name, nodes, label)
-        placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
-        title: a line under the figure, or None
+        placement: where every part goes, {'R1': '(0,0)-(3,0)', ...}
+        arrange: hints for a figure laid out for you, {'R2': 'left'}
+        title: the file's title, for whoever opens it; it is not drawn
         labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
         annotations: a list of Voltage, Current, Mesh, Note and Coupling
         text: a TextStyle for all the text in the figure
@@ -78,7 +78,8 @@ class Diagram:
         look: 'color', 'black' for print, or 'dark' for a dark page
     """
 
-    def __init__(self, netlist, placement=None, *, title: str | None = None,
+    def __init__(self, netlist, placement=None, *, arrange: dict | None = None,
+                 title: str | None = None,
                  labels: dict | None = None, annotations=(), text=None,
                  component_scale: float | None = None, parts=None,
                  crossing: str | None = None, look: str | None = None,
@@ -134,16 +135,20 @@ class Diagram:
             annotations = tuple(a for a in kept.get("annotations", ())
                                 if _anchor_of(a) in (None, *there))
         _check_kinds(labels, text, annotations)
+        if arrange is not None:
+            _check_hints(self.circuit, placement, arrange)
+            placement = arrange or None
+        else:
+            _check_whole(self.circuit, placement)
         placement = bind(placement, self.circuit)
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
         from .partial import check_words
-        edges = check_words(self.circuit, placement)
+        check_words(self.circuit, placement)
         placement, self.boxes = split(resolved(placement, self.circuit))
         self._filled: set[str] = set()
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
-        _check_names(self.circuit, placement, missing)
         if self.boxes and (missing or not placement):
             from .place import PlacementError
             raise PlacementError(
@@ -165,7 +170,7 @@ class Diagram:
                 f"nothing about the rest of the circuit: a figure with one "
                 f"needs the whole placement, wires included -- "
                 f"{', '.join(missing)} unplaced")
-        if placement and not missing and not edges:
+        if placement and arrange is None:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still
             # needs are filled in -- and none are, if you wrote them all.
@@ -179,7 +184,7 @@ class Diagram:
                     dict(placement) | extra, self.circuit)
             self.auto = False
         elif placement:
-            # Some of it placed. Those components are read as relations --
+            # Some hints. Those components are read as relations --
             # orientation, which net is above, left-to-right order -- and the
             # rest is worked out around them.
             from .autoplace import solve
@@ -565,44 +570,60 @@ def _not_a_figure_file(placement) -> None:
             f"path={name!r}")
 
 
-def _check_names(circuit, placement, missing) -> None:
-    """Say which component is left out, where the placement is nearly whole.
+def _check_whole(circuit, placement) -> None:
+    """A placement is exact, so it has every component, and points for each."""
+    from difflib import get_close_matches
 
-    A placement that names every component is drawn as written; one that
-    leaves some out is read as relations, and has no use for wires. So a
-    placement with wires in it and a component missing is most often a whole
-    placement with one name mistyped or forgotten, and that is what to say.
-    """
-    if not placement or not missing:
+    from .partial import is_word
+    from .place import PlacementError
+    if not placement:
+        return
+    hints = ("To say only where some parts go, and have the rest laid out round "
+             "them, write arrange= in place of placement=")
+    worded = [n for n, v in placement.items() if is_word(v)]
+    if worded:
+        raise PlacementError(
+            f"{worded[0]}: {placement[worded[0]]!r} is not a point, and a "
+            f"placement says exactly where a part goes. {hints}")
+    missing = [c.name for c in circuit.placeable if c.name not in placement]
+    if not missing:
         return
     strangers = [n for n in placement if n not in circuit.components]
-    if not strangers:
-        return
-    from difflib import get_close_matches
-    from .place import PlacementError
     lowered = {n.lower(): n for n in strangers}
-    hints, taken = [], set()
+    typed = []
     for name in missing:
         near = lowered.get(name.lower()) or next(iter(
             get_close_matches(name, strangers, n=1, cutoff=0.75)), None)
         if near is not None:
-            taken.add(near)
-            hints.append(f"{near!r} is not in the netlist -- did you mean "
-                         f"{name!r}?")
-    wires = [n for n in strangers if n not in taken]
-    one = len(missing) == 1
-    if wires:
-        why = (f"The placement also names {', '.join(wires[:4])}"
-               f"{', ...' if len(wires) > 4 else ''}, which the netlist does "
-               f"not have, so it is read as a wire, and wires can only be "
-               f"given when every component is placed. Place "
-               f"{'it' if one else 'them'} too, or leave the wires out to "
-               f"have the rest worked out")
-    else:
-        why = "Correct the name"
+            typed.append(f"{near!r} is not in the netlist -- did you mean "
+                         f"{name!r}? ")
     raise PlacementError(
-        f"{', '.join(missing)} {'is' if one else 'are'} not placed. "
-        + " ".join(hints) + (" " if hints else "") + why)
+        f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not in the "
+        f"placement, which needs every part. {''.join(typed)}{hints}")
+
+
+def _check_hints(circuit, placement, arrange) -> None:
+    """Hints are for a figure that is laid out, and name components only."""
+    from .place import PlacementError, did_you_mean, spec_kinds
+    if not hasattr(arrange, "keys"):
+        raise PlacementError(
+            f"arrange maps some parts' names to a hint each, as {{'R2': 'left'}} "
+            f"or {{'R1': '(0,0)-(3,0)'}}, not a {type(arrange).__name__}")
+    if placement:
+        raise PlacementError(
+            "a figure is either placed or laid out: give placement= with every "
+            "part, or arrange= with a few hints, not both")
+    for name, value in arrange.items():
+        if name not in circuit.components:
+            raise PlacementError(
+                f"arrange: {name!r} is not in the netlist, and the wires are laid "
+                f"out too, so they take no hints"
+                f"{did_you_mean(name, circuit.components)}")
+        if isinstance(value, tuple(spec_kinds().values())):
+            raise PlacementError(
+                f"arrange: {name} is placed by {type(value).__name__}(...), and "
+                f"a figure with one is not laid out for you. Place every part, "
+                f"with placement=")
 
 
 #: Settings that have another name now, and how to write them.
@@ -697,7 +718,8 @@ def _scaled_note(note, f: float, names):
     return note
 
 
-def draw(netlist, placement=None, path=None, *, title: str | None = None,
+def draw(netlist, placement=None, path=None, *, arrange: dict | None = None,
+         title: str | None = None,
          labels: dict | None = None, annotations=(), text=None,
          component_scale: float | None = None, parts=None,
          crossing: str | None = None, look: str | None = None,
@@ -730,9 +752,10 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     Settings:
 
         netlist: rows of (type, name, nodes, label)
-        placement: where parts go, {'R1': '(0,0)-(3,0)'}; None works it out
+        placement: where every part goes, {'R1': '(0,0)-(3,0)', ...}
         path: the picture to write, 'fig.svg', 'fig.pdf' or 'fig.png'
-        title: a line under the figure, or None
+        arrange: hints for a figure laid out for you, {'R2': 'left'}
+        title: the file's title, for whoever opens it; it is not drawn
         labels: where part labels go, {'R1': 'below'} or {'R1': Label(...)}
         annotations: a list of Voltage, Current, Mesh, Note and Coupling
         text: a TextStyle for all the text in the figure
@@ -755,7 +778,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
         _check_folder(path)
     if schematic_path is not None:
         _check_folder(schematic_path)
-    diagram = Diagram(netlist, placement, title=title,
+    diagram = Diagram(netlist, placement, arrange=arrange, title=title,
                       labels=labels, annotations=annotations, text=text,
                       component_scale=component_scale, parts=parts,
                       crossing=crossing, look=look)
