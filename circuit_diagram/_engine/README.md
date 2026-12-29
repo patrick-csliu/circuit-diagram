@@ -46,6 +46,12 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   and no grid tried again that another search of the same topology failed on.
   The same sizes on the 24 figures and 53 random circuits, in a fifth of the
   time.
+- **2026-12-29** — `wishes.py`, and `build_compact_layout(..., wishes=[...])`:
+  what each way of drawing a component is worth, in grid points, added to size
+  and bends in one sum. With wishes each candidate is also tried turned left to
+  right, the search looks at every number of rows, and it begins from the nodes
+  laid in order above the bottom one. A loop is no longer tried on a single row.
+  Without wishes nothing is drawn differently.
 
 ## Re-sync
 
@@ -71,13 +77,14 @@ Every import inside these modules is relative, so the copy needs no edits at all
 
 ## What this package is used for
 
-`circuit_diagram/network_layout.py` is the only caller, and it uses five names:
+`circuit_diagram/network_layout.py` and `reading.py` are the only callers, and use six names:
 
 | name | for |
 |---|---|
 | `check_planar_topology` | the planarity gate, with a Kuratowski certificate |
-| `Constraints` | ground at the bottom, ports at the borders |
-| `build_compact_layout` | the drawing: the construction's, then squeezed |
+| `Constraints` | ground at the bottom |
+| `wishes.Wish` | what each way of drawing a component is worth |
+| `build_compact_layout` | the drawing of lowest cost: size, bends and wishes |
 | `set_search_level` | how hard to search for a tight one |
 | `verify_drawing` | an independent check, used by the tests |
 

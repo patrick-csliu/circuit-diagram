@@ -92,9 +92,14 @@ draw(netlist, {
 
 ## What is chosen for you
 
-- **The ground is at the bottom.** So is a net called `0`, `gnd` or `GND`.
-- **A lone source is at the left**, and its `+` is on top.
-- **Ports are at the edges**: one at the left, two at the left and right.
+A figure is made to read like a textbook's, as far as the circuit allows:
+
+- **The ground runs along the bottom**, and so does a net called `0`, `gnd` or
+  `GND`. Parts stand on it.
+- **It starts at the left** with the source, `+` on top, or with a port if there
+  is no source.
+- **It ends at the right** with the output: the last port.
+- **It is small and flat**, so a filter comes out as a ladder.
 - **No wires cross.**
 - **Separate circuits** in one netlist are drawn side by side.
 

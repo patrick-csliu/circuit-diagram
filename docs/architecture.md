@@ -66,7 +66,8 @@ conversion is a transcription:
 | a node's bar | that net's wires, one per straight run |
 | a component's grid edge | the component's segment |
 | the rest of its path | the lead wires either side |
-| bottom / left / right pins | the ground and port conventions |
+| the bottom pin | the ground |
+| the price of a wish | how a circuit is read: source left, output right (`reading.py`) |
 
 Underneath is a *visibility representation* (Tamassia–Tollis), plus the pieces
 this package never had: biconnectivity augmentation, so a circuit full of cut
@@ -112,21 +113,31 @@ network draws as an R×C grid, by the same rule. The figure gallery shows both �
 The construction builds a figure out of rows, which suits a ladder and wastes
 room on a circuit with no pattern to it: a chain that could turn a corner is
 drawn straight, and the corner stays empty. So the engine then searches for a
-smaller drawing of the same circuit, in which a net may be any connected shape
-and not only a bar. What it finds replaces the construction's drawing only if:
+better drawing of the same circuit, in which a net may be any connected shape
+and not only a bar. Better is one sum, in grid points, and the lowest wins:
 
-- it passes the same independent check;
-- it is **smaller**, by more than the bends it adds to the wires — so parts in
-  parallel stay side by side, and are not folded into a block to save a cell;
-- it keeps every convention below. The ground stays a rail along the bottom,
-  which is what keeps a ladder a ladder.
+| what | costs |
+|---|---|
+| the figure | its grid points, and 4 for each level beyond the two a loop needs |
+| a net that turns or branches | 1 |
+| a part lying in the ground wire, or in a supply's | 10 |
+| the output not at the right border | 3 |
+| the source not at the left border | 2 |
+| a part that runs against the way the circuit is read | 1 |
+| a coil not facing its partner in the next circuit | 1 |
 
-A drawing the same size is never swapped for a tidier one. It is only trimmed:
-a wire longer than it needs to be is shortened, so a part hanging from the top
-of the figure is pulled down beside the rail it joins. On random circuits of
-five to eleven parts the figures come out about a fifth smaller. Like the rest,
-the search is a count of steps and not a clock: a netlist always draws the same
-figure.
+The first two are the engine's, which knows only geometry. The others are wishes:
+`reading.py` finds where a circuit starts and ends and what it stands on, and
+prices each part by it. Nothing there is a rule to be broken, so there are no
+exceptions to keep: a twin-T, which makes a poor ladder, simply costs less drawn
+another way. Only the ground along the bottom is fixed.
+
+The prices were set against `figures/book.py`, where a person laid out each
+circuit: of all pairs of parts, the share in the book's left-to-right order went
+from 58% to 91%, and of parts that stand or lie as in the book from 78% to 85%.
+To change one, measure that again rather than looking at a single figure. Like
+the rest, the search is a count of steps and not a clock: a netlist always draws
+the same figure.
 
 ### Planarity
 
@@ -223,7 +234,8 @@ through them.
 
 | module | what it does |
 |---|---|
-| `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, plus the ground, port and source conventions — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, and refuses self-loops. |
+| `reading.py` | How a circuit is read: its common wire, its start and its end, and what it is worth to draw each part that way. |
+| `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, with the wishes of `reading.py` — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, puts an output at the ends of its wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |
 | `partial.py` | **Some components placed.** What such a placement asks for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
 | `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |

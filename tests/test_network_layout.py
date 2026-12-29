@@ -200,13 +200,13 @@ def test_a_lone_independent_source_goes_to_the_left():
     assert _xs(placed, 'V1') == (leftmost, leftmost)
 
 
-def test_a_port_outranks_a_source_for_the_left_border():
-    """Both conventions want the one border; the port is the interface."""
+def test_with_a_source_and_a_port_the_source_is_left_and_the_port_right():
+    """A circuit is read from its source to its output."""
     netlist = JPA + [('V', 'V1', ('2', '0'), None)]
     _, placed = _placed(netlist)
-    leftmost = min(min(p.start.x, p.end.x) for p in placed.values())
-    assert _xs(placed, 'P1') == (leftmost, leftmost)
-    assert _xs(placed, 'V1') != (leftmost, leftmost)
+    xs = [x for p in placed.values() for x in (p.start.x, p.end.x)]
+    assert _xs(placed, 'V1') == (min(xs), min(xs))
+    assert _xs(placed, 'P1') == (max(xs), max(xs))
 
 
 def test_two_sources_carry_no_left_preference():
@@ -417,7 +417,10 @@ def test_a_k4_with_its_source_pinned_left_is_still_a_ladder(build):
 def test_a_region_becomes_the_wires_it_is_made_of():
     """The compact search makes a net any connected shape, and lists its points
     as a walk that comes back on itself. Each straight stretch is one wire."""
-    from circuit_diagram.network_layout import _region_runs
+    from circuit_diagram import network_layout
+
+    def _region_runs(walk):
+        return network_layout._region_runs(network_layout._steps(walk))
     assert _region_runs([(0, 0)]) == []
     assert _region_runs([(0, 0), (1, 0), (2, 0)]) == [((0, 0), (2, 0))]
     assert _region_runs([(2, 0), (2, 1), (3, 1)]) == [((2, 1), (3, 1)),

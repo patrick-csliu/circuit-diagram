@@ -4,6 +4,10 @@ What changed for someone who uses the package. New entries go on top.
 
 ## Not released yet
 
+- **Automatic layouts read like a textbook's**: from the source at the left to
+  the output at the right, with parts standing on a ground wire that holds
+  nothing else. A filter is a ladder. Most automatic figures are arranged
+  differently from before.
 - **Smaller automatic layouts.** A circuit drawn from its netlist alone is now
   searched for a tighter arrangement after it is laid out. Circuits with no
   regular pattern come out about a fifth smaller; ladders, grids and parts in

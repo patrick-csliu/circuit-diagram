@@ -1,0 +1,146 @@
+"""How a circuit is read, as wishes for its layout.
+
+A schematic is read like a line of text: it starts at a source on the left, runs
+along the top to an output on the right, and everything hangs down to a common
+wire along the bottom. This module finds those in a netlist -- the rail, the
+start and the end -- and says, component by component, what it is worth to draw
+it that way. The prices are grid points, a grid point being one square of the
+figure: the layout engine adds them to the size and the bends of a drawing and
+takes the cheapest (``_engine/wishes.py``).
+
+So nothing here is a rule that a circuit can break. Where the usual look would
+make a figure larger or more crooked than it is worth, another one wins, and
+there is no list of exceptions to keep.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+
+from ._engine.wishes import Wish
+from .model import Circuit
+from .topology import NetGraph
+
+#: Something lies in a rail -- the common wire below, or a supply above --
+#: instead of standing on it or hanging from it.
+IN_RAIL = 10
+#: A component between two upper nets runs against the way the circuit is read.
+#: Whether it stands or lies is left to size and bends: a price on standing was
+#: tried, and moved figures away from the textbook's.
+BACKWARD = 1
+#: The start is not at the left border; the end is not at the right one.
+START, END = 2, 3
+#: A coil that faces its partner in the next circuit is not on that side. Less
+#: than where a circuit starts: a source keeps its place.
+FACING = 1
+#: Hanging upside down from the rail: never worth it.
+NEVER = 50
+
+
+@dataclass(frozen=True)
+class Reading:
+    """The net along the bottom, and the components the circuit starts and
+    ends at. Any of them may be missing."""
+
+    rail: str | None
+    start: str | None
+    end: str | None
+
+
+def _sources(circuit: Circuit) -> list:
+    """Independent sources, or the controlled ones where there are no others."""
+    return circuit.behaving("source") or [
+        c for c in circuit.placeable if c.type.name in ("v", "i")]
+
+
+def _ports(circuit: Circuit) -> list:
+    return circuit.behaving("port") + circuit.behaving("grey port")
+
+
+def read(circuit: Circuit, graph: NetGraph) -> Reading:
+    """Where the circuit starts and ends, and what it stands on.
+
+    The rail is the ground: a ``gnd`` symbol's net, or one with the usual name.
+    With neither it is the net the end, or else the start, is measured from.
+    The circuit starts at its first source, or without one at its first port,
+    and ends at its last port if that is not where it starts.
+    """
+    sources, ports = _sources(circuit), _ports(circuit)
+    marked = sorted(net for _, net in graph.grounds)
+    named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
+    rail = (marked or named or [None])[0]
+    if rail is None:
+        for comp in (*ports, *sources):
+            rail = comp.nodes[1]
+            break
+    # One that stands on the rail can stand at the border; another cannot.
+    standing = [c for c in sources if rail in c.nodes] or sources
+    start = next((c.name for c in (*standing, *ports)), None)
+    end = next((c.name for c in ports[::-1] if c.name != start), None)
+    return Reading(rail, start, end)
+
+
+def _along(circuit: Circuit, graph: NetGraph, reading: Reading) -> dict[str, int]:
+    """How far along the way from the start to the end each net is: its
+    distance from the start less its distance from the end."""
+    near: dict[str, list[str]] = {}
+    ends = {name: (u, v) for name, u, v in graph.edges}
+    for name, (u, v) in ends.items():
+        if reading.rail not in (u, v) and name not in (reading.end,):
+            near.setdefault(u, []).append(v)
+            near.setdefault(v, []).append(u)
+
+    def distance(name) -> dict[str, int]:
+        far = {n: 0 for n in ends.get(name, ()) if n != reading.rail}
+        queue = deque(far)
+        while queue:
+            net = queue.popleft()
+            for other in near.get(net, ()):
+                if other not in far:
+                    far[other] = far[net] + 1
+                    queue.append(other)
+        return far
+
+    out, back = distance(reading.start), distance(reading.end)
+    return {net: out.get(net, 0) - back.get(net, 0) for net in graph.vertices}
+
+
+def order(circuit: Circuit, graph: NetGraph, reading: Reading) -> list[int]:
+    """The components in the order they are read. Those between the same two
+    nets could change places, and take them from the left in this order."""
+    drives = {c.name for c in circuit.placeable
+              if c.type.name in ("V", "I", "v", "i")}
+    names = [name for name, _u, _v in graph.edges]
+    return sorted(range(len(names)), key=lambda i: (
+        names[i] == reading.end, names[i] != reading.start,
+        names[i] not in drives, i))
+
+
+def wishes(circuit: Circuit, graph: NetGraph, reading: Reading,
+           hold: dict[str, str] | None = None) -> dict[str, Wish]:
+    """What each component is worth drawn each way, by its name.
+
+    ``hold`` names a component for the ``"left"`` or the ``"right"`` border.
+    """
+    along = _along(circuit, graph, reading)
+    # A mark drawn pointing up, as a supply's arrow is, has its net above.
+    above = {net for name, net in graph.pendants
+             if (circuit[name].type.hang or (0, 0))[1] < 0} - {reading.rail}
+    out = {}
+    for name, u, v in graph.edges:
+        if v == reading.rail or u in above:
+            wish = Wish(name, (0, NEVER, IN_RAIL, IN_RAIL))
+        elif u == reading.rail or v in above:
+            wish = Wish(name, (NEVER, 0, IN_RAIL, IN_RAIL))
+        else:
+            step = along[v] - along[u]
+            wish = Wish(name, (0, 0, BACKWARD * (step < 0), BACKWARD * (step > 0)))
+        if name == reading.start:
+            wish.left = START
+        if name == reading.end:
+            wish.right = END
+        out[name] = wish
+    for side, name in (hold or {}).items():
+        if name in out:
+            setattr(out[name], side, FACING)
+    return out

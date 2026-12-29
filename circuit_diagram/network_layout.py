@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import reading
 from ._engine import (Constraints, build_compact_layout,
                       check_planar_topology, set_search_level,
                       verify_drawing)
@@ -50,14 +51,6 @@ from .topology import NetGraph, PlanarityError, net_graph
 #: parameter. The budget is a *count*, never a clock, so one netlist always
 #: draws one figure.
 SEARCH = "balanced"
-
-#: How many cyclic rotations of the component order to try when a convention
-#: comes out unsatisfied. The engine's constraints pin *nets*, but a convention
-#: like "the port on the left" is about a *component*, and which component of a
-#: pinned net reaches the border follows the order they are handed in. Rotating
-#: is the cheapest lever, and it needs no change to the engine. Only paid for
-#: when the first attempt leaves something unmet.
-ROTATIONS = 8
 
 _TUNED = False
 
@@ -123,85 +116,37 @@ def _check_planar(circuit: Circuit, graph: NetGraph,
     )
 
 
-# --- conventions ------------------------------------------------------------
+# --- an output, at the ends of its wires -------------------------------------
 
-def _ground(graph: NetGraph) -> str | None:
-    """Which net belongs at the bottom, or ``None`` to leave it to the layout.
+def _run_out(circuit: Circuit, graph: NetGraph, order, blobs, routed):
+    """Each region as its unit wires, and the components, with the terminals of
+    each open pair at the ends of their wires.
 
-    A ``gnd`` symbol says so outright; failing that the usual reference names.
-    Unlike :mod:`circuit_diagram.autoplace` there is no "busiest net" fallback:
-    a circuit with no ground has no bottom row worth forcing, and leaving it
-    free lets the layout pick a tighter drawing.
-
-    Only a real ground counts. Other one-pin markers -- a labelled tap -- hang
-    off a net without saying anything about which way up the figure goes.
+    The engine draws a port like any component, one square long. But nothing is
+    drawn between its terminals, so where the figure is taller than that, a wire
+    would come down to meet one. The terminal moves to where that wire starts,
+    and the wire is not drawn.
     """
-    marked = sorted(net for _, net in graph.grounds)
-    if marked:
-        return marked[0]
-    named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
-    return named[0] if named else None
-
-
-def _bordered(circuit: Circuit) -> list[str]:
-    """Which components want the left and right borders, and why.
-
-    Ports first: they are the circuit's external interface, so a single port
-    goes left, two go left and right, and more spread first-to-last. A single
-    independent source takes the left only when no port is competing for it --
-    at most two nets may be pinned per side, and one component's two nets fill
-    a side exactly.
-    """
-    ports = circuit.behaving("port")
-    if ports:
-        if len(ports) == 1:
-            return [ports[0].name]
-        return [ports[0].name, ports[-1].name]
-    sources = circuit.behaving("source")
-    return [sources[0].name] if len(sources) == 1 else []
-
-
-def _constraints(circuit: Circuit, graph: NetGraph,
-                 index: dict[str, int], hold: dict[str, str] | None = None):
-    """The engine's ``Constraints``, and which component each border is for.
-
-    ``hold`` asks for a component at the ``"left"`` or ``"right"`` border --
-    a coil that faces its partner in the next circuit -- and is given a side
-    only where the circuit's own conventions leave it free.
-    """
-    ends = {name: (u, v) for name, u, v in graph.edges}
-    ground = _ground(graph)
-    names = [n for n in _bordered(circuit) if n in ends]
-    wanted = dict(zip(("left", "right"), names))
-    for side, name in (hold or {}).items():
-        if name in ends and name not in wanted.values():
-            wanted.setdefault(side, name)
-
-    def pins(side):
-        if side not in wanted:
-            return ()
-        u, v = ends[wanted[side]]
-        return (index[u], index[v])
-
-    cons = Constraints(
-        bottom=index[ground] if ground is not None else None,
-        left=pins("left"), right=pins("right"))
-    return cons, wanted
-
-
-def _unmet(wanted: dict[str, str], columns: dict[str, int], grid) -> int:
-    """How far a drawing is from the border conventions. Zero is ideal.
-
-    Their constraints pin *nets*, and a pinned net only guarantees that *some*
-    component of it reaches the border -- so whether the port itself got there
-    is measured here, after the fact, rather than assumed.
-    """
-    missed = 0
-    if "left" in wanted and columns.get(wanted["left"]) != 0:
-        missed += 1
-    if "right" in wanted and columns.get(wanted["right"]) != grid.width - 1:
-        missed += 1
-    return missed
+    regions = {node: _steps(blob.points) for node, blob in blobs.items()}
+    met = [p for e in routed for p in (e.path[0], e.path[-1])]
+    out = []
+    for edge in routed:
+        path = list(edge.path)
+        comp = circuit.components[graph.edges[order[edge.id]][0]]
+        for k, node in ((0, edge.u), (1, edge.v)):
+            wires = regions[node]
+            away = (path[k][0] - path[1 - k][0], path[k][1] - path[1 - k][1])
+            while comp.type.open_terminal and len(path) == 2:
+                here = path[k]
+                there = (here[0] + away[0], here[1] + away[1])
+                step = (min(here, there), max(here, there))
+                if (step not in wires or met.count(here) > 1
+                        or sum(here in s for s in wires) > 1):
+                    break
+                wires.remove(step)
+                met[met.index(here)] = path[k] = there
+        out.append((edge, path))
+    return regions, out
 
 
 # --- their drawing, as our placement ----------------------------------------
@@ -241,10 +186,14 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     attached: dict[str, set[tuple[int, int]]] = {net: set() for net in nets}
     drawn: list[tuple[tuple[int, int], tuple[int, int]]] = []
 
-    for edge in routed:
+    regions, components = _run_out(circuit, graph, order, blobs, routed)
+    points = {node: {p for step in steps for p in step}
+              for node, steps in regions.items()}
+    for edge, path in components:
+        points[edge.u].add(tuple(path[0]))
+        points[edge.v].add(tuple(path[-1]))
         name, u, v = graph.edges[order[edge.id]]
-        a, b = edge.component_edge
-        path = edge.path
+        a, b = path if len(path) == 2 else edge.component_edge
         # The path runs from u's region to v's region and the component sits on
         # one segment *along* it -- not necessarily touching either bar. So the
         # end nearer the start of the path is u's. Ordering by row instead is
@@ -264,8 +213,8 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
         attached[nets[edge.u]].add(tuple(path[0]))
         attached[nets[edge.v]].add(tuple(path[-1]))
 
-    for node, blob in blobs.items():
-        for i, (a, b) in enumerate(_region_runs(blob.points)):
+    for node, steps in regions.items():
+        for i, (a, b) in enumerate(_region_runs(steps)):
             drawn.append((a, b))
             add(f"{wire}net{nets[node]}_{i}", seg(a, b))
 
@@ -275,7 +224,7 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
         if circuit.components[name].type.art is not None:
             dx, dy = circuit.components[name].type.hang
             way = ((dx > 0) - (dx < 0), (dy > 0) - (dy < 0))
-            (x, y), lead = _spot(name, blobs[index[net]].points, attached[net],
+            (x, y), lead = _spot(name, sorted(points[index[net]]), attached[net],
                                  drawn, centre, way, taken)
             if lead is not None:
                 add(f"{wire}{name}_side", seg(lead, (x, y)))
@@ -283,10 +232,10 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             continue
         # Ours always find a place: at worst a tap marks the net where wires
         # meet, and a ground hangs over the lead below it.
-        spot = _spot(name, blobs[index[net]].points, attached[net], drawn,
+        spot = _spot(name, sorted(points[index[net]]), attached[net], drawn,
                      centre, (0, 1), taken, must=False)
         if spot is None and name in taps:
-            x, y = min(attached[net] or blobs[index[net]].points,
+            x, y = min(attached[net] or sorted(points[index[net]]),
                        key=lambda p: ((p, "at") in taken, -p[1],
                                       abs(p[0] - centre), -p[0]))
             taken.add(((x, y), "at"))
@@ -294,7 +243,7 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
             continue
         if spot is None:
             # Something on every other side: up is the one way left.
-            above = _spot(name, blobs[index[net]].points, attached[net], drawn,
+            above = _spot(name, sorted(points[index[net]]), attached[net], drawn,
                           centre, (0, -1), taken, must=False)
             if above is not None:
                 top, lead = above
@@ -302,7 +251,7 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
                     add(f"{wire}{name}_side", seg(lead, top))
                 out[name] = seg(top, (top[0], top[1] - GND_STUB / PITCH))
                 continue
-            top = max(attached[net] or blobs[index[net]].points,
+            top = max(attached[net] or sorted(points[index[net]]),
                       key=lambda p: (p[1], -abs(p[0] - centre), p[0]))
         else:
             top, lead = spot
@@ -320,19 +269,22 @@ def _placement(circuit: Circuit, graph: NetGraph, nets: list[str],
     return out
 
 
-def _region_runs(points: list[tuple[int, int]]):
+def _steps(points: list[tuple[int, int]]) -> set:
+    """The unit wires of a region, which the engine lists as a walk: each point
+    next to the one before."""
+    return {(min(p, q), max(p, q)) for p, q in zip(points, points[1:]) if p != q}
+
+
+def _region_runs(steps: set):
     """A node's region as the straight wires it is made of.
 
-    The engine lists a region's points as a walk: each next to the one before.
     A bar is a single run. A region may also be an L, a T or a comb -- the
-    compact search makes any connected shape -- and then the walk turns, and
-    comes back through points it has passed. So the walk's steps are taken as a
-    set of unit edges, and those are joined into the longest straight wires:
+    compact search makes any connected shape. So its unit wires are joined into
+    the longest straight ones:
     every flat run whole, and every upright run cut where a flat one passes
     through it. A wire that only *crosses* another is not joined to it, so one
     of the two has to end there.
     """
-    steps = {(min(p, q), max(p, q)) for p, q in zip(points, points[1:]) if p != q}
     flat = sorted((p, q) for p, q in steps if p[1] == q[1])
     upright = sorted(((p[1], p[0]), (q[1], q[0])) for p, q in steps
                      if p[0] == q[0])
@@ -452,33 +404,15 @@ def _draw(circuit: Circuit,
             for i, (_, u, v) in enumerate(graph.edges)]
     _check_planar(circuit, graph, nets, base)
 
-    cons, wanted = _constraints(circuit, graph, index, hold)
-
-    # One layout is usually the answer. Rotating the component order only buys
-    # anything when a border convention came out unmet, so it is only paid for
-    # then -- and the rotation is deterministic, so a netlist still draws one
-    # figure. See ROTATIONS.
-    best = None
-    for turn in range(min(len(base), ROTATIONS)):
-        order = list(range(turn, len(base))) + list(range(turn))
-        edges = [_Edge(i, base[j].u, base[j].v) for i, j in enumerate(order)]
-        # The engine pins nets, and a border wants a *component*: the port
-        # itself, upright at the edge. The compact search can be asked for
-        # exactly that.
-        at = {graph.edges[j][0]: i for i, j in enumerate(order)}
-        border = {side: [at[name]] for side, name in wanted.items()}
-        grid, blobs, routed, report = build_compact_layout(
-            len(nets), edges, cons, border)
-        columns = {graph.edges[order[e.id]][0]: e.component_edge[0][0]
-                   for e in routed}
-        score = (_unmet(wanted, columns, grid) + len(report.get("warnings", ())),
-                 grid.width * grid.height)
-        if best is None or score < best[0]:
-            best = (score, order, edges, grid, blobs, routed)
-        if score[0] == 0:
-            break
-
-    _score, order, edges, grid, blobs, routed = best
+    read = reading.read(circuit, graph)
+    order = reading.order(circuit, graph, read)
+    asked = reading.wishes(circuit, graph, read, hold)
+    edges = [_Edge(i, base[j].u, base[j].v) for i, j in enumerate(order)]
+    for i, j in enumerate(order):
+        asked[graph.edges[j][0]].edge = i
+    grid, blobs, routed, _report = build_compact_layout(
+        len(nets), edges, Constraints(bottom=index.get(read.rail)),
+        wishes=list(asked.values()))
     return _Drawn(
         placement=_placement(circuit, graph, nets, order, blobs, routed, grid),
         nodes=len(nets), edges=edges, grid=grid, blobs=blobs, routed=routed)
@@ -507,13 +441,11 @@ def solve_asked(circuit: Circuit, placement: dict
     _check_planar(circuit, graph, nets, edges)
     number = {name: i for i, (name, _u, _v) in enumerate(graph.edges)}
     order = list(range(len(edges)))
-    ground = _ground(graph)
+    read = reading.read(circuit, graph)
+    ground = read.rail
     sides = partial.words(placement)
-
-    usual = dict(zip(("left", "right"),
-                     (n for n in _bordered(circuit)
-                      if n in number and n not in placement)))
-    usual = {s: n for s, n in usual.items() if s not in sides} | sides
+    usual = {s: n for s, n in (("left", read.start), ("right", read.end))
+             if n in number and n not in placement} | sides
     tries = [(True, usual, True), (True, sides, True), (True, sides, False),
              (False, sides, True), (False, sides, False)]
     done = set()
@@ -725,24 +657,6 @@ def _turned(placement: dict[str, str], across: bool, over: bool
             for name, text in placement.items()}
 
 
-def _plus_up(circuit: Circuit, placement: dict[str, str]) -> dict[str, str]:
-    """``placement``, top for bottom where that stands the first source the
-    right way up. Only in a circuit with no ground, which nothing else holds:
-    a ground says which way is down, and then the source follows it."""
-    from .partial import may_mirror
-    from .place import parse_segment
-
-    sources = circuit.behaving("source")
-    if (not sources or circuit.behaving("port", "grey port", "tap")
-            or not may_mirror(circuit)
-            or _ground(net_graph(circuit)) is not None):
-        return placement
-    a, b = parse_segment(placement[sources[0].name], sources[0].name)
-    if a.x == b.x and a.y > b.y:
-        return _turned(placement, False, True)
-    return placement
-
-
 def _coupled_to(circuit: Circuit, names: list[str], others: set[str]
                 ) -> str | None:
     """The first coil among ``names`` that a ``K`` couples to one of ``others``."""
@@ -845,7 +759,7 @@ def solve(circuit: Circuit, placement: dict | None = None
     parts = pieces(circuit)
     placement = placement or {}
     if len(parts) < 2:
-        return _plus_up(circuit, _draw(circuit).placement)
+        return _draw(circuit).placement
     if placement:
         parts = _as_placed(parts, placement)
 
@@ -870,7 +784,7 @@ def solve(circuit: Circuit, placement: dict | None = None
                 coil = _coupled_to(circuit, names, others)
                 if coil is not None and coil not in hold.values():
                     hold[side] = coil
-            drawn = _plus_up(sub, _draw(sub, hold).placement)
+            drawn = _draw(sub, hold).placement
             drawn, facing = _facing_partner(circuit, names, drawn, set(out))
         if right is None:
             left = 0.0
