@@ -137,6 +137,14 @@ def test_a_wire_with_no_way_is_told_by_its_pins(tmp_path):
     figure.save(tmp_path / 'a.svg', validate=False)
 
 
+def test_a_short_circuit_is_told_and_not_what_follows_from_it():
+    net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
+           ('R', 'R2', ('b', '0'), None)]
+    figure = Diagram(net, {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
+                           'R2': '(3,0)-(3,3)', 'oops': '(0,0)-(3,0)'})
+    assert {i.kind for i in figure.problems()} == {'short'}
+
+
 def test_a_figure_too_dense_to_wire_says_so():
     net = [('opamp', 'U1', ('a', 'b', 'c'), None), ('R', 'R1', ('a', 'c'), None),
            ('R', 'R2', ('b', 'c'), None), ('R', 'R3', ('a', 'b'), None)]

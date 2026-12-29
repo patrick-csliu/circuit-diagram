@@ -323,8 +323,10 @@ class Diagram:
         found = problems(self.circuit, self.placements, self.boxes)
         if self._no_way is not None:
             # Said instead of the pieces the net is in, which follow from it.
+            # It follows itself from two nets that are drawn joined.
             found = [i for i in found if i.kind != "split"]
-            found.insert(0, Issue("no way", str(self._no_way)))
+            if not any(i.kind in ("short", "overlap") for i in found):
+                found.insert(0, Issue("no way", str(self._no_way)))
         if found or self.component_scale == 1.0 or not self.placements:
             return found
         # The art keeps its size while the grid shrinks under it, so a figure
