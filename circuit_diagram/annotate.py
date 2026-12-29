@@ -20,14 +20,16 @@ import math
 from dataclasses import dataclass, field
 
 from .place import EPS, Placement, did_you_mean
-from .style import (ANNOTATION_STROKE, BLACK, BODY_LENGTH,
+from .style import (ANNOTATION_STROKE, BLACK, BODY_LENGTH, CORE_GAP,
+                    CORE_LENGTH,
                     COUPLING_ARC_GAP, COUPLING_ARC_REACH, COUPLING_ARC_RISE,
                     COUPLING_DOT_ACROSS, COUPLING_DOT_ALONG,
                     COUPLING_DOT_RADIUS, COUPLING_FAN_GAP,
                     COUPLING_HEAD_LENGTH, COUPLING_HEAD_WIDTH,
                     COUPLING_LABEL_GAP, CURRENT_MARK_LENGTH,
                     INDUCTOR_LENGTH, STROKE,
-                    CURRENT_MARK_WIDTH, GLYPH_WIDTH, LABEL_GAP, MESH,
+                    CURRENT_MARK_WIDTH, GLYPH_WIDTH, LABEL_GAP, LABEL_SIZE,
+                    MESH,
                     MESH_RADIUS, NODE_RADIUS)
 
 #: Where the +/- marks sit, as ratios of the body length: how far along the axis
@@ -68,6 +70,8 @@ class Mark:
     boxes: list = field(default_factory=list)
     #: How the label is set, already resolved over the figure's own style.
     style: object = None
+    #: More of the same annotation, for one with a second label.
+    also: tuple = ()
 
 
 def _style_of(ann, text):
@@ -454,13 +458,13 @@ def coil_facing(circuit, placements: dict[str, Placement]) -> dict[str, float]:
     the dots, and with them the sign of M, are untouched. A pair lying on one
     line has no side facing the other, and keeps the default.
 
-    Returns only the coils that are mirrored; one named by several ``K`` rows
+    Returns only the coils that are mirrored; one linked by several rows
     takes the first.
     """
     out: dict[str, float] = {}
     seen: set[str] = set()
     for rel in circuit.relations:
-        if rel.type.name != "K" or len(rel.nodes) != 2:
+        if len(rel.nodes) != 2:
             continue
         coils = [placements.get(n) for n in rel.nodes]
         if any(c is None for c in coils):
@@ -487,8 +491,6 @@ def coil_label_sides(circuit, placements: dict[str, Placement],
     there is the coupling, and rarely room. A coil on a diagonal is left out."""
     out: dict[str, str] = {}
     for rel in circuit.relations:
-        if rel.type.name != "K":
-            continue
         for name in rel.nodes:
             coil = placements.get(name)
             if coil is None or name in out:
@@ -514,12 +516,12 @@ def _coil_end(placement: Placement, pin_is_first: bool, out: float
 
 @dataclass(frozen=True)
 class Coupling:
-    """How a mutual inductance is drawn: the dots, the arc and its label.
+    """How a link between two coils is drawn: the dots, the mark and its label.
 
-    A ``K`` row draws itself, so this is only needed to override what it works
-    out: which end of each coil carries its dot (which is what sets the sign of
-    M), whether the mark is an arc or a pair of arrows, and which side of the
-    coils it takes.
+    A ``K`` row, a mutual inductance, and a ``T`` row, an ideal transformer, draw
+    themselves, so this is only needed to override what they work out: which end
+    of each coil carries its dot (which is what sets the sign of M, or of the
+    turns ratio), what the mark is, and which side of the coils its label takes.
     """
 
     relation: str
@@ -528,14 +530,18 @@ class Coupling:
     #: sign of M, which a ``K`` row does not say, so the drawing does not
     #: either until you do.
     dots: tuple[str, str] | None = None
-    #: ``"arc"`` or ``"arrows"``; ``None`` picks by how far apart the coils are.
+    #: ``"arc"``, ``"arrows"`` or ``"core"``. ``None`` is the core for a ``T``, and
+    #: for a ``K`` picks by how far apart the coils are.
     mark: str | None = None
     #: ``"above"``, ``"below"``, ``"left"`` or ``"right"``; ``None`` picks the
     #: coils' own upper (or left) ends.
     side: str | None = None
-    #: Overrides the ``K`` row's own label.
+    #: Overrides the row's own label.
     label: str | None = None
     style: object = None
+    #: The word at the other end of a core: ``None`` is "Ideal" for a ``T``, and
+    #: ``""`` leaves it out.
+    word: str | None = None
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import Circle, Path, across_half
@@ -543,14 +549,14 @@ class Coupling:
         rel = circuit.components.get(self.relation)
         if rel is None or not rel.is_relation:
             raise ValueError(
-                f"coupling {self.relation!r} must name a K row, which couples "
-                f"two inductors")
+                f"coupling {self.relation!r} must name a K or a T row, "
+                f"which links two inductors")
         if self.dots is not None and any(d not in ("p", "n") for d in self.dots):
             raise ValueError(
                 f"coupling dots {self.dots!r} must each be 'p' or 'n'")
-        if self.mark is not None and self.mark not in ("arc", "arrows"):
+        if self.mark is not None and self.mark not in ("arc", "arrows", "core"):
             raise ValueError(
-                f"coupling mark {self.mark!r} must be 'arc' or 'arrows'")
+                f"coupling mark {self.mark!r} must be 'arc', 'arrows' or 'core'")
         if self.side is not None and self.side not in COUPLING_SIDES:
             raise ValueError(
                 f"coupling side {self.side!r} must be one of "
@@ -577,8 +583,14 @@ class Coupling:
         ends = [_mark_end(coil, side, half)
                 for coil, half in zip(coils, across)]
         span = math.dist(ends[0], ends[1])
-        mark = self.mark or ("arc" if span <= COUPLING_ARC_REACH else "arrows")
         out = _side_vector(side)
+        if self.mark == "core" or (self.mark is None and rel.type.core):
+            core = _core(coils, across)
+            if core is not None:
+                return self._around_core(core, coils, out, strokes, boxes, label,
+                                         style, rel.type.core, placements)
+        mark = self.mark if self.mark in ("arc", "arrows") else (
+            "arc" if span <= COUPLING_ARC_REACH else "arrows")
 
         # Both marks end in an arrowhead whose tip is the path's own last
         # point, pointing the way the path arrives there, so the triangle
@@ -653,6 +665,96 @@ class Coupling:
 
         return Mark(strokes, label, at, _label_side(out),
                     name=f"{self.relation}-k", boxes=boxes, style=style)
+
+
+    def _around_core(self, core, coils, out, strokes, boxes, label, style,
+                     ideal, placements) -> Mark:
+        """The core's two lines, the label past one end of the windings and the
+        word past the other -- beside a wire that runs on from there, or with
+        the label where both do."""
+        middle, lines = core
+        ends = [(p.x, p.y) for c in coils for p in (c.start, c.end)]
+
+        def past(way, clear):
+            far = max((x - middle[0]) * way[0] + (y - middle[1]) * way[1]
+                      for x, y in ends) + clear
+            return middle[0] + way[0] * far, middle[1] + way[1] * far
+
+        back = (-out[0], -out[1])
+        word = self.word if self.word is not None else (
+            r"\mathrm{Ideal}" if ideal else "")
+        on = [_runs_on(c, back, placements) for c in coils]
+        also = ()
+        if word and all(on):
+            label = (word, label) if isinstance(label, str) else (
+                word, *(label or ()))
+        elif word:
+            x, y = past(back, LABEL_GAP)
+            side = _label_side(back)
+            if any(on):
+                here = _centre(coils[on.index(True)])
+                way = (middle[0] - here[0], middle[1] - here[1])
+                far = math.hypot(*way)
+                way = (way[0] / far, way[1] / far)
+                # Level with where it was, from just past the wire outward.
+                x = (here[0] if way[0] else x) + way[0] * LABEL_GAP / 2.0
+                y = (here[1] if way[1] else y) + way[1] * LABEL_GAP / 2.0
+                x += back[0] * LABEL_SIZE / 2.0
+                y += back[1] * LABEL_SIZE / 2.0
+                side = _label_side((float(round(way[0])), float(round(way[1]))))
+            also = (Mark([], word, (x, y), side, name=f"{self.relation}-word",
+                         style=style),)
+        return Mark([*strokes, *lines], label, past(out, STROKE),
+                    _label_side(out), name=f"{self.relation}-k",
+                    boxes=[*boxes, _around(lines)], style=style, also=also)
+
+
+def _core(coils, across):
+    """The middle of the core between two windings and its two lines, or
+    ``None`` where they do not stand side by side with room for it."""
+    from .symbols import line
+
+    a, b = _centre(coils[0]), _centre(coils[1])
+    u, _ = _coil_frame(coils[0])
+    v, _ = _coil_frame(coils[1])
+    apart = (b[0] - a[0], b[1] - a[1])
+    along = apart[0] * u[0] + apart[1] * u[1]
+    gap = math.hypot(*apart)
+    if (abs(u[0] * v[1] - u[1] * v[0]) > 1e-6 or abs(along) > 1e-6
+            or gap < sum(across) + CORE_GAP + 2 * STROKE):
+        return None
+    middle = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    n, half = (apart[0] / gap, apart[1] / gap), CORE_LENGTH / 2.0
+    lines = []
+    for k in (-CORE_GAP / 2.0, CORE_GAP / 2.0):
+        x, y = middle[0] + n[0] * k, middle[1] + n[1] * k
+        lines.append(line(x - u[0] * half, y - u[1] * half,
+                          x + u[0] * half, y + u[1] * half, BLACK))
+    return middle, lines
+
+
+def _runs_on(coil: Placement, way, placements) -> bool:
+    """Does anything drawn go on from the end of ``coil`` that lies ``way``?"""
+    ends = [(p.x, p.y) for p in (coil.start, coil.end)]
+    x, y = max(ends, key=lambda p: p[0] * way[0] + p[1] * way[1])
+    for other in placements.values():
+        if other is coil or other.spec is not None:
+            continue
+        a, b = other.start, other.end
+        for p, q in ((a, b), (b, a)):
+            if (abs(p.x - x) < EPS and abs(p.y - y) < EPS
+                    and (q.x - x) * way[0] + (q.y - y) * way[1] > EPS
+                    and abs((q.x - x) * way[1] - (q.y - y) * way[0]) < EPS):
+                return True
+    return False
+
+
+def _around(lines) -> tuple[float, float, float, float]:
+    """The box that holds straight lines, their thickness with them."""
+    at = [float(v) for p in lines
+          for v in p.d.replace("M ", "").replace(" L ", ",").split(",")]
+    xs, ys, t = at[::2], at[1::2], STROKE / 2.0
+    return min(xs) - t, min(ys) - t, max(xs) + t, max(ys) + t
 
 
 def _side_vector(side: str) -> tuple[float, float]:

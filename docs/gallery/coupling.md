@@ -2,7 +2,7 @@
 
 A `K` line couples two coils. It names the **coils**, not nets.
 Its options, drawn side by side:
-[Annotations](../annotations.md#coupled-coils).
+[Annotations](../annotations.md#coupled-coils-and-transformers).
 
 ## Coupled coils
 
@@ -120,4 +120,23 @@ placement = {
 marks = [Coupling('M1', side='above'), Coupling('M2', side='below')]
 draw(netlist, placement, "centre-tap.svg", annotations=marks,
      label_sides={'V1': 'left'})
+```
+
+## Ideal transformer
+
+A `T` line, with the turns ratio as its label.
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('L', 'L1', ('b', '0'), None),
+    ('L', 'L2', ('c', 'd'), None),
+    ('R', 'R2', ('c', 'd'), 'R_2'),
+    ('T', 'T1', ('L1', 'L2'), '1{:}2'),
+]
+marks = [Coupling('T1', dots=('p', 'p'))]
+draw(netlist, path="transformer.svg", annotations=marks)
 ```

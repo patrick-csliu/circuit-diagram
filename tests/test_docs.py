@@ -43,7 +43,7 @@ def test_the_gallery_shows_every_gallery_page():
 def test_every_one_line_component_is_shown():
     from circuit_diagram.components import PLACE_ONLY, TYPES
     shown = {eval(code)[0] for _page, kind, code in DRAWN if kind == "row"}
-    elsewhere = {"opamp", "K"}                  # more than one line to place
+    elsewhere = {"opamp", "K", "T"}                  # more than one line to place
     assert shown == set(TYPES) - PLACE_ONLY - elsewhere
 
 

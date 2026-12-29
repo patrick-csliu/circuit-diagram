@@ -58,6 +58,7 @@ _FIXED = {
     "switch": "its contacts and blade are its own",
     "opamp": "its five pins are its own",
     "K": "it is a link between two coils",
+    "T": "it is a link between two coils",
     "wire": "it is only a line",
 }
 

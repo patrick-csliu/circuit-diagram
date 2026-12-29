@@ -439,20 +439,22 @@ A current's direction: a small filled triangle on a wire or a component. See
 ### `Coupling`
 
 ```python
-Coupling(relation: str, dots=None, mark=None, side=None, label=None, style=None)
+Coupling(relation: str, dots=None, mark=None, side=None, label=None, style=None,
+         word=None)
 ```
 
-How a `K` row's mutual inductance is drawn. A `K` draws its arc and label
-itself, so this is only needed to override what it works out — or to ask for
+How the link between two coils is drawn: a `K` row's mutual inductance, or a
+`T` row's ideal transformer. A row draws its mark and label itself, so this is only needed to override what it works out — or to ask for
 the polarity dots, which are not drawn unless `dots` says where.
 
 | argument | default | meaning |
 |---|---|---|
-| `relation` | — | the `K` row's name |
+| `relation` | — | the `K` or `T` row's name |
 | `dots` | `None` | the pin each coil's dot sits at: `("p","p")`, `("p","n")`, …. `None` draws no dots |
-| `mark` | `None` | `"arc"` or `"arrows"`; `None` picks by how far apart the coils are |
+| `mark` | `None` | `"arc"`, `"arrows"` or `"core"`. `None` is the core for a `T`; for a `K` it picks by how far apart the coils are. Coils that do not stand side by side get no core |
 | `side` | `None` | `"above"`, `"below"`, `"left"` or `"right"` |
-| `label` | `None` | overrides the `K` row's label |
+| `label` | `None` | overrides the row's label |
+| `word` | `None` | the word at the other end of a core: "Ideal" for a `T`; `""` leaves it out |
 | `style` | `None` | a `TextStyle` |
 
 ### `Note`

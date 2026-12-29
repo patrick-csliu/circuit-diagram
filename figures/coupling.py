@@ -324,6 +324,46 @@ def auto_one_circuit() -> Diagram:
 
 
 #: Each figure, and the line written under it.
+def _ohm(value: str) -> str:
+    return rf'{value}\,\Omega'
+
+
+def transformer() -> Diagram:
+    """An ideal transformer between a source and a load."""
+    netlist = [
+        ('V', 'V1', ('a', '0'), r'24\angle 0^\circ\,\mathrm{V}'),
+        ('R', 'R1', ('a', 'b'), _ohm('3')), ('Cpol', 'C1', ('b', 'c'), _ohm('-j2')),
+        ('L', 'L1', ('c', '0'), None), ('L', 'L2', ('d', 'e'), None),
+        ('square', 'Z1', ('d', 'e'), r'\mathbf{Z}_L'),
+        ('T', 'T1', ('L1', 'L2'), '1{:}2')]
+    placement = {
+        'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(2.2,0)', 'C1': '(2.2,0)-(4.4,0)',
+        'W1': '(4.4,0)-(5,0)', 'L1': '(5,0)-(5,3)', 'W2': '(0,3)-(5,3)',
+        'L2': '(5.86,0)-(5.86,3)', 'W3': '(5.86,0)-(8.9,0)',
+        'Z1': '(8.9,0)-(8.9,3)', 'W4': '(5.86,3)-(8.9,3)'}
+    return Diagram(netlist, placement, label_sides={'V1': 'left'}, annotations=[
+        Coupling('T1', dots=('p', 'p')),
+        Current('W1', r'\mathbf{I}_1', side='above'),
+        Current('W3', r'\mathbf{I}_2', side='above'),
+        Voltage('L1', r'\mathbf{V}_1', side='left'),
+        Voltage('L2', r'\mathbf{V}_2', side='right')])
+
+
+def auto_transformer() -> Diagram:
+    """The same kind of link in a circuit two levels tall, laid out: the second
+    circuit is set level with the winding that feeds it."""
+    netlist = [
+        ('V', 'V1', ('a', '0'), r'32\angle 0^\circ\,\mathrm{V}'),
+        ('R', 'R1', ('t', 'a'), _ohm('1.6')), ('Cpol', 'C1', ('t', 'u'), _ohm('-j1.2')),
+        ('L', 'L1', ('u', 'm'), None), ('R', 'R2', ('a', 'm'), _ohm('2')),
+        ('R', 'R3', ('m', 'k'), _ohm('2')), ('Cpol', 'C2', ('0', 'k'), _ohm('-j2')),
+        ('L', 'L2', ('p', 'q'), None), ('Cpol', 'C3', ('p', 'o'), _ohm('-j16')),
+        ('R', 'R4', ('o', 'g'), _ohm('10')), ('R', 'R5', ('q', 'g'), _ohm('6')),
+        ('port', 'P1', ('o', 'g'), r'\mathbf{V}_o'),
+        ('T', 'T1', ('L1', 'L2'), '1{:}2')]
+    return Diagram(netlist, annotations=[Coupling('T1', dots=('p', 'n'))])
+
+
 FIGURES = {
     "no-dots": (no_dots, "a K row and nothing else"),
     "dots-same": (dots_same, "dots=('p', 'p')"),
@@ -346,6 +386,8 @@ FIGURES = {
     "scaled": (scaled, "component_scale=1.3"),
     "auto-two-circuits": (auto_two_circuits, "from the netlist alone"),
     "auto-one-circuit": (auto_one_circuit, "from the netlist alone"),
+    "transformer": (transformer, "a T row: an ideal transformer"),
+    "auto-transformer": (auto_transformer, "from the netlist alone"),
 }
 
 

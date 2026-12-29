@@ -95,10 +95,11 @@ Both go at a point. `figure.show(grid=True)` shows the numbers.
 | `Note('a', at='R1.p')` | a word at a part's end |
 | `Note('a', at=(3, 0), side='above')` | a word above a point |
 
-## Coupled coils
+## Coupled coils and transformers
 
 A [`K` row](components.md#coupled-coils-k) draws its own arc and label. Add a
-`Coupling` for the polarity dots, saying which end of each coil has one:
+`Coupling` for the polarity dots, saying which end of each coil has one. It is
+the same for an [ideal transformer](components.md#ideal-transformer-t), a `T` row:
 
 ```python base
 from circuit_diagram import draw
@@ -117,6 +118,7 @@ draw(netlist, path="coils.svg", label_sides={'V1': 'left'})
 Coupling('M1', dots=('p', 'p'))
 Coupling('M1', dots=('p', 'n'))
 Coupling('M1', mark='arrows')
+Coupling('M1', mark='core')
 ```
 
 ## Font, size and colour

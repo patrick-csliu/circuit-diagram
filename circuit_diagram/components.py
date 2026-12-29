@@ -89,6 +89,8 @@ class ComponentType:
     #: port's pair, or a single tap. Its own art already marks the point, so no
     #: junction dot is drawn over it and a free end of one is not a loose wire.
     open_terminal: bool = False
+    #: A link between two coils that is drawn as the core between them.
+    core: bool = False
     aliases: tuple[str, ...] = field(default=())
     #: One of :data:`BEHAVIOURS`.
     behaviour: str = "plain"
@@ -205,6 +207,9 @@ TYPES: dict[str, ComponentType] = {
            body=2.0 * (SWITCH_OPEN_HALF + SWITCH_CONTACT)),
         # Mutual coupling names two inductors, not two nets.
         _t("K", ("l1", "l2"), INDUCTOR, relation=True),
+        # An ideal transformer: its two windings are coils of the netlist, and
+        # this is the core between them.
+        _t("T", ("l1", "l2"), INDUCTOR, relation=True, core=True),
         # Placement-only wire. Electrically a short, so it never appears in a
         # netlist -- it exists to give a net its drawn corners.
         _t("wire", ("p", "n"), BLACK),

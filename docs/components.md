@@ -168,4 +168,29 @@ draw([
 ], path="coupled.svg", label_sides={'V1': 'left'})
 ```
 
-For the polarity dots, see [Labels and marks](annotations.md#coupled-coils).
+For the polarity dots, see [Labels and marks](annotations.md#coupled-coils-and-transformers).
+
+## Ideal transformer: `T`
+
+A `T` row makes two coils a transformer. Its label is the turns ratio, and the
+coils usually have none:
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+draw([
+    ('V', 'V1', ('a', '0'),   'V_1'),
+    ('R', 'R1', ('a', 'b'),   'R_1'),
+    ('L', 'L1', ('b', '0'),   None),
+    ('L', 'L2', ('c', 'd'),   None),
+    ('R', 'R2', ('c', 'd'),   'R_2'),
+    ('T', 'T1', ('L1', 'L2'), '1{:}2'),
+], path="transformer.svg", label_sides={'V1': 'left'},
+   annotations=[Coupling('T1', dots=('p', 'p'))])
+```
+
+- `dots` says which end of each coil has its dot. Without it there are none.
+- In LaTeX, `1{:}2` sets the colon close; `1:2` leaves gaps around it.
+- `Coupling('T1', word='')` leaves out "Ideal".
+- Placing the coils yourself, put them side by side: 0.86 apart is how the layout
+  does it.

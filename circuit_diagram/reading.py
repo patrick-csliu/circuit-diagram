@@ -31,8 +31,9 @@ BACKWARD = 1
 #: The start is not at the left border; the end is not at the right one.
 START, END = 2, 3
 #: A coil that faces its partner in the next circuit is not on that side. Less
-#: than where a circuit starts: a source keeps its place.
-FACING = 1
+#: than where a circuit starts: a source keeps its place. But a transformer's
+#: winding that is not there has no core to share, which is worth any place.
+FACING, WINDING = 1, 20
 #: Hanging upside down from the rail: never worth it.
 NEVER = 50
 
@@ -57,25 +58,28 @@ def _ports(circuit: Circuit) -> list:
     return circuit.behaving("port") + circuit.behaving("grey port")
 
 
-def read(circuit: Circuit, graph: NetGraph) -> Reading:
+def read(circuit: Circuit, graph: NetGraph, fed: str | None = None) -> Reading:
     """Where the circuit starts and ends, and what it stands on.
 
     The rail is the ground: a ``gnd`` symbol's net, or one with the usual name.
     With neither it is the net the end, or else the start, is measured from.
-    The circuit starts at its first source, or without one at its first port,
-    and ends at its last port if that is not where it starts.
+    The circuit starts at its first source. Without one it starts at ``fed``, a
+    coil that another circuit drives, or at its first port. It ends at its last
+    port, if that is not where it starts.
     """
     sources, ports = _sources(circuit), _ports(circuit)
     marked = sorted(net for _, net in graph.grounds)
     named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
     rail = (marked or named or [None])[0]
     if rail is None:
-        for comp in (*ports, *sources):
+        driven = [circuit[fed]] if fed else []
+        for comp in (*ports, *sources, *driven):
             rail = comp.nodes[1]
             break
     # One that stands on the rail can stand at the border; another cannot.
     standing = [c for c in sources if rail in c.nodes] or sources
-    start = next((c.name for c in (*standing, *ports)), None)
+    start = (standing[0].name if standing else
+             fed or (ports[0].name if ports else None))
     end = next((c.name for c in ports[::-1] if c.name != start), None)
     return Reading(rail, start, end)
 
@@ -117,10 +121,11 @@ def order(circuit: Circuit, graph: NetGraph, reading: Reading) -> list[int]:
 
 
 def wishes(circuit: Circuit, graph: NetGraph, reading: Reading,
-           hold: dict[str, str] | None = None) -> dict[str, Wish]:
+           hold: dict[str, tuple[str, float]] | None = None) -> dict[str, Wish]:
     """What each component is worth drawn each way, by its name.
 
-    ``hold`` names a component for the ``"left"`` or the ``"right"`` border.
+    ``hold`` names a component for the ``"left"`` or the ``"right"`` border, with
+    what it is worth to have it there.
     """
     along = _along(circuit, graph, reading)
     # A mark drawn pointing up, as a supply's arrow is, has its net above.
@@ -140,7 +145,7 @@ def wishes(circuit: Circuit, graph: NetGraph, reading: Reading,
         if name == reading.end:
             wish.right = END
         out[name] = wish
-    for side, name in (hold or {}).items():
+    for side, (name, worth) in (hold or {}).items():
         if name in out:
-            setattr(out[name], side, FACING)
+            setattr(out[name], side, max(worth, getattr(out[name], side)))
     return out

@@ -69,7 +69,7 @@ def test_the_components_sheet_covers_every_two_terminal_type(built):
     assert names == set(components.two_terminal())
     assert {"R", "V", "v", "amp", "port", "switch"} <= names
     assert "gnd" not in names, "one pin cannot close a square"
-    assert "opamp" not in names and "K" not in names, (
+    assert not {"opamp", "K", "T"} & set(names), (
         "neither can close a square: five pins, and a relation")
     assert (out / "components" / "index.html").is_file()
 

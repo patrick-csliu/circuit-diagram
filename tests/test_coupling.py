@@ -161,7 +161,7 @@ def test_the_label_comes_from_the_k_row_unless_overridden():
 
 
 def test_a_coupling_must_name_a_k_row():
-    with pytest.raises(ValueError, match="must name a K row"):
+    with pytest.raises(ValueError, match="must name a K or a T row"):
         coupled(Coupling('L1')).build()
 
 

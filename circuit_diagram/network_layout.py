@@ -43,6 +43,7 @@ from ._engine import (Constraints, build_compact_layout,
 from .autoplace import GND_STUB, PITCH, LayoutError
 from .model import Circuit
 from .place import ends, fresh
+from .style import WINDINGS_APART
 from .topology import NetGraph, PlanarityError, net_graph
 
 #: The engine's search budget: ``fast`` / ``balanced`` / ``thorough``. Fixed here
@@ -383,11 +384,11 @@ class _Drawn:
 
 
 def _draw(circuit: Circuit,
-          hold: dict[str, str] | None = None) -> _Drawn:
+          hold: dict[str, tuple[str, float]] | None = None) -> _Drawn:
     """The layout, chosen and transcribed. See :func:`solve`.
 
-    ``hold`` names a component to stand at the left or the right border,
-    where nothing else has a claim on it.
+    ``hold`` names a component to stand at the left or the right border, with
+    what that is worth.
     """
     graph = net_graph(circuit)          # also refuses anything over two pins
     refuse_self_loops(graph)
@@ -404,7 +405,7 @@ def _draw(circuit: Circuit,
             for i, (_, u, v) in enumerate(graph.edges)]
     _check_planar(circuit, graph, nets, base)
 
-    read = reading.read(circuit, graph)
+    read = reading.read(circuit, graph, (hold or {}).get("left", (None,))[0])
     order = reading.order(circuit, graph, read)
     asked = reading.wishes(circuit, graph, read, hold)
     edges = [_Edge(i, base[j].u, base[j].v) for i, j in enumerate(order)]
@@ -504,6 +505,9 @@ FIGURE_GAP = PITCH
 #: The gap instead, where two coupled coils face each other across it: close
 #: enough that they read as a pair, as the book sets them.
 COUPLED_GAP = 1.0
+
+#: And between the two windings of a transformer, with its core between them.
+CORE_GAP = WINDINGS_APART
 
 
 def pieces(circuit: Circuit) -> list[list[str]]:
@@ -613,9 +617,10 @@ def _sub_circuit(circuit: Circuit, names: list[str]) -> Circuit:
                           if c.name in chosen], circuit.types)
 
 
-def _shift(placement: dict[str, str], dx: float, tag: str,
+def _shift(placement: dict[str, str], dx: float, dy: float, tag: str,
            components: set[str]) -> tuple[dict[str, str], float]:
-    """A solved placement moved right by ``dx``; also its right-hand edge.
+    """A solved placement moved right by ``dx`` and down by ``dy``; also its
+    right-hand edge.
 
     Generated wire names carry their net's name, and two circuits may well use
     the same net names, so anything that is not a component is tagged.
@@ -627,9 +632,9 @@ def _shift(placement: dict[str, str], dx: float, tag: str,
     for name, text in placement.items():
         def move(m):
             nonlocal right
-            x = float(m.group(1)) + dx
+            x, y = float(m.group(1)) + dx, float(m.group(2)) + dy
             right = max(right, x)
-            return f"({x:g},{m.group(2)})"
+            return f"({x:g},{y:g})"
 
         out[name if name in components else f"{name}{tag}"] = re.sub(
             r"\(([-\d.]+),([-\d.]+)\)", move, text)
@@ -657,15 +662,13 @@ def _turned(placement: dict[str, str], across: bool, over: bool
             for name, text in placement.items()}
 
 
-def _coupled_to(circuit: Circuit, names: list[str], others: set[str]
-                ) -> str | None:
-    """The first coil among ``names`` that a ``K`` couples to one of ``others``."""
+def _links(circuit: Circuit, these, others):
+    """The links between a coil among ``these`` and one among ``others``, as
+    ``(relation, coil, partner)``."""
     for rel in circuit.relations:
-        if rel.type.name == "K":
-            for n, other in (rel.nodes, rel.nodes[::-1]):
-                if n in names and other in others:
-                    return n
-    return None
+        for coil, partner in (rel.nodes, rel.nodes[::-1]):
+            if coil in these and partner in others:
+                yield rel, coil, partner
 
 
 def _facing_partner(circuit: Circuit, names: list[str], placement,
@@ -679,9 +682,7 @@ def _facing_partner(circuit: Circuit, names: list[str], placement,
     """
     from .place import parse_segment
 
-    coils = [n for rel in circuit.relations if rel.type.name == "K"
-             for n, other in (rel.nodes, rel.nodes[::-1])
-             if n in names and other in earlier]
+    coils = [coil for _rel, coil, _other in _links(circuit, names, earlier)]
     if not coils:
         return placement, False
     kinds = {circuit[n].type.behaviour for n in names}
@@ -703,19 +704,20 @@ def _facing_partner(circuit: Circuit, names: list[str], placement,
     return placement, a.x == b.x == 0.0
 
 
-def _at_right_edge(circuit: Circuit, placement, right: float,
-                   later: list[str]) -> bool:
-    """Does a coil coupled to the ``later`` circuit stand at ``right``?"""
+def _beside(circuit: Circuit, placement, right: float, names: list[str],
+            drawn) -> tuple[float, float]:
+    """How far from ``right`` the circuit of ``names``, drawn as ``drawn``, is
+    set, and how far down. Close and level, where one of its coils is linked to
+    one that stands there."""
     from .place import parse_segment
 
-    for rel in circuit.relations:
-        if rel.type.name == "K":
-            for n, other in (rel.nodes, rel.nodes[::-1]):
-                if n in placement and other in later:
-                    a, b = parse_segment(placement[n], n)
-                    if a.x == b.x == right:
-                        return True
-    return False
+    for rel, coil, partner in _links(circuit, placement, names):
+        a, b = parse_segment(placement[coil], coil)
+        if a.x == b.x == right:
+            c, d = parse_segment(drawn[partner], partner)
+            return (CORE_GAP if rel.type.core else COUPLED_GAP,
+                    (a.y + b.y - c.y - d.y) / 2.0)
+    return FIGURE_GAP, 0.0
 
 
 def _as_placed(pieces: list[list[str]], placement: dict) -> list[list[str]]:
@@ -781,21 +783,23 @@ def solve(circuit: Circuit, placement: dict | None = None
             for side, others in (("left", set(out)),
                                  ("right", {n for later in parts[i + 1:]
                                             for n in later})):
-                coil = _coupled_to(circuit, names, others)
-                if coil is not None and coil not in hold.values():
-                    hold[side] = coil
+                rel, coil, _other = next(_links(circuit, names, others),
+                                         (None, None, None))
+                if coil is not None and coil not in [n for n, _w in hold.values()]:
+                    hold[side] = (coil, reading.WINDING if rel.type.core
+                                  else reading.FACING)
             drawn = _draw(sub, hold).placement
             drawn, facing = _facing_partner(circuit, names, drawn, set(out))
-        if right is None:
-            left = 0.0
-        elif facing and _at_right_edge(circuit, out, right, names):
-            left = right + COUPLED_GAP
-        else:
-            left = right + FIGURE_GAP
+        gap, down = (_beside(circuit, out, right, names, drawn)
+                     if right is not None and facing else (FIGURE_GAP, 0.0))
+        left = 0.0 if right is None else right + gap
         # A short lead to a mark, or a circuit placed by hand, may reach out to
         # the left of where the figure starts.
         reach = min(p.x for n, text in drawn.items() for p in ends(text, n))
-        moved, right = _shift(drawn, left - min(reach, 0.0), f"_c{i + 1}",
+        moved, right = _shift(drawn, left - min(reach, 0.0), down, f"_c{i + 1}",
                               set(names))
         out.update(moved)
+    top = min((p.y for n, text in out.items() for p in ends(text, n)), default=0.0)
+    if top < 0.0 and len(parts) > 1:
+        out, _right = _shift(out, 0.0, -top, "", set())     # levelled above the top
     return out

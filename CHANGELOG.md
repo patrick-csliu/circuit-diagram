@@ -4,6 +4,9 @@ What changed for someone who uses the package. New entries go on top.
 
 ## Not released yet
 
+- **An ideal transformer is built in**: `('T', 'T1', ('L1', 'L2'), '1{:}2')` links
+  two coils and draws the core between them. Circuits joined by coils are now
+  set level, coil beside coil.
 - **A diode is built in**: `('D', 'D1', ('a', 'b'), 'D_1')` conducts from its
   first node to its second.
 - **Automatic layouts read like a textbook's**: from the source at the left to

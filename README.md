@@ -134,7 +134,7 @@ draw(netlist, path="rectifier.svg", parts=[diode])
 
 | | |
 |---|---|
-| **Parts** | resistors, capacitors, coils, coupled coils, diodes, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
+| **Parts** | resistors, capacitors, coils, coupled coils, transformers, diodes, sources, dependent sources, op-amps, switches, ports, grounds, blocks, and your own |
 | **Marks** | voltages, currents, mesh currents, notes, polarity dots |
 | **Output** | SVG, a file that keeps the circuit and its layout, and a view with a grid and every name |
 

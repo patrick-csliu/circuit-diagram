@@ -288,6 +288,14 @@ COUPLING_ARC_RISE = 0.34
 #: straight arrows from the label (the book draws both).
 COUPLING_ARC_REACH = 2.0
 
+#: A transformer's core: two straight lines midway between its windings, their
+#: length and how far apart. And the windings themselves, where the layout sets
+#: them. Measured on two of the book's ideal transformers against the resistor
+#: beside them; the lines are as thick as a wire.
+CORE_LENGTH = 1.11
+CORE_GAP = 0.15
+WINDINGS_APART = 0.86
+
 #: The arrowhead at each end of a coupling's arc or arrow. Longer and slimmer
 #: than a current's mark, so it keeps constants of its own. Measured off
 #: IMG_5469 by walking the ink's own half-width out from the tip: it grows to

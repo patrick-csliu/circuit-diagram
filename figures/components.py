@@ -19,8 +19,8 @@ validated like any other figure.
 
 Only two-terminal types can close a square, which is what decides this sheet's
 contents rather than what is drawable: ``gnd`` has one pin, an ``opamp`` has
-five and is placed by an ``OpAmp`` rather than a segment, ``K`` is a relation
-with no placement of its own, and ``wire`` exists only in placements.
+five and is placed by an ``OpAmp`` rather than a segment, ``K`` and ``T`` are
+relations with no placement of their own, and ``wire`` exists only in placements.
 The switch is drawn in its two-pin (SPST) form; the two-way one, placed by a
 ``Switch``, is on the dressing sheet.
 """
@@ -31,7 +31,7 @@ from circuit_diagram.autoplace import PITCH
 from circuit_diagram.components import TYPES
 
 #: Cannot close a square: too few pins, too many, or not a symbol at all.
-SKIP = {"opamp", "K", "wire"}
+SKIP = {"opamp", "K", "T", "wire"}
 
 #: The four sides, going round: (name, from, to, start, end, label side).
 #: One grid cell each, the same grid both solvers draw on.

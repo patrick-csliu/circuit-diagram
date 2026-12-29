@@ -95,7 +95,7 @@ Rules the numbers alone do not say:
   it — is exactly at `CAP_GAP/2`.
 - **The inductor's coil is jogged off the leads** by `INDUCTOR_JOG`, and its
   label clearance includes the jog. Two coupled coils are mirrored as needed so their
-  bumps face each other; see [annotations.md](annotations.md#coupled-coils).
+  bumps face each other; see [annotations.md](annotations.md#coupled-coils-and-transformers).
 - **The ground stub stops at bar 1**, not at the segment's end, so it never
   runs past the shifted bars.
 
@@ -256,6 +256,8 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 | `CURRENT_MARK_LENGTH` / `CURRENT_MARK_WIDTH` | `0.385` / `0.220` of the body | a `Current`'s triangle |
 | `CURRENT_INSET` | `2 × CURRENT_MARK_LENGTH` | how far spots `1` and `3` sit in from a segment's ends |
 | `MESH_RADIUS` | `0.632` | a `Mesh` loop's radius |
+| `CORE_LENGTH` / `CORE_GAP` | `1.11` / `0.15` | a transformer's core: its two lines, as thick as a wire, and how far apart they are |
+| `WINDINGS_APART` | `0.86` | how far apart the layout sets its two windings |
 | `COUPLING_DOT_RADIUS` | `0.088` | the polarity dot of a mutual inductance |
 | `COUPLING_DOT_ALONG` / `_ACROSS` | `0.17` / `0.215` | where that dot sits: past the coil's end along its axis, and off the lead line on the side away from the bumps |
 | `COUPLING_ARC_GAP` / `_RISE` | `0.18` / `0.34` of the span | how far the `M` arc stands off the coils, and how high its **crest** rides above them. A quadratic crests at half its control point's offset, so the control goes out twice the rise |

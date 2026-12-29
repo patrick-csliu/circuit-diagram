@@ -313,18 +313,19 @@ def _add_annotations(drawing: Drawing, annotations,
         drawing.overlay.extend(mark.strokes)
         drawing.marks.extend(mark.boxes)
 
-        style = mark.style or resolve(text)
-        align = _ALIGN_FOR_SIDE.get(mark.side, "center")
-        label = _set(mark.label, style, style.size, align)
-        name = mark.name or f"{type(ann).__name__.lower()}-{index}"
-        if names is not None:
-            names.add(name)
-        if not label.empty:
-            x, y = _anchor(label, mark.at, mark.side)
-            labels.append(PlacedText(
-                name, label.d, x, y, style.color,
-                bx=x + label.x0, by=y + label.y0,
-                bw=label.width, bh=label.height))
+        for part in (mark, *mark.also):
+            style = part.style or resolve(text)
+            align = _ALIGN_FOR_SIDE.get(part.side, "center")
+            label = _set(part.label, style, style.size, align)
+            name = part.name or f"{type(ann).__name__.lower()}-{index}"
+            if names is not None:
+                names.add(name)
+            if not label.empty:
+                x, y = _anchor(label, part.at, part.side)
+                labels.append(PlacedText(
+                    name, label.d, x, y, style.color,
+                    bx=x + label.x0, by=y + label.y0,
+                    bw=label.width, bh=label.height))
     return labels
 
 
@@ -771,19 +772,14 @@ def build(circuit: Circuit, placements: dict[str, Placement],
     drawing.items, given_way = crossings.draw(wires + bodies, junctions,
                                               crossing)
 
-    # Relations have no placement, so the loop above never sees them. A K
-    # draws itself as a mark between the coils it couples -- unless the caller
-    # passed a Coupling for it, which says how. Anything else is reported
-    # rather than vanishing from the drawing unremarked.
+    # Relations have no placement, so the loop above never sees them. One draws
+    # itself as a mark between the coils it links -- unless the caller passed a
+    # Coupling for it, which says how.
     from .annotate import Coupling
     spoken_for = {a.relation for a in annotations if isinstance(a, Coupling)}
-    implicit = []
-    for rel in circuit.relations:
-        if rel.type.name == "K" and rel.name not in spoken_for:
-            implicit.append(Coupling(rel.name))
-        elif rel.type.name != "K":
-            drawing.skipped.append(f"{rel.name} ({rel.type.name})")
-    annotations = tuple(annotations) + tuple(implicit)
+    annotations = tuple(annotations) + tuple(
+        Coupling(rel.name) for rel in circuit.relations
+        if rel.name not in spoken_for)
 
     # An open terminal's own art already marks the node, and a filled dot
     # painted on top would hide it entirely -- so no dot is drawn there. The
