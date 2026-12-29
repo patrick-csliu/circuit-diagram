@@ -21,7 +21,7 @@ Signatures below are taken from the code. Every name in
 | [Parsing and checking](#parsing-and-checking) | `parse_netlist`, `parse_placement`, `problems`, `check`, `Issue` |
 | [Debugging a placement](#debugging-a-placement) | `sketch`, `write_sketch` |
 | [Annotations](#annotations) | `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` |
-| [Text](#text) | `TextStyle` |
+| [Text](#text) | `Label`, `TextStyle` |
 | [Placing by object](#op-amps) | `OpAmp`, `Switch`, `Box` |
 | [Parts of your own](#parts-of-your-own) | `Part`, `At` |
 | [The circuit model](#the-circuit-model) | `Circuit`, `Component`, `Net`, `COMPONENT_TYPES` |
@@ -40,9 +40,8 @@ solvers work on a grid of 3.
 
 ```python
 draw(netlist, placement=None, path=None, *, title=None, labels=None,
-     annotations=(), text=None, label_styles=None, label_offsets=None,
-     component_scale=1.0, parts=None, crossing="plain", schematic_path=None,
-     scale=None,
+     annotations=(), text=None, component_scale=1.0, parts=None,
+     crossing="plain", schematic_path=None, scale=None,
      background="#ffffff", validate=True, grid=False) -> Diagram
 ```
 
@@ -51,10 +50,10 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 | argument | meaning |
 |---|---|
 | `netlist` | list of `(type, name, nodes, label)` rows — see [netlist.md](netlist.md) |
-| `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file whose placement is used |
+| `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file: its placement, and its labels, marks and settings where none are given |
 | `path` | write the SVG here |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
-| `title`, `label_sides`, `annotations`, `text`, `label_styles`, `label_offsets`, `component_scale`, `parts` | content — as on `Diagram` |
+| `title`, `labels`, `annotations`, `text`, `component_scale`, `parts`, `crossing` | content — as on `Diagram` |
 | `scale`, `background`, `validate`, `grid` | output — as on `Diagram.svg` |
 
 Returns the `Diagram` whether or not anything was written. A notebook draws it
@@ -70,8 +69,7 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 
 ```python
 Diagram(netlist, placement=None, *, title=None, labels=None, annotations=(),
-        text=None, label_styles=None, label_offsets=None, component_scale=1.0,
-        parts=None, crossing="plain")
+        text=None, component_scale=1.0, parts=None, crossing="plain")
 ```
 
 One figure: a netlist, its geometry, and what they render to. The geometry is
@@ -82,7 +80,7 @@ resolved in the constructor, choosing the engine from what `placement` holds:
 | `None` or empty | worked out from the netlist alone — every planar circuit draws | `True` |
 | names **some** components | those are read as relations; the rest is solved around them | `True` |
 | names **every** component | coordinates kept exactly; missing wires added | `False` |
-| not a mapping | treated as a path to a schematic file; its `placement` is used | per the above |
+| not a mapping | treated as a path to a schematic file; its `placement` is used, and what else it holds unless given here | per the above |
 
 See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 
@@ -93,11 +91,9 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 | `netlist` | list of rows | required; see [netlist.md](netlist.md) |
 | `placement` | mapping, path, or `None` | see the table above |
 | `title` | `str` or `None` | written into the SVG `<title>` |
-| `label_sides` | `{name: side}` | move a label off its default side. `side` is one of `"left"`, `"right"`, `"above"`, `"below"`. Default is `"right"` for an upright component, `"above"` for a flat one. Ignored for a `square`, whose label is written inside it |
+| `labels` | `{name: side or Label}` | where single labels go and how they are set: a side, `"left"`, `"right"`, `"above"` or `"below"`, or a [`Label`](#label). Default is `"right"` for an upright component, `"above"` for a flat one |
 | `annotations` | iterable of `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` | drawn alongside the circuit |
 | `text` | `TextStyle` or `None` | the figure's text style: size, font, colour, italic |
-| `label_styles` | `{name: TextStyle}` | override `text` for one component's label |
-| `label_offsets` | `{name: (dx, dy)}` | move one label by hand, in grid units. Keys are component names, or an annotation label's name (`"R1-v"`, `"W1-i"`, `"mesh-2"`). A label given an offset is not slid automatically |
 | `crossing` | `str` | how wires that cross unjoined are drawn: `"plain"`, `"gap"` or `"bump"`. See [placement.md](placement.md#wires-that-cross) |
 | `component_scale` | `float > 0` | how dense the grid is against the symbols: coordinates are divided by it when drawn, so `2` halves every coordinate and keeps each symbol the same size. Default `1`. See [settings.md](settings.md#tighter-or-bigger) |
 | `parts` | iterable of `Part`, of SVG file names, or a folder | component types of your own: see [`Part`](#part) |
@@ -126,10 +122,13 @@ wire. A figure with one must be placed in full, wires included.
 | `placements` | `dict[str, Placement]` | the geometry, wires included — given, completed or worked out |
 | `auto` | `bool` | whether a solver produced the geometry |
 | `title` | `str` or `None` | as given |
-| `label_sides` | `dict` or `None` | as given |
+| `labels` | `dict` or `None` | as given |
 | `annotations` | `tuple` | as given |
 | `boxes` | `dict[str, Box]` | the network boxes found in the placement |
-| `text`, `label_styles`, `label_offsets`, `component_scale`, `crossing` | | as given |
+| `text`, `component_scale`, `crossing` | | as given |
+
+`title`, `labels`, `annotations`, `text`, `component_scale` and `crossing` may be
+changed; the figure is then drawn again. Any other name is an error.
 
 **Methods**
 
@@ -143,9 +142,9 @@ wire. A figure with one must be placed in full, wires included.
 | `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
 | `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#debugging-a-placement) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
-| `save_schematic(path)` | `dict` | write it; returns what was written |
+| `save_schematic(path, *, validate=True)` | `dict` | write it; returns what was written. A drawing that does not match its netlist is an error, and nothing is written; `validate=False` writes it unchecked |
 
-`svg()` arguments:
+`svg()` arguments. One left out is as `draw` was given it:
 
 | argument | default | meaning |
 |---|---|---|
@@ -181,12 +180,13 @@ examples: [schematic.md](schematic.md).
 
 | key | needed | what it is |
 |---|---|---|
-| `version` | yes | `1` |
+| `version` | yes | `2`. Version 1, of circuit-diagram 0.1.0, is still read |
 | `netlist` | yes | the rows, as lists |
 | `placement` | yes | the mapping you would pass in Python. An `OpAmp`, `Switch`, `At` or `Box` is an object: `{"opamp": {...}}`, `{"switch": {...}}`, `{"part": {...}}`, `{"box": {...}}` |
 | `parts` | no | parts of your own that the figure uses |
-| `title`, `component_scale`, `crossing`, `label_sides`, `label_offsets` | no | as given to `draw` |
-| `text`, `label_styles` | no | `TextStyle`s, as objects of the fields that are set |
+| `title`, `component_scale`, `crossing` | no | as given to `draw` |
+| `labels` | no | a side, or an object with `side`, `offset` and `style` |
+| `text` | no | a `TextStyle`, as an object of the fields that are set |
 | `annotations` | no | objects with a `kind` — `"voltage"`, `"current"`, `"mesh"`, `"note"` or `"coupling"` — and the fields given |
 
 An unknown key, kind or version is refused by name.
@@ -195,7 +195,7 @@ An unknown key, kind or version is refused by name.
 
 ```python
 save_schematic(path, netlist, placement=None, *, title=None, labels=None,
-               annotations=(), **dress) -> Diagram
+               annotations=(), validate=True, **dress) -> Diagram
 ```
 
 Builds the figure and writes it to `path`. Returns the `Diagram`.
@@ -205,8 +205,9 @@ Builds the figure and writes it to `path`. Returns the `Diagram`.
 | `path` | — | where the JSON is written |
 | `netlist` | — | the netlist rows |
 | `placement` | `None` | as for `Diagram`; `None` works the geometry out first |
-| `title`, `label_sides`, `annotations` | `None`, `None`, `()` | as for `Diagram` |
-| `**dress` | — | `text`, `label_styles`, `label_offsets`, `component_scale`, `parts`, as for `Diagram` |
+| `title`, `labels`, `annotations` | `None`, `None`, `()` | as for `Diagram` |
+| `validate` | `True` | `False` writes a drawing that does not match its netlist |
+| `**dress` | — | `text`, `component_scale`, `parts`, `crossing`, as for `Diagram` |
 
 ### `load_schematic`
 
@@ -226,9 +227,9 @@ The result is a dict:
 |---|---|---|
 | `version` | always | the format version, so the dict can be handed back to `load_schematic` or `draw_schematic` |
 | `netlist`, `placement` | always | the rows, and the placement (network boxes back as `Box`) |
-| `title`, `label_sides`, `component_scale`, `crossing` | if the file has them | as written |
-| `text`, `label_styles` | if the file has them | `TextStyle` objects |
-| `label_offsets` | if the file has it | name → `(dx, dy)` |
+| `title`, `component_scale`, `crossing` | if the file has them | as written |
+| `labels` | if the file has it | name → a side, or a `Label` |
+| `text` | if the file has it | a `TextStyle` |
 | `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh`, `Coupling` and `Note` objects |
 | `parts` | if the file has them | a list of `Part` |
 
@@ -391,11 +392,20 @@ Writes `sketch(...)` to `path`; `**kw` are `sketch`'s keywords.
 
 ## Annotations
 
+Each takes what it is on, then its label, then its options by name. All take:
+
+| option | default | meaning |
+|---|---|---|
+| `offset` | `None` | moves the label by hand: `(dx, dy)` in grid units |
+| `style` | `None` | a [`TextStyle`](#textstyle) for the label |
+
+A pin is written `"p"`, the first, `"n"`, the second, or by its own name.
+
 ### `Voltage`
 
 ```python
-Voltage(component: str, label: str, side: str = "left", span: str = "body",
-        style=None, offset: float | None = None, plus: str = "p")
+Voltage(component, label, *, side=None, span="body", distance=None, plus="p",
+        offset=None, style=None)
 ```
 
 A voltage across a component: a `+` at one end, a `−` at the other and a LaTeX
@@ -406,17 +416,18 @@ the component.
 |---|---|---|
 | `component` | — | the component's name |
 | `label` | — | LaTeX; a tuple for several lines |
-| `side` | `"left"` | `"left"`/`"right"` for an upright component, `"above"`/`"below"` for a flat one; the wrong kind raises `ValueError` when the figure is built |
+| `side` | `None` | `"left"`/`"right"` for an upright component, `"above"`/`"below"` for a flat one; the wrong kind raises `ValueError` when the figure is built. `None` picks the side the component's own label leaves free |
 | `span` | `"body"` | `"body"`: the marks just past the symbol. `"ends"`: almost on the segment's terminals |
-| `offset` | `None` | the column's distance from the component's centreline, toward `side`, in grid units. `None` works it out: clear of the component's ink, or on the line through a port's rings |
-| `plus` | `"p"` | the pin the `+` goes at: `"p"`, the first pin, or `"n"`, the second |
-| `style` | `None` | a `TextStyle` for the label |
+| `distance` | `None` | the column's distance from the component's centreline, toward `side`, in grid units. `None` works it out: clear of the component's ink, or on the line through a port's rings |
+| `plus` | `"p"` | the pin the `+` goes at |
+
+A component with three or more pins raises `ValueError`: put a `port` between the
+two nodes and mark that.
 
 ### `Mesh`
 
 ```python
-Mesh(centre: tuple[float, float], label: str, direction: str = "cw",
-     radius: float | None = None, style=None)
+Mesh(centre, label, *, direction="cw", radius=None, offset=None, style=None)
 ```
 
 A mesh current: a circular arrow with its label inside. It takes a point
@@ -428,13 +439,12 @@ because a mesh is a face of the drawing, not a component.
 | `label` | — | LaTeX, drawn inside the loop |
 | `direction` | `"cw"` | `"cw"` or `"ccw"` |
 | `radius` | `None` | the loop's radius in grid units; `None` is the measured art size |
-| `style` | `None` | a `TextStyle` for the label |
 
 ### `Current`
 
 ```python
-Current(segment: str, label: str, spot=None, toward: str | None = None,
-        side: str | None = None, style=None)
+Current(segment, label, *, spot=None, toward=None, side=None, offset=None,
+        style=None)
 ```
 
 A current's direction: a small filled triangle on a wire or a component. See
@@ -444,16 +454,15 @@ A current's direction: a small filled triangle on a wire or a component. See
 |---|---|---|
 | `segment` | — | a placement name: a wire or a component |
 | `label` | — | LaTeX |
-| `at` | `None` | `1`/`2`/`3`: near the upper or left end, the middle, near the lower or right end — places on the drawing, whichever way the segment was written. On a diagonal the upper end is first: from top-right to bottom-left, `1` is the top-right. `"p"`/`"n"`: a component's lead, by pin. `None`: a wire's middle, or the lead the arrow points at |
+| `spot` | `None` | `1`/`2`/`3`: near the upper or left end, the middle, near the lower or right end — places on the drawing, whichever way the segment was written. On a diagonal the upper end is first: from top-right to bottom-left, `1` is the top-right. A pin: that lead of a component, and needed on one with three or more pins. `None`: a wire's middle, or the lead the arrow points at |
 | `toward` | `None` | which way the arrow points: `"n"` to the second node, `"p"` to the first. `None` runs it from the first node to the second; on a current source it copies the source's own arrow |
-| `side` | `None` | where the label goes: `"left"`, `"right"`, `"above"`, `"below"`. `None` picks the side away from the component's own label |
-| `style` | `None` | a `TextStyle` for the label |
+| `side` | `None` | where the label goes, by the same rule as `Voltage`'s |
 
 ### `Coupling`
 
 ```python
-Coupling(relation: str, dots=None, mark=None, side=None, label=None, style=None,
-         word=None)
+Coupling(relation, label=None, *, dots=None, mark=None, side=None, word=None,
+         offset=None, style=None)
 ```
 
 How the link between two coils is drawn: a `K` row's mutual inductance, or a
@@ -463,29 +472,42 @@ the polarity dots, which are not drawn unless `dots` says where.
 | argument | default | meaning |
 |---|---|---|
 | `relation` | — | the `K` or `T` row's name |
+| `label` | `None` | overrides the row's label |
 | `dots` | `None` | the pin each coil's dot sits at: `("p","p")`, `("p","n")`, …. `None` draws no dots |
 | `mark` | `None` | `"arc"`, `"arrows"` or `"core"`. `None` is the core for a `T`; for a `K` it picks by how far apart the coils are. Coils that do not stand side by side get no core |
 | `side` | `None` | `"above"`, `"below"`, `"left"` or `"right"` |
-| `label` | `None` | overrides the row's label |
 | `word` | `None` | the word at the other end of a core: "Ideal" for a `T`; `""` leaves it out |
-| `style` | `None` | a `TextStyle` |
 
 ### `Note`
 
 ```python
-Note(label: str, at: tuple[float, float], side: str = "center", style=None)
+Note(at, label, *, side="center", offset=None, style=None)
 ```
 
 Free text at a point — a node's name, say. Nothing but the text is drawn.
 
 | argument | default | meaning |
 |---|---|---|
+| `at` | — | a grid point, or a pin, as `"R1.p"` |
 | `label` | — | LaTeX; a tuple for several lines |
-| `at` | — | a grid point |
 | `side` | `"center"` | `"center"` centres the text on the point; `"above"`, `"below"`, `"left"`, `"right"` set it on that side with a small gap |
-| `style` | `None` | a `TextStyle` |
 
 ## Text
+
+### `Label`
+
+```python
+Label(side=None, *, offset=None, style=None)
+```
+
+How one component's label is placed and set, in `labels={"R1": Label(...)}`. A side
+alone needs none: `labels={"R1": "below"}`.
+
+| argument | default | meaning |
+|---|---|---|
+| `side` | `None` | `"left"`/`"right"` of an upright component, `"above"`/`"below"` a flat one; any for one that is slanted or placed by an object. A `square`'s label is inside it, and has no side |
+| `offset` | `None` | `(dx, dy)` in grid units. A label given one is not moved out of the way by itself |
+| `style` | `None` | a `TextStyle`, over the figure's `text` |
 
 ### `TextStyle`
 
@@ -506,7 +528,7 @@ Styles layer, each over the one before:
 
 1. the default;
 2. the figure's `text`;
-3. `label_styles[name]` for a component's label, or an annotation's own `style`.
+3. the `style` of a component's `Label`, or of an annotation.
 
 ## Op-amps
 
@@ -805,8 +827,8 @@ it. It is a `UserWarning`, importable from `circuit_diagram`.
 
 ## What you can and cannot set
 
-Content — `title`, `label_sides`, `annotations`, text styles, label offsets,
-`parts` and `component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
+Content — `title`, `labels`, `annotations`, `text`, `parts` and
+`component_scale` — belongs on the `Diagram`. Output — `scale`, `background`,
 `grid`, `validate` — belongs on `svg()` and `save()`.
 
 Each is shown side by side in [settings.md](settings.md).

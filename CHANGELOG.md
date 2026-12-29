@@ -4,6 +4,38 @@ What changed for someone who uses the package. New entries go on top.
 
 ## Not released yet
 
+Written differently from 0.1.0. The old way gives an error that shows the new one,
+and files saved by 0.1.0 are still read:
+
+- **`labels=`** takes the place of `label_sides`, `label_offsets` and
+  `label_styles`: `labels={'R1': 'below'}`, or with more to say
+  `labels={'R1': Label('below', offset=(0, 0.2), style=TextStyle(color='red'))}`.
+- **Marks** take what they are on, then the label, then every option by name.
+  `Note` takes its point first: `Note('R1.p', 'a')`. `Current(at=)` is `spot=`,
+  `Voltage(offset=)` is `distance=`, and `Coupling` takes its `dots` by name.
+- **`offset=(dx, dy)`** moves the label of any mark by hand. It used to be done in
+  `label_offsets` under a made-up name such as `'R1-v'`.
+
+New, and stricter:
+
+- **`Voltage` picks its side**, the one the part's own label leaves free. Left out
+  it used to be `'left'`, which is an error on a flat part.
+- **A part's own pin names** work in marks: `Voltage('D1', 'v', plus='k')`. On a
+  part with three or more pins, `Current('Q1', 'i', spot='c')` names the pin.
+- **A side that does not fit** is an error for every label. `'left'` of a flat part
+  used to print the label on its own wire.
+- **Mistakes that were drawn in silence are told**: two parts in the same place, a
+  setting of the wrong kind, a misspelled setting on a figure, a lone `$` in a
+  label, a picture written into a `.json` file. A note over a wire gives the
+  warning one over a part gives.
+- **Nothing wrong is saved.** `schematic_path=` and `save_schematic` check the
+  drawing first, as a picture is. `validate=False` saves an unfinished one.
+- **A wire that is too short** gets only its missing piece. It used to be drawn
+  over by a whole one, with dots where nothing branches.
+- **`0`, `gnd` and `GND`** in one netlist are one node.
+- **`save()` and `svg()`** use the settings `draw()` was given, and
+  `draw(netlist, "fig.json")` keeps the labels, marks and scale of the file.
+
 - **`save_series`** writes figures that belong together on sheets of one size, so
   that a circuit built up step by step keeps its place.
 - **An ideal transformer is built in**: `('T', 'T1', ('L1', 'L2'), '1{:}2')` links

@@ -203,7 +203,7 @@ argument only so `tests/test_corners.py` can drive the fillet at other radii.
 ## Text inside a box
 
 A `square` carries its label **inside** it, upright and centred, so
-`label_sides` does not apply to it. An `xbox` keeps its label outside, because
+it has no side to choose. An `xbox` keeps its label outside, because
 the cross would run through any text.
 
 The box never grows. Text starts at the label size and is **shrunk until it
@@ -270,7 +270,7 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 
 **Where a voltage column stands**, from the component's centreline:
 
-- with `offset` given, exactly there;
+- with `distance` given, exactly there;
 - on a port, 0 — on the line through its two terminals;
 - otherwise `max(POLARITY_ACROSS, across_half + max(glyph arm, half the label)
   + LABEL_GAP)` — the component's own half-width plus the gap its label gets, so

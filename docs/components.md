@@ -62,8 +62,7 @@ placement = {
     'V1': '(0,0)-(0,3)', 'R1': '(3,0)-(3,3)',
     'W1': '(0,0)-(5,0)', 'W2': '(0,3)-(5,3)',
 }
-label_sides = {'V1': 'left', 'R1': 'left'}
-draw(netlist, placement, "ends.svg", labels=label_sides)
+draw(netlist, placement, "ends.svg", labels={'V1': 'left', 'R1': 'left'})
 ```
 
 ```python compare

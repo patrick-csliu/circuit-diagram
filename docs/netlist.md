@@ -30,8 +30,8 @@ draw(netlist, path="netlist.svg")
 **Parts that use the same node name are connected.** You never draw a wire in a
 netlist.
 
-- A node's name is any word you like. `0`, `gnd` and `GND` are taken as the
-  ground, which is drawn along the bottom.
+- A node's name is any word you like. `0`, `gnd` and `GND` all mean the
+  ground, one node, which is drawn along the bottom.
 - **The order counts.** The first node is a source's `+`, and the end that a
   placement's first point goes to: see
   [Placing parts](placement.md#the-first-node-goes-with-the-first-point).

@@ -112,7 +112,7 @@ draw(netlist, path="sides.svg", labels=sides)
 ## Colour and font
 
 ```python draw
-from circuit_diagram import TextStyle, draw
+from circuit_diagram import Label, TextStyle, draw
 
 netlist = [
     ('V', 'V1', ('a', '0'), 'V_s'),
@@ -120,5 +120,5 @@ netlist = [
     ('R', 'R2', ('b', '0'), 'R_2'),
 ]
 draw(netlist, path="style.svg", text=TextStyle(font='cm'),
-     label_styles={'R2': TextStyle(color='crimson')})
+     labels={'R2': Label(style=TextStyle(color='crimson'))})
 ```

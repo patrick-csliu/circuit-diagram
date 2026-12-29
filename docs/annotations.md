@@ -10,20 +10,25 @@ circuit, given as `annotations=[...]`:
 ```python
 from circuit_diagram import Current, Mesh, Note, Voltage, draw
 
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_1'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+]
 draw(netlist, path="marked.svg", annotations=[
-    Voltage('R1', 'v'),             # across R1
-    Current('R1', 'i'),             # through R1
-    Mesh((1.5, 1.5), 'i_1'),        # a loop round this point
-    Note('R1.p', 'a'),           # a word at the first end of R1
+    Voltage('R1', 'v'),                     # across R1
+    Current('R1', 'i'),                     # through R1
+    Mesh((1.5, 1.5), 'i_1'),                # a loop round this point
+    Note('R1.p', 'a', side='above'),        # a word at the first end of R1
 ])
 ```
 
-A mark names a part, so it follows the part when you move it.
+Every mark is written the same way: first what it is on, then its label, then any
+option by its name. One on a part follows the part when you move it.
 
 ## Where a label sits
 
-A label is on the right of an upright part and above a flat one. `label_sides`
-moves it to another side, and `label_offsets` by hand:
+A label is on the right of an upright part and above a flat one. `labels` puts it
+on another side, or moves it by hand:
 
 ```python base
 from circuit_diagram import draw
@@ -42,11 +47,13 @@ draw(netlist, placement, "circuit.svg")
 ```python compare
 labels={'V1': 'left', 'R2': 'left'}
 labels={'R1': 'below'}
-label_offsets={'R2': (0, -0.8)}
+labels={'R2': Label(offset=(0, -0.8))}
 ```
 
 - An upright part takes `'left'` or `'right'`, a flat one `'above'` or `'below'`.
-- An offset is `(x, y)` in grid units; `y` runs down.
+  Another side is an error. This is the same for the label of a mark.
+- An offset is `(x, y)` in grid units; `y` runs down. A mark takes one too:
+  `Current('R1', 'i', offset=(0, 0.2))`.
 - **A label moves by itself** a little way when it would land on something. If
   nowhere is clear it stays, and a warning says what it covers.
 - A long label never moves the parts.
@@ -59,13 +66,13 @@ The `+` goes at the part's first node:
 
 | | |
 |---|---|
-| `side` | `'left'` or `'right'` of an upright part, `'above'` or `'below'` a flat one |
+| `side` | the side it is on; if left out, the one the part's own label leaves free |
 | `plus='n'` | the `+` at the second node |
 | `span='ends'` | the `+` and `−` at the ends of the wire, not beside the symbol |
-| `offset` | how far from the part, in grid units |
+| `distance` | how far from the part, in grid units |
 
-Put it on the side away from the part's own label. A voltage on a `port` is drawn
-between its two dots.
+A voltage on a `port` is drawn between its two dots. That is also how to mark one
+between any two nodes: put a `port` between them.
 
 ## Current
 
@@ -78,10 +85,14 @@ A current source already has an arrow, so there the mark follows it.
 | | |
 |---|---|
 | `toward='p'` | point at the first node |
-| `at` | on a wire, `1`, `2` or `3`: near its left or upper end, its middle, or its other end. On a part, `'p'` or `'n'`: which of its two wires |
-| `side` | the side its label is on |
+| `spot` | on a wire, `1`, `2` or `3`: near its left or upper end, its middle, or its other end. On a part, `'p'` or `'n'`: which of its two wires |
+| `side` | the side its label is on; if left out, the one the part's own label leaves free |
 
 `Current('W1', 'i')` marks a wire by its name in the placement.
+
+In a [part of your own](parts.md) the pins may have other names. They work here
+too: `Voltage('D1', 'v', plus='k')`. On a part with three or more pins, `spot`
+says which: `Current('Q1', 'i_C', spot='c')`.
 
 ## Mesh loops and notes
 
@@ -123,15 +134,15 @@ Coupling('M1', mark='core')
 
 ## Font, size and colour
 
-`TextStyle` sets how text looks: everywhere with `text=`, or for one part with
-`label_styles=`:
+`TextStyle` sets how text looks: everywhere with `text=`, or for one part in
+`labels`:
 
 ```python
-from circuit_diagram import TextStyle, draw
+from circuit_diagram import Label, TextStyle, draw
 
 draw(netlist, path="styled.svg",
      text=TextStyle(font='cm', size=0.5),
-     label_styles={'R1': TextStyle(color='red')})
+     labels={'R1': Label('below', style=TextStyle(color='red'))})
 ```
 
 | | |

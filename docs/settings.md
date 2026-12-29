@@ -17,7 +17,7 @@ draw(netlist, placement, "figure.svg", component_scale=1.5, background=None)
 | `grid` | [a numbered grid](#see-the-coordinates) behind the figure | no grid |
 | `title` | names the file; it is not drawn | no title |
 | `validate` | `False` draws a figure [that is wrong](troubleshooting.md#the-drawing-does-not-match) | `True` |
-| `label_sides`, `label_offsets`, `text`, `label_styles` | [labels](annotations.md) | |
+| `labels`, `text` | [where labels go and how they look](annotations.md#where-a-label-sits) | |
 | `annotations` | [voltages, currents and notes](annotations.md) | |
 | `parts` | [parts of your own](parts.md) | |
 
@@ -37,8 +37,7 @@ netlist = [
 placement = {
     'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'C1': '(3,0)-(3,3)',
 }
-label_sides = {'V1': 'left'}
-draw(netlist, placement, "circuit.svg", labels=label_sides)
+draw(netlist, placement, "circuit.svg", labels={'V1': 'left'})
 ```
 
 ```python compare

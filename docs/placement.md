@@ -120,8 +120,7 @@ placement = {
     'bottom': '(0,3)-(3,3)',
     'G1': '(1.5,3)',
 }
-label_sides = {'V1': 'left'}
-draw(netlist, placement, "ground.svg", labels=label_sides)
+draw(netlist, placement, "ground.svg", labels={'V1': 'left'})
 ```
 
 ```python compare
@@ -209,8 +208,7 @@ netlist = [
 placement = {
     'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)',
 }
-label_sides = {'V1': 'left'}
-draw(netlist, placement, "loop.svg", labels=label_sides)
+draw(netlist, placement, "loop.svg", labels={'V1': 'left'})
 ```
 
 ```python compare

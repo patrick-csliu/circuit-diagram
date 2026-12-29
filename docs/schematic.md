@@ -32,8 +32,11 @@ Use it to:
 | `figure.save_schematic("fig.json")` | save a figure you have |
 | `draw_schematic("fig.json", "fig.svg")` | draw a file |
 | `draw_schematic("fig.json", "fig.svg", sketch=True)` | draw its [sketch](placement.md#see-the-coordinates) |
-| `draw(netlist, "fig.json", "fig.svg")` | your netlist, placed as the file says |
+| `draw(netlist, "fig.json", "fig.svg")` | your netlist, placed and labelled as the file says. What you give yourself, such as `labels`, takes the place of the file's |
 | `load_schematic("fig.json")` | read a file as a `dict`, to change in Python |
+
+A drawing that does not match its netlist is not saved. `validate=False` saves it
+as it is, to go on with later.
 
 `scale` and `background` are not kept: they are about the picture, not the
 circuit.
@@ -42,7 +45,7 @@ circuit.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "netlist": [
     ["V", "V1", ["a", "0"], "V_1"],
     ["R", "R1", ["a", "b"], "R_1"]
@@ -51,10 +54,10 @@ circuit.
     "V1": "(0,0)-(0,3)",
     "R1": "(0,0)-(3,0)"
   },
-  "label_sides": {"V1": "left"}
+  "labels": {"V1": "left"}
 }
 ```
 
 The rows and the points are written as you write them in Python. Names that are
 not in the netlist are wires. Every key is listed in the
-[API](api.md#schematic-files).
+[API](api.md#schematic-files). Files of version 0.1.0 are still read.

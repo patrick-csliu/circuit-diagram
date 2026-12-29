@@ -395,14 +395,19 @@ def upright() -> str:
         figure = Diagram([('meter', 'M1', ('a', 'b'), None)],
                          {'M1': '(0,0)-(0,2)' if on_end else '(0,0)-(2,0)'},
                          parts=[part])
-        draw = figure.svg
 
-        def recoloured(**kw):                   # the ring is drawn first
-            return draw(**kw).replace(f'stroke="{FIRST}"', 'stroke="#000000"', 1)
-        figure.svg = recoloured
+        class Recoloured:
+            """The figure, with the ring -- which is drawn first -- in black."""
+
+            def __getattr__(self, name):
+                return getattr(figure, name)
+
+            def svg(self, **kw):
+                return figure.svg(**kw).replace(f'stroke="{FIRST}"',
+                                                'stroke="#000000"', 1)
         dots = [dot(*((0, 1.0 + m) if on_end else (1.0 + m, 0)), SECOND,
                     0.045, 0) for m in middles]
-        return Panel(figure, [], dots, title, pad=(-0.2, -0.3, -0.2, -0.3),
+        return Panel(Recoloured(), [], dots, title, pad=(-0.2, -0.3, -0.2, -0.3),
                      caption=caption, wide=290, zoom=1.9)
 
     letter, turned = "M 3,2.8 L 5,7.2 L 7,2.8", "M 7.2,3 L 2.8,5 L 7.2,7"
