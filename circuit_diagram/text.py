@@ -146,7 +146,7 @@ class Label:
             return value
         if isinstance(value, str) or value is None:
             return cls(value)
-        raise TypeError(f"labels[{name!r}] must be a side, as 'below', or a "
+        raise LabelError(f"labels[{name!r}] must be a side, as 'below', or a "
                         f"Label, as Label('below', offset=(0, 0.2)), not "
                         f"{value!r}")
 
@@ -179,8 +179,12 @@ class Typeset:
 def _wrap(latex: str) -> str:
     """Put bare text into math mode, leaving explicit ``$...$`` alone."""
     s = latex.strip()
-    if s.startswith("$") and s.endswith("$") and len(s) > 1:
+    signs = len(re.findall(r"(?<!\\)(?:\\\\)*\$", s))
+    if signs and signs % 2 == 0 and s.startswith("$") and s.endswith("$"):
         return s
+    if signs:
+        raise LabelError(f"cannot typeset the label {latex!r}: it has a $ on its "
+                         f"own. For a dollar sign write \\$, as r'5\\$'")
     # Only what is outside goes: a space that ends the label after a backslash
     # is the command "\ ", and without it the backslash would take the "$".
     return f"${latex.lstrip()}$" if s.endswith("\\") else f"${s}$"

@@ -94,6 +94,35 @@ def _covers(a: Seg, b: Seg) -> bool:
     return min(hi, size) - max(lo, 0.0) > EPS
 
 
+def _uncovered(seg: Seg, wires: list[Seg]) -> list[Seg]:
+    """What is left of ``seg`` where no wire is drawn yet.
+
+    A wire laid over a shorter one would end twice on one line, and be drawn
+    with a dot at each end of the shorter, where nothing branches.
+    """
+    dx, dy = seg[2] - seg[0], seg[3] - seg[1]
+    size = math.hypot(dx, dy)
+    ux, uy = dx / size, dy / size
+    left = [(0.0, size)]
+    for w in wires:
+        if not _covers(seg, w):
+            continue
+        lo, hi = sorted((x - seg[0]) * ux + (y - seg[1]) * uy
+                        for x, y in (w[:2], w[2:]))
+        left = [(a, b) for start, end in left
+                for a, b in ((start, min(end, lo)), (max(start, hi), end))
+                if b - a > EPS]
+
+    def at(t: float) -> tuple[float, float]:
+        if t <= 0.0:
+            return seg[0], seg[1]
+        if t >= size:
+            return seg[2], seg[3]
+        return seg[0] + ux * t, seg[1] + uy * t
+
+    return [(*at(a), *at(b)) for a, b in left]
+
+
 def _segments(placements: dict[str, Placement]) -> dict[str, Seg]:
     return {n: (p.start.x, p.start.y, p.end.x, p.end.y)
             for n, p in placements.items()}
@@ -187,15 +216,17 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
                 raise RoutingError(
                     f"net {net!r} needs a wire that turns a corner, and both "
                     f"corners cross something already drawn. Add that wire in "
-                    f"`place` yourself.")
+                    f"the placement yourself.")
         else:
             raise RoutingError(
                 f"net {net!r} is drawn in {len(groups)} pieces whose pins are "
                 f"not in one line ({', '.join(f'({x:g},{y:g})' for x, y in points)}), "
                 f"so where the wire should run is a judgement call. Add that "
-                f"wire in `place` yourself, or leave the placement out entirely "
+                f"wire in the placement yourself, or leave the placement out entirely "
                 f"and let the whole circuit be laid out.")
 
+        rails = [existing[n] for n in placements if is_wire(n, circuit)]
+        runs = [part for seg in runs for part in _uncovered(seg, rails)]
         for i, seg in enumerate(runs):
             added[fresh(f"W_{net}_{i}", placements, circuit.components,
                         added)] = seg
@@ -206,7 +237,7 @@ def complete(circuit: Circuit, placements: dict[str, Placement]
         raise RoutingError(
             "the wires needed here would cross the drawing: "
             + ", ".join(f"{a} over {b}" for a, b in over)
-            + ". Add them in `place` yourself.")
+            + ". Add them in the placement yourself.")
 
     # repr, not six figures: an op-amp's pin is rarely a round number, and a
     # wire rounded short of it would not be joined to it.

@@ -85,6 +85,7 @@ def problems(circuit: Circuit, placements: dict[str, Placement],
 
     union, nets_at, pin_locations = _connectivity(circuit, placements)
 
+    found += _same_place(circuit, placements)
     found += _shorts(nets_at)
     found += _landed_on(circuit, placements, union, nets_at)
     found += _split_nets(circuit, union, pin_locations)
@@ -94,6 +95,22 @@ def problems(circuit: Circuit, placements: dict[str, Placement],
         found += [Issue("dangling", message)
                   for message in unattached(boxes, placements)]
     return found
+
+
+def _same_place(circuit, placements) -> list[Issue]:
+    """Two parts between the same two points: one is drawn over the other."""
+    at: dict = {}
+    for name, p in placements.items():
+        comp = circuit.components.get(name)
+        if comp is None or p.virtual or comp.type.open_terminal or p.is_point \
+                or p.hung:
+            continue                    # nothing drawn there, or only a mark
+        at.setdefault(frozenset(e.key() for e in p.endpoints()), []).append(name)
+    return [Issue("overlap",
+                  f"{' and '.join(names)} are in the same place, "
+                  f"{placements[names[0]].start}-{placements[names[0]].end}, so "
+                  f"one is drawn over the other. Move one of them")
+            for names in at.values() if len(names) > 1]
 
 
 def _connectivity(circuit: Circuit, placements: dict[str, Placement]):
@@ -346,7 +363,7 @@ def _split_nets(circuit, union, pin_locations) -> list[Issue]:
             out.append(Issue(
                 "split",
                 f"net {net_name!r} is drawn in {len(roots)} disconnected "
-                f"pieces: {where}. Add wire(s) in `place` to join them."
+                f"pieces: {where}. Add wire(s) in the placement to join them."
             ))
     return out
 
@@ -378,7 +395,7 @@ def raise_for(found: list[Issue]) -> None:
     if found:
         bullets = "\n".join(f"  - {issue}" for issue in found)
         raise ValidationError(
-            f"{len(found)} problem(s) between the netlist and `place`:\n{bullets}"
+            f"{len(found)} problem(s) between the netlist and the placement:\n{bullets}"
         )
 
 

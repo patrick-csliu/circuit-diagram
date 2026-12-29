@@ -20,7 +20,20 @@ from .model import Circuit, parse_netlist
 from .place import Placement, parse_placement
 from .render import page, to_svg
 from .style import SCALE
-from .validate import Issue, raise_for
+from .validate import Issue, ValidationError, raise_for
+
+
+class _Unset:
+    """The default of an output setting: as the figure was drawn."""
+
+    def __repr__(self) -> str:
+        return "as drawn"
+
+
+AS_DRAWN = _Unset()
+
+#: How a figure is written when nothing else was said.
+_PLAIN = {"scale": None, "background": "#ffffff", "validate": True, "grid": False}
 
 
 class Diagram:
@@ -51,11 +64,20 @@ class Diagram:
 
     def __init__(self, netlist, placement=None, *, title: str | None = None,
                  labels: dict | None = None, annotations=(), text=None,
-                 component_scale: float = 1.0, parts=None,
-                 crossing: str = "plain", **unknown) -> None:
+                 component_scale: float | None = None, parts=None,
+                 crossing: str | None = None, **unknown) -> None:
         _refuse(unknown, Diagram.__init__)
+        annotations = _several(annotations)
+        kept: dict = {}                         # what a file says beside it
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
+            import os
+            if not isinstance(placement, (str, os.PathLike)):
+                from .place import PlacementError
+                raise PlacementError(
+                    f"a placement maps each part's name to where it goes, as "
+                    f"{{'R1': '(0,0)-(3,0)'}}, not a "
+                    f"{type(placement).__name__}")
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
@@ -64,6 +86,13 @@ class Diagram:
             placement = loaded["placement"]
             if parts is None:
                 parts = loaded.get("parts")     # it says what they look like
+            kept = loaded
+        title = kept.get("title") if title is None else title
+        text = kept.get("text") if text is None else text
+        if component_scale is None:
+            component_scale = kept.get("component_scale", 1.0)
+        if crossing is None:
+            crossing = kept.get("crossing", "plain")
         from .crossings import check_crossing
         check_crossing(crossing)
         if (isinstance(component_scale, bool)
@@ -78,6 +107,13 @@ class Diagram:
         #: The placement as written, and the entries in it that name a pin:
         #: those are looked up again at each scale, and saved as written.
         self.circuit: Circuit = parse_netlist(netlist, parts)
+        there = {*self.circuit.components, *(placement or {})}
+        if labels is None and kept.get("labels"):
+            labels = {n: v for n, v in kept["labels"].items() if n in there}
+        if not annotations:
+            annotations = tuple(a for a in kept.get("annotations", ())
+                                if _anchor_of(a) in (None, *there))
+        _check_kinds(labels, text, annotations)
         placement = bind(placement, self.circuit)
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
@@ -137,14 +173,34 @@ class Diagram:
             self._take_solved(solve(self.circuit))
         self.title = title
         self.labels = labels
-        self.annotations = _several(annotations)
+        self.annotations = annotations
         self.text = text
         self.component_scale = float(component_scale)
         self.crossing = crossing
         self._drawing: Drawing | None = None
         self._drawn_from = ""
-        #: How to show the figure: `svg` keywords, as `draw` was given them.
-        self._output: dict = {}
+        #: How the figure is written: what `draw` was given, over the usual.
+        self._output: dict = dict(_PLAIN)
+        self._made = True
+
+    #: What a caller may change on a figure that is made. It is drawn again.
+    SETTINGS = ("title", "labels", "annotations", "text", "component_scale",
+                "crossing")
+
+    def __setattr__(self, name: str, value) -> None:
+        if (getattr(self, "_made", False) and not name.startswith("_")
+                and name not in self.SETTINGS):
+            from .place import did_you_mean
+            if name in _RENAMED:
+                raise AttributeError(f"{name} is now labels: write "
+                                     f"figure.labels = ...")
+            if name in self.__dict__ or name in ("netlist", "placement"):
+                raise AttributeError(
+                    f"a figure's {name} cannot be changed once it is made. "
+                    f"Make a new figure")
+            raise AttributeError(f"a figure has no setting {name!r}"
+                                 f"{did_you_mean(name, self.SETTINGS)}")
+        super().__setattr__(name, value)
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
@@ -201,6 +257,7 @@ class Diagram:
                     self.component_scale, self.crossing))
         if self._drawing is None or self._drawn_from != now:
             self._require_placement()
+            _check_kinds(self.labels, self.text, _several(self.annotations))
             placements, annotations, dress = self._drawn()
             self._drawing = build(self.circuit, placements, self.labels,
                                   annotations, **dress)
@@ -242,10 +299,12 @@ class Diagram:
                           for n, b in self.boxes.items()}
         return placements, annotations, dress
 
-    def svg(self, *, scale: float | None = None,
-            background: str | None = "#ffffff",
-            validate: bool = True, grid: bool = False) -> str:
+    def svg(self, *, scale: float | None = AS_DRAWN,
+            background: str | None = AS_DRAWN, validate: bool = AS_DRAWN,
+            grid: bool = AS_DRAWN) -> str:
         """The SVG document, as a string.
+
+        A setting that is left out is as :func:`draw` was given it.
 
         ``scale`` is SVG user units per grid unit and so sets the output's pixel
         size. The art is fixed in grid units, so at any ``component_scale`` a
@@ -258,8 +317,10 @@ class Diagram:
         figure, in the coordinates the placement was written in; for the names
         of the wires and pins as well, see :meth:`sketch`.
         """
-        return self._on(None, scale=scale, background=background,
-                        validate=validate, grid=grid)
+        given = {"scale": scale, "background": background,
+                 "validate": validate, "grid": grid}
+        return self._on(None, **{**self._output, **{
+            k: v for k, v in given.items() if v is not AS_DRAWN}})
 
     def _page(self, grid: bool = False) -> tuple[float, float, float, float]:
         """The corners of the sheet the figure takes, in drawn units."""
@@ -307,7 +368,7 @@ class Diagram:
     def save(self, path, **kw) -> Drawing:
         """Write the SVG to ``path``. Returns the :class:`Drawing`, so the
         caller can report what was drawn or skipped. Takes :meth:`svg`'s
-        keywords."""
+        keywords; one left out is as :func:`draw` was given it."""
         _check_file_type(path)
         svg = self.svg(**kw)            # first: if it raises, the old file stays
         with open(path, "w", encoding="utf-8") as fh:
@@ -319,7 +380,7 @@ class Diagram:
     def _repr_svg_(self) -> str:
         """The picture, for a notebook: Jupyter calls this when a figure is a
         cell's last value."""
-        return self.svg(**self._output)
+        return self.svg()
 
     def show(self, *, sketch: bool = False, **kw) -> None:
         """Show the figure, without saving it.
@@ -331,8 +392,7 @@ class Diagram:
         :meth:`sketch`'s.
         """
         from .screen import show
-        show(self.sketch(**kw) if sketch else self.svg(**{**self._output, **kw}),
-             self.title)
+        show(self.sketch(**kw) if sketch else self.svg(**kw), self.title)
 
     # --- as a file ---------------------------------------------------------
 
@@ -345,9 +405,24 @@ class Diagram:
         from .schematic import to_schematic
         return to_schematic(self)
 
-    def save_schematic(self, path) -> dict:
-        """Write :meth:`schematic` to ``path``. Returns what it wrote."""
+    def save_schematic(self, path, *, validate: bool = AS_DRAWN) -> dict:
+        """Write :meth:`schematic` to ``path``. Returns what it wrote.
+
+        A drawing that does not match its netlist is not written, as
+        :meth:`save` does not write one. ``validate=False`` writes it as it is,
+        to go on with later.
+        """
         from .schematic import write_schematic
+        if validate is AS_DRAWN:
+            validate = self._output["validate"]
+        if validate:
+            try:
+                self.check()
+            except ValidationError as error:
+                raise ValidationError(
+                    f"{error}\nNothing was written. To save an unfinished "
+                    f"drawing, write validate=False") from None
+            self.build()                        # its labels can be typeset
         data = self.schematic()
         write_schematic(path, data)
         return data
@@ -379,6 +454,11 @@ def _check_file_type(path) -> None:
     """Refuse a file name that promises a format this does not write."""
     import os
     suffix = os.path.splitext(os.fspath(path))[1].lower()
+    if suffix == ".json":
+        raise ValueError(
+            f"{os.fspath(path)!r}: a figure is written as a picture, and a .json "
+            f"file is a schematic. To write one, use "
+            f"schematic_path={os.fspath(path)!r}")
     if suffix in _NOT_SVG:
         raise ValueError(
             f"{os.fspath(path)!r}: a figure is written as SVG only, so this "
@@ -394,6 +474,9 @@ def _check_folder(path) -> None:
         raise FileNotFoundError(
             f"cannot write {os.fspath(path)!r}: there is no folder {folder!r}. "
             f"Make it first")
+    if os.path.isdir(path):
+        raise IsADirectoryError(
+            f"cannot write {os.fspath(path)!r}: it is a folder. Add a file name")
 
 
 def _not_a_figure_file(placement) -> None:
@@ -478,8 +561,48 @@ def _refuse(unknown: dict, function) -> None:
                         f"{did_you_mean(name, known)}")
 
 
+def _anchor_of(mark) -> str | None:
+    """The name a mark hangs on, if it hangs on one."""
+    return next((getattr(mark, field) for field in
+                 ("component", "segment", "relation") if hasattr(mark, field)),
+                None)
+
+
+def _check_kinds(labels, text, annotations) -> None:
+    """Refuse a setting that is not the kind of thing it takes.
+
+    Only the kind is looked at. What was meant instead is not guessed: every
+    message shows one example of how it is written.
+    """
+    from .annotate import AnnotationError
+    from .text import Label, LabelError, TextStyle
+
+    def style(value, where: str) -> None:
+        if value is not None and not isinstance(value, TextStyle):
+            raise LabelError(f"{where} must be a TextStyle, not {value!r}. For "
+                             f"example: TextStyle(color='red', size=0.5)")
+
+    style(text, "text=")
+    if labels is not None:
+        if not hasattr(labels, "items"):
+            raise LabelError(f"labels= maps a part's name to where its label "
+                             f"goes, not {labels!r}. For example: "
+                             f"labels={{'R1': 'below'}}")
+        for name, value in labels.items():
+            style(Label.of(name, value).style, f"{name}: a label's style")
+    for mark in annotations:
+        if not hasattr(mark, "draw"):
+            raise AnnotationError(
+                f"annotations= takes a list of marks, and {mark!r} is not one. "
+                f"For example: annotations=[Voltage('R1', 'v')]")
+        style(getattr(mark, "style", None),
+              f"{type(mark).__name__}: a mark's style")
+
+
 def _several(annotations) -> tuple:
     """The annotations as a tuple; one given alone is a list of one."""
+    if isinstance(annotations, str):
+        return (annotations,)
     try:
         return tuple(annotations)
     except TypeError:
@@ -510,8 +633,8 @@ def _scaled_note(note, f: float, names):
 
 def draw(netlist, placement=None, path=None, *, title: str | None = None,
          labels: dict | None = None, annotations=(), text=None,
-         component_scale: float = 1.0, parts=None, crossing: str = "plain",
-         schematic_path=None, scale: float | None = None,
+         component_scale: float | None = None, parts=None,
+         crossing: str | None = None, schematic_path=None, scale: float | None = None,
          background: str | None = "#ffffff", validate: bool = True,
          grid: bool = False, **unknown) -> Diagram:
     """Render a circuit, and write whichever outputs you name.
@@ -551,7 +674,7 @@ def draw(netlist, placement=None, path=None, *, title: str | None = None,
     diagram._output = dict(scale=scale, background=background,
                            validate=validate, grid=grid)
     if path is not None:
-        diagram.save(path, **diagram._output)
+        diagram.save(path)
     if schematic_path is not None:
         diagram.save_schematic(schematic_path)
     return diagram

@@ -30,7 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from itertools import product
 
-from .model import Circuit
+from .model import GROUND_NAMES, Circuit
 from .style import GROUND_STEM
 from .topology import NetGraph, TopologyError, embed, net_graph
 
@@ -575,7 +575,7 @@ def _reference(graph: NetGraph) -> str | None:
     marked = [n for _, n in graph.grounds]
     if marked:
         return sorted(marked)[0]
-    named = [n for n in sorted(graph.vertices) if n in ("0", "gnd", "GND")]
+    named = [n for n in sorted(graph.vertices) if n in GROUND_NAMES]
     return named[0] if named else None
 
 

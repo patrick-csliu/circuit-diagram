@@ -125,7 +125,7 @@ def test_a_coordinate_is_an_ordinary_number(place):
         Diagram(NET, {'R1': place})
 
 
-@pytest.mark.parametrize('scale', ['2', None, True, 0, -1, float('nan'),
+@pytest.mark.parametrize('scale', ['2', True, 0, -1, float('nan'),
                                    float('inf')])
 def test_component_scale_is_a_positive_number(scale):
     with pytest.raises(ValueError, match='positive number'):

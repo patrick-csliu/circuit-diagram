@@ -41,7 +41,7 @@ from ._engine import (Constraints, build_compact_layout,
                       check_planar_topology, set_search_level,
                       verify_drawing)
 from .autoplace import GND_STUB, PITCH, LayoutError
-from .model import Circuit
+from .model import GROUND_NAMES, Circuit
 from .place import ends, fresh
 from .style import WINDINGS_APART
 from .topology import NetGraph, PlanarityError, net_graph
@@ -690,7 +690,7 @@ def _facing_partner(circuit: Circuit, names: list[str], placement,
     sideways = not kinds & {"source", "port", "grey port"}
     if any(circuit[n].type.art and circuit[n].type.hang for n in names):
         return placement, False             # drawn to face one way only
-    upside = "ground" not in kinds and not nets & {"0", "gnd", "GND"}
+    upside = "ground" not in kinds and not nets & set(GROUND_NAMES)
 
     def score(turn) -> tuple:
         a, b = parse_segment(_turned(placement, *turn)[coils[0]], coils[0])

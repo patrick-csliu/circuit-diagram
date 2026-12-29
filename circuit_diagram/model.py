@@ -16,7 +16,7 @@ kept as a tuple of lines.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import components
 from .components import ComponentType
@@ -232,7 +232,7 @@ def parse_netlist(rows, parts=None) -> Circuit:
 
         if type_name in components.PLACE_ONLY:
             raise NetlistError(
-                f"netlist row {index}: {type_name!r} may only appear in `place`. "
+                f"netlist row {index}: {type_name!r} may only appear in the placement. "
                 f"A wire is electrically a short, so it adds drawn corners "
                 f"without changing topology."
             )
@@ -249,9 +249,27 @@ def parse_netlist(rows, parts=None) -> Circuit:
         nodes = _check_nodes(raw_nodes, name, ctype)
         circuit.components[name] = Component(ctype, name, nodes, label)
 
+    _join_ground_names(circuit)
     _link_nets(circuit)
     _check_relations(circuit)
     return circuit
+
+
+#: The names that mean the ground. They are one node, whichever is written.
+GROUND_NAMES = ("0", "gnd", "GND")
+
+
+def _join_ground_names(circuit: Circuit) -> None:
+    """Make a netlist that writes the ground in two ways mean one node: the
+    way it is written first."""
+    used = [n for c in circuit.components.values() if not c.is_relation
+            for n in c.nodes if n in GROUND_NAMES]
+    if len(set(used)) < 2:
+        return
+    for name, comp in circuit.components.items():
+        if not comp.is_relation and any(n in GROUND_NAMES for n in comp.nodes):
+            circuit.components[name] = replace(comp, nodes=tuple(
+                used[0] if n in GROUND_NAMES else n for n in comp.nodes))
 
 
 def _link_nets(circuit: Circuit) -> None:

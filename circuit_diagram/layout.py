@@ -478,6 +478,25 @@ def _body_box(comp: Component, placement: Placement) -> Box_:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _on_ink(box: Box_, comp: Component, placement: Placement) -> bool:
+    """Is ``box`` on what a symbol draws, and not only in the room it takes?
+
+    Only a two-way switch leaves enough of its room empty to matter: a letter
+    beside a contact is where it belongs.
+    """
+    from .style import SWITCH_CONTACT
+    from .switch import Switch
+
+    if not isinstance(placement.spec, Switch):
+        return True
+    pins = placement.spec.pins(comp.name)
+    r = SWITCH_CONTACT + STROKE / 2.0
+    to = pins[placement.spec.to]
+    return (any(_hits(box, (p.x - r, p.y - r, p.x + r, p.y + r))
+                for p in pins.values())
+            or _crosses(box, (pins["p"].x, pins["p"].y, to.x, to.y)))
+
+
 def _shift(name: str, offset) -> tuple[float, float]:
     """An offset given by hand, checked."""
     try:
@@ -833,7 +852,8 @@ def build(circuit: Circuit, placements: dict[str, Placement],
         """What a label lies over, by name."""
         box = text.bounds()
         for n, b in bodies_at.items():
-            if n != own and _hits(box, b):
+            if n != own and _hits(box, b) and _on_ink(
+                    box, circuit.components[n], placements[n]):
                 return n
         for t in settled:
             if t.name != own and _hits(box, t.bounds()):
@@ -875,9 +895,7 @@ def build(circuit: Circuit, placements: dict[str, Placement],
                 # when that is on top of a symbol or another label.
                 own = label.name.rsplit("-", 1)[0]
                 over = under(label, own)
-                if over is not None and over != "a wire" and not (
-                        over in circuit.components
-                        and not _hits(label.bounds(), bodies_at[over])):
+                if over is not None:
                     crowded.append(Crowded(label.name, over, label.bounds()))
             settled.append(label)
     drawing.labels = settled

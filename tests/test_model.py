@@ -135,7 +135,7 @@ def test_malformed(rows, msg):
 
 def test_wire_is_placement_only():
     """A wire is electrically a short, so it never carries topology."""
-    with pytest.raises(NetlistError, match=r"only appear in `place`"):
+    with pytest.raises(NetlistError, match=r"only appear in the placement"):
         parse([('wire', 'W1', ('a', 'b'), None)])
 
 

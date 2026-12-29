@@ -150,7 +150,7 @@ def test_the_old_way_says_how_to_write_it_now(write, says):
 
 
 def test_a_label_setting_of_the_wrong_kind_is_an_error():
-    with pytest.raises(TypeError, match=r"labels\['R1'\] must be a side"):
+    with pytest.raises(ValueError, match=r"labels\['R1'\] must be a side"):
         Diagram(NET, AT, labels={'R1': (0, 1)}).svg()
 
 

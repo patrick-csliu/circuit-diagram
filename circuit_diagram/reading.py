@@ -18,7 +18,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from ._engine.wishes import Wish
-from .model import Circuit
+from .model import GROUND_NAMES, Circuit
 from .topology import NetGraph
 
 #: Something lies in a rail -- the common wire below, or a supply above --
@@ -69,7 +69,7 @@ def read(circuit: Circuit, graph: NetGraph, fed: str | None = None) -> Reading:
     """
     sources, ports = _sources(circuit), _ports(circuit)
     marked = sorted(net for _, net in graph.grounds)
-    named = [n for n in graph.vertices if n in ("0", "gnd", "GND")]
+    named = [n for n in graph.vertices if n in GROUND_NAMES]
     rail = (marked or named or [None])[0]
     if rail is None:
         driven = [circuit[fed]] if fed else []

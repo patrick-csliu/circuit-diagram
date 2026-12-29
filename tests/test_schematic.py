@@ -188,7 +188,7 @@ def test_a_field_the_kind_does_not_have_is_refused(tmp_path, figure):
 def test_every_annotation_kind_survives_the_round_trip(tmp_path, figure, note):
     path = tmp_path / "f.json"
     figure.annotations = (note,)
-    figure.save_schematic(path)
+    figure.save_schematic(path, validate=False)
     assert load_schematic(path)["annotations"] == (note,)
 
 

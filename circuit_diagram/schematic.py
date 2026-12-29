@@ -516,7 +516,8 @@ def write_schematic(path, data: dict) -> None:
 
 
 def save_schematic(path, netlist, placement=None, *, title: str | None = None,
-                   labels: dict | None = None, annotations=(), **dress):
+                   labels: dict | None = None, annotations=(),
+                   validate: bool = True, **dress):
     """Write ``netlist`` and its geometry to ``path`` as a schematic.
 
     With no ``placement`` the geometry is worked out first, so this is how a
@@ -531,7 +532,7 @@ def save_schematic(path, netlist, placement=None, *, title: str | None = None,
 
     figure = Diagram(netlist, placement, title=title,
                      labels=labels, annotations=annotations, **dress)
-    write_schematic(path, to_schematic(figure))
+    figure.save_schematic(path, validate=validate)
     return figure
 
 

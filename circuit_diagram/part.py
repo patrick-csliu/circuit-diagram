@@ -580,6 +580,9 @@ def types_of(parts) -> dict[str, ComponentType]:
         return dict(parts)
     if isinstance(parts, (Part, str, PathLike)):
         parts = [parts]
+    if not hasattr(parts, "__iter__"):
+        raise PartError(f"parts= takes a list of parts, as parts=[diode], not "
+                        f"{parts!r}")
     parts = [p for given in parts for p in _loaded(given)]
     out: dict[str, ComponentType] = {}
     seen: dict[str, str] = {}
