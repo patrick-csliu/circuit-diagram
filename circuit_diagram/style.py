@@ -58,7 +58,7 @@ SCALE = 54.0
 
 #: Resistor body length in grid units. The reference for every measured ratio
 #: below; change it to rescale the whole symbol set together.
-BODY_LENGTH = 0.78
+BODY_LENGTH = 0.720
 
 #: The CSS/SVG unit definition: 1in = 96px = 25.4mm. Also what Inkscape assumes
 #: for a document with no explicit width/height unit.
@@ -80,25 +80,26 @@ def mm(value: float) -> float:
 #
 # Mixing the two silently inflates every symbol by one stroke width.
 #
-# Reference: test13, stroke 3 px, resistor raw body 42 px, so the centreline
-# body is 39 px and every ratio below is against that.
+# Reference: fifteen of the figures in circuit_img_test, each measured in units
+# where its own grid square is 3, and the median taken. So a symbol is as large
+# against the default 3-unit square as it is in the originals. Our own drawings
+# measured the same way agree to about 1%. tests/test_art.py has the readings.
 
-#: Wire and symbol stroke. 3 px / 39.
-STROKE_RATIO = 0.0769
+#: Wire and symbol stroke.
+STROKE_RATIO = 0.0688
 
-#: Resistor zigzag, full peak-to-peak. Raw outer width 17 px less the stroke.
-R_PEAK_TO_PEAK = 0.359
+#: Resistor zigzag, full peak-to-peak.
+R_PEAK_TO_PEAK = 0.371
 
-#: Independent source circle diameter. Raw 51 px less the stroke.
-SOURCE_DIAMETER = 1.231
+#: Independent source circle diameter.
+SOURCE_DIAMETER = 1.227
 
-#: Dependent source diamond, full diagonal. Raw 63 px less the stroke.
-DIAMOND_DIAGONAL = 1.538
+#: Dependent source diamond, full diagonal.
+DIAMOND_DIAGONAL = 1.564
 
-#: Inductor coil, along the axis and across it. From test37 (stroke 4 px,
-#: raw body 56 px): raw 65 x 15 px against a 52 px centreline body.
-INDUCTOR_LENGTH = 1.173
-INDUCTOR_HEIGHT = 0.212
+#: Inductor coil, along the axis and across it.
+INDUCTOR_LENGTH = 1.135
+INDUCTOR_HEIGHT = 0.197
 
 #: The +/- glyphs are the SAME size at the SAME offsets in a circle and in the
 #: larger diamond -- they do not scale with the outline. Measured 17 px wide in
@@ -108,7 +109,7 @@ INDUCTOR_HEIGHT = 0.212
 #:
 #: GLYPH_WIDTH survives only as the annotation glyphs' size (annotate.py); a
 #: source's own +/- use the hand-set GLYPH_LENGTH below.
-GLYPH_WIDTH = 0.359
+GLYPH_WIDTH = 0.329
 GLYPH_PLUS_OFFSET = -0.187
 GLYPH_MINUS_OFFSET = 0.279
 #: Where the two signs sit in a source that lies flat, either side of its
@@ -116,12 +117,15 @@ GLYPH_MINUS_OFFSET = 0.279
 #: need more room between them than the upright offsets leave.
 GLYPH_FLAT_OFFSET = 0.28
 
-#: Current-source arrow shaft. test13 measures 36 px against 39.
-ARROW_LENGTH = 0.945
+#: Current-source arrow shaft.
+ARROW_LENGTH = 0.946
 
 # --- derived absolutes -----------------------------------------------------
 
 STROKE = STROKE_RATIO * BODY_LENGTH
+
+#: The zigzag and the coil are stroked a little thicker than the wire they join.
+WINDING_STROKE = 1.13 * STROKE
 SOURCE_RADIUS = SOURCE_DIAMETER * BODY_LENGTH / 2.0
 DIAMOND_HALF = DIAMOND_DIAGONAL * BODY_LENGTH / 2.0
 R_AMPLITUDE = R_PEAK_TO_PEAK * BODY_LENGTH / 2.0
@@ -147,53 +151,55 @@ ANNOTATION_STROKE = 0.42 * STROKE
 #: ratio any more -- both are ratios of BODY_LENGTH only so that they track a
 #: rescale of the symbol set.
 ARROW_HEAD_LENGTH = 0.335
-ARROW_HEAD_WIDTH = 0.229
+ARROW_HEAD_WIDTH = 0.223
 
 #: Arrow shaft stroke, decoupled from the global STROKE.
-ARROW_SHAFT_WIDTH = 0.0507
+ARROW_SHAFT_WIDTH = 0.041
 
 #: Voltage-source +/- glyph: full stroke length and width.
-GLYPH_LENGTH = mm(4.78)
-GLYPH_STROKE = mm(0.5)
+GLYPH_LENGTH = 0.2975
+GLYPH_STROKE = 0.026
 
 #: Capacitor plates: length and stroke width, shared by 'C' and 'Cpol'.
-CAP_PLATE_LENGTH = mm(9.5)
-CAP_STROKE = mm(0.78)
+CAP_PLATE_LENGTH = 0.623
+CAP_STROKE = 0.055
 
 #: Centre-to-centre plate distance. The plain capacitor's is the wider of the
 #: two: a curved plate visually "fills" some of the gap, so the same numeric
 #: spacing reads as tighter on two straight plates.
-CAP_GAP = mm(2.5)
-CAP_GAP_STRAIGHT = mm(2.67)
+CAP_GAP = 0.098
+CAP_GAP_STRAIGHT = 0.171
 
 #: Depth of the polarized capacitor's bow: 15% of the plate length. The bow is
 #: centred on the nominal plate line, so its vertex -- where the lead attaches
 #: -- sits at CAP_GAP/2 and its two ends flare CAP_BOW/2 outward.
-CAP_BOW = 0.15 * CAP_PLATE_LENGTH
+CAP_BOW = 0.27 * CAP_PLATE_LENGTH
 
 #: Inductor: a straight perpendicular jog at each end, shifting the coil's own
 #: baseline off the leads' centreline before the bumps start.
-INDUCTOR_JOG = mm(1.06)
+INDUCTOR_JOG = 0.068
 
 #: Ground: shift the whole 3-bar group away from the circuit, and set each
 #: bar's full (end-to-end) length. See docs/art.md.
-GROUND_SHIFT = mm(1.24)
+GROUND_SHIFT = -0.137
 
 #: A ground's stem, from the point it is placed at to the end of its segment, in
 #: grid units. Art, like the bars: it is the same at every ``component_scale``.
 GROUND_STEM = 0.8
 
-GROUND_BAR_1 = mm(5.46)
-GROUND_BAR_2 = mm(3.82)
-GROUND_BAR_3 = mm(1.68)
+GROUND_BAR_1 = 0.343
+GROUND_BAR_2 = 0.245
+GROUND_BAR_3 = 0.096
+#: From one bar of a ground to the next.
+GROUND_BAR_GAP = 0.086
 
 #: Wire-corner rounding radius. Every 2-way wire/lead bend is filleted by this
 #: much, always -- it is art, not an option, and no caller passes a radius.
 CORNER_RADIUS = mm(0.5)
 
-#: Label em height. Digits measure 15-17 px against a 42 px body in test13, so
-#: a cap height near 0.38; an em is roughly cap/0.7, hence 0.545 of the body.
-LABEL_SIZE = 0.545 * BODY_LENGTH
+#: Label em height, in grid units. The originals' digits are 0.287 tall where a
+#: grid square is 3, and so are these.
+LABEL_SIZE = 0.425
 
 #: Baseline-to-baseline spacing of a multi-line label, as a multiple of the em.
 #: test2 sets '10 kOhm' over 'P = 3.6 mW': both digit rows measure a 23 px cap
@@ -245,19 +251,23 @@ GRID_NUMBER_SIZE = 0.26
 
 #: The switch: how far its contacts sit either side of the centre along the
 #: axis, a contact's radius, and how far the blade -- and with it each throw of
-#: a two-way switch -- stands off the axis. Provisional: set by eye, not
-#: measured.
+#: a two-way switch -- stands off the axis. The contact is measured; the two
+#: distances are set by eye, as wires are placed to meet them.
 SWITCH_HALF = 0.35
-SWITCH_CONTACT = 0.075
+#: The two-pin switch, open: its contacts either side of the centre, and how far
+#: along and off the axis its blade ends, from the contact it turns on.
+SWITCH_OPEN_HALF = 0.60
+SWITCH_OPEN_REACH = 0.77
+SWITCH_CONTACT = 0.118
 SWITCH_LIFT = 0.30
 
 #: The polarity dot of a mutual inductance. Measured on the book's coupled-coil
 #: figures against the coil's own length: 0.195 across, sitting 0.19 beyond the
 #: coil's end along its axis and 0.24 off the lead line, on the side the coil's
 #: bumps do not take.
-COUPLING_DOT_RADIUS = 0.098
-COUPLING_DOT_ALONG = 0.19
-COUPLING_DOT_ACROSS = 0.24
+COUPLING_DOT_RADIUS = 0.088
+COUPLING_DOT_ALONG = 0.17
+COUPLING_DOT_ACROSS = 0.215
 
 #: The M arc: how far its ends stand off the coils, and how high its crest
 #: rides above them -- both as a share of the span between its ends. The crest,
@@ -286,30 +296,29 @@ COUPLING_FAN_GAP = 0.35
 #: label gap there -- the same clearance a component's own label gets.
 COUPLING_LABEL_GAP = LABEL_GAP
 
-#: Radius of a filled junction dot, in grid units.
-NODE_RADIUS = 0.085
+#: Radius of a filled junction dot, in grid units. The dot has no outline, so
+#: this is all of it: 3.7 wires across, at a joint and at an open end alike.
+NODE_RADIUS = 0.092
 
 #: How far a wire gives way to one it crosses, each side of the crossing: the
 #: radius of a bump, and half of a gap. A bump stands clear of a junction dot's
 #: size, so the two are not taken for one another.
-CROSSING_BUMP = 0.22
-CROSSING_GAP = 0.15
+CROSSING_BUMP = 0.20
+CROSSING_GAP = 0.14
 
 #: Radius of the hollow grey terminal ring (`gport`, `gtap`), in grid units.
 #: Black terminals are not rings: `port` and `tap` are filled dots drawn at
 #: NODE_RADIUS, like a junction. test15's grey ring measures 20 px across
 #: against a 72.5 px grid unit.
-TERMINAL_RADIUS = 0.146
+TERMINAL_RADIUS = 0.127
 
 #: Stroke width of the grey terminal ring, set apart from STROKE.
-GREY_TERMINAL_STROKE = STROKE * 0.68
+GREY_TERMINAL_STROKE = STROKE * 0.83
 
 #: Length and width of the small solid triangle that marks a current's direction
-#: on a wire. Measured as a fraction of the body: test2's arrow is 13 x 12 px
-#: against a 64 px body, test3's 10 x 8 against 41 px -- so a touch longer than
-#: it is wide, and about a fifth of a body either way.
-CURRENT_MARK_LENGTH = 0.329 * BODY_LENGTH
-CURRENT_MARK_WIDTH = 0.246 * BODY_LENGTH
+#: on a wire: 0.28 by 0.16 grid units, read off test40.
+CURRENT_MARK_LENGTH = 0.385 * BODY_LENGTH
+CURRENT_MARK_WIDTH = 0.220 * BODY_LENGTH
 
 #: The network box (box.py). How far it overhangs its outermost port terminals,
 #: and how far it stands off a port on a side with no opposite port. In grid
@@ -325,7 +334,7 @@ BOX_GREY = "#afb0b2"
 #: Radius of a mesh-current loop, in grid units: test15's loops measure 91 px
 #: across against a 72.5 px grid unit, so 1.26 units wide. The
 #: loop itself is symbols.MESH_LOOP, which spans two radii.
-MESH_RADIUS = 0.732
+MESH_RADIUS = 0.632
 
 LINEJOIN = "bevel"
 LINECAP = "butt"

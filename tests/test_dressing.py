@@ -97,8 +97,8 @@ def test_a_mesh_centre_moves_with_the_grid():
 
 
 def test_a_segment_squeezed_below_its_body_says_why():
-    with pytest.raises(PlacementError, match="component_scale=4"):
-        Diagram(LOOP, LOOP_AT, component_scale=4).build()
+    with pytest.raises(PlacementError, match="component_scale=5"):
+        Diagram(LOOP, LOOP_AT, component_scale=5).build()
 
 
 @pytest.mark.parametrize("bad", [0, -1])

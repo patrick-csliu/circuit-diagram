@@ -298,7 +298,7 @@ def test_the_sizes_given_for_our_symbols_are_the_real_ones():
         t = TYPES[kind]
         long = sum(t.stops) if kind not in ('square', 'amp') else t.body
         assert (round(long * 10), round(t.across * 20)) == size, kind
-    assert round(STROKE * 10, 1) == 0.6
+    assert round(STROKE * 10, 1) == 0.5
     page = (Path(__file__).parent.parent / 'docs/parts.md').read_text('utf-8')
     for kind, (w, h) in SIZES.items():
         assert any(f'`{kind}`' in line and f'{w} × {h}' in line

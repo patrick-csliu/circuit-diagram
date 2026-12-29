@@ -7,9 +7,12 @@ value lives in `circuit_diagram/style.py` (a few in `symbols.py` and
 `annotate.py`); none of them is a parameter, so a figure cannot change its own
 art.
 
-- **Sizes are ratios of the resistor body.** `BODY_LENGTH` (0.78 grid units) is
+- **Sizes are ratios of the resistor body.** `BODY_LENGTH` (0.72 grid units) is
   the one size with a unit; a constant written "of the body" is multiplied by
   it, so changing `BODY_LENGTH` rescales the whole symbol set together.
+- **The sizes come from the original figures**: each was measured in units where
+  the figure's own grid square is 3, and the median taken. A symbol is as large
+  against the usual 3-unit square as it is there.
 - **A few values are given in millimetres** and converted by `mm()`:
   `mm(v) = v × (96 / 25.4) / SCALE`. They render at the same absolute SVG size
   whatever `SCALE` or `BODY_LENGTH` are. The constants themselves are grid
@@ -42,25 +45,29 @@ picks the *shape* — circle or diamond — not the colour.
 
 | constant | value | sets |
 |---|---|---|
-| `STROKE` (`STROKE_RATIO`) | `0.0769` of the body | wires, leads and most outlines |
-| `R_PEAK_TO_PEAK` | `0.359` of the body | the resistor zigzag, full height |
-| `SOURCE_DIAMETER` | `1.231` of the body | the independent source's circle |
-| `DIAMOND_DIAGONAL` | `1.538` of the body | the dependent source's diamond |
-| `INDUCTOR_LENGTH` / `INDUCTOR_HEIGHT` | `1.173` / `0.212` of the body | the coil |
-| `INDUCTOR_JOG` | `mm(1.06)` | how far the coil's baseline sits off the leads |
-| `GLYPH_LENGTH` / `GLYPH_STROKE` | `mm(4.78)` / `mm(0.5)` | a source's own `+`/`−` bars |
+| `STROKE` (`STROKE_RATIO`) | `0.0688` of the body | wires, leads and most outlines |
+| `WINDING_STROKE` | `1.13 × STROKE` | the zigzag and the coil, a little thicker than the wire |
+| `R_PEAK_TO_PEAK` | `0.371` of the body | the resistor zigzag, full height |
+| `SOURCE_DIAMETER` | `1.227` of the body | the independent source's circle |
+| `DIAMOND_DIAGONAL` | `1.564` of the body | the dependent source's diamond |
+| `INDUCTOR_LENGTH` / `INDUCTOR_HEIGHT` | `1.135` / `0.197` of the body | the coil |
+| `INDUCTOR_JOG` | `0.068` | how far the coil's baseline sits off the leads |
+| `GLYPH_LENGTH` / `GLYPH_STROKE` | `0.2975` / `0.026` | a source's own `+`/`−` bars |
 | `GLYPH_PLUS_OFFSET` / `GLYPH_MINUS_OFFSET` | `−0.187` / `+0.279` of the body | where a source's `+` and `−` sit from its centre |
 | `GLYPH_FLAT_OFFSET` | `0.28` of the body | the same, either side of the centre, in a source that lies flat. Both signs are level on the page whichever way the source runs, so there they lie along it and need the room |
-| `ARROW_LENGTH` | `0.945` of the body | a current source's arrow shaft |
-| `ARROW_HEAD_LENGTH` / `ARROW_HEAD_WIDTH` | `0.335` / `0.229` of the body | its arrowhead |
-| `ARROW_SHAFT_WIDTH` | `0.0507` | the shaft's stroke |
-| `CAP_PLATE_LENGTH` / `CAP_STROKE` | `mm(9.5)` / `mm(0.78)` | both capacitors' plates |
-| `CAP_GAP` | `mm(2.5)` | `Cpol`'s plate distance, centre to centre |
-| `CAP_GAP_STRAIGHT` | `mm(2.67)` | plain `C`'s plate distance |
-| `CAP_BOW` | `0.15 × CAP_PLATE_LENGTH` | how deep `Cpol`'s curved plate bows |
+| `ARROW_LENGTH` | `0.946` of the body | a current source's arrow shaft |
+| `ARROW_HEAD_LENGTH` / `ARROW_HEAD_WIDTH` | `0.335` / `0.223` of the body | its arrowhead |
+| `ARROW_SHAFT_WIDTH` | `0.041` | the shaft's stroke |
+| `CAP_PLATE_LENGTH` / `CAP_STROKE` | `0.623` / `0.055` | both capacitors' plates |
+| `CAP_GAP` | `0.098` | `Cpol`'s plate distance, centre to centre |
+| `CAP_GAP_STRAIGHT` | `0.171` | plain `C`'s plate distance |
+| `CAP_BOW` | `0.27 × CAP_PLATE_LENGTH` | how deep `Cpol`'s curved plate bows |
 | `GROUND_STEM` | `0.8` grid units | the stem of a ground placed at a point, the same at every `component_scale` |
-| `GROUND_SHIFT` | `mm(1.24)` | the ground bars' distance from the circuit |
-| `GROUND_BAR_1` / `_2` / `_3` | `mm(5.46)` / `mm(3.82)` / `mm(1.68)` | the three bars, end to end |
+| `GROUND_SHIFT` | `−0.137` | the ground bars' distance from the circuit |
+| `GROUND_BAR_1` / `_2` / `_3` | `0.343` / `0.245` / `0.096` | the three bars, end to end |
+| `GROUND_BAR_GAP` | `0.086` | from one bar to the next |
+| `SWITCH_CONTACT` | `0.118` | a switch contact's radius |
+| `SWITCH_OPEN_HALF` / `SWITCH_OPEN_REACH` | `0.60` / `0.77` | the two-pin switch: its contacts either side of the centre, and how far along and off the axis its blade ends |
 | `STROKE_AMP` | `0.794 × STROKE` | the amplifier's outline. The **op-amp** does not share it: its outline is stroked like a wire, which is what lets it cover the wire's cap |
 | `CORNER_RADIUS` | `mm(0.5)` | the fillet on every wire bend |
 | `OPAMP_SIZE` | `1.72` of the body | the op-amp triangle, as deep as it is wide |
@@ -100,8 +107,8 @@ such place read as one piece.
   leads, the zigzag, the coil, the ground stub and bars, the switch blade. Two
   segments meeting at an angle read as joined, not notched.
 - **Where a body's own end is round too, the two caps are concentric.** The
-  wire, the zigzag and the coil share `STROKE`, so at a resistor's or an
-  inductor's joint the lead's cap and the body's cap are the same disc: no seam
+  zigzag and the coil are stroked a little thicker than the wire, so at a
+  resistor's or an inductor's joint the body's cap covers the lead's: no seam
   and no overshoot.
 - **A body always paints over the wire running into it.** Every lead and every
   bare wire is *wiring*, and all of the figure's wiring is painted before any
@@ -235,21 +242,21 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 
 | constant | value | sets |
 |---|---|---|
-| `NODE_RADIUS` | `0.085` | a junction dot, and a `port`'s or `tap`'s filled dot |
-| `CROSSING_BUMP`, `CROSSING_GAP` | `0.22`, `0.15` | the radius of a bump where wires cross, and half of a gap |
-| `TERMINAL_RADIUS` / `GREY_TERMINAL_STROKE` | `0.146` / `0.68 × STROKE` | a `gport`'s or `gtap`'s hollow ring |
-| `LABEL_SIZE` | `0.545` of the body | the em height of all text |
+| `NODE_RADIUS` | `0.092` | a junction dot, and a `port`'s or `tap`'s filled dot. It has no outline, so this is all of it |
+| `CROSSING_BUMP`, `CROSSING_GAP` | `0.20`, `0.14` | the radius of a bump where wires cross, and half of a gap |
+| `TERMINAL_RADIUS` / `GREY_TERMINAL_STROKE` | `0.127` / `0.83 × STROKE` | a `gport`'s or `gtap`'s hollow ring |
+| `LABEL_SIZE` | `0.425` | the em height of all text |
 | `LINE_HEIGHT` | `1.43` ems | baseline to baseline on a label of several lines |
 | `LABEL_GAP` | `0.28` of the body | clearance between a symbol and its label |
 | `ANNOTATION_STROKE` | `0.42 × STROKE` | a `Voltage`'s `+`/`−` marks — slimmer than a wire |
 | `GLYPH_WIDTH` | `0.359` of the body | the length of those marks |
 | `POLARITY_ALONG` / `POLARITY_ACROSS` | `0.83` / `0.52` of the body | where the marks sit by default: from the centre along the component, and the least distance out to the side |
 | `POLARITY_ENDS_INSET` | `0.43` | with `span="ends"`, how far in from each end of the segment the marks sit |
-| `CURRENT_MARK_LENGTH` / `CURRENT_MARK_WIDTH` | `0.329` / `0.246` of the body | a `Current`'s triangle |
+| `CURRENT_MARK_LENGTH` / `CURRENT_MARK_WIDTH` | `0.385` / `0.220` of the body | a `Current`'s triangle |
 | `CURRENT_INSET` | `2 × CURRENT_MARK_LENGTH` | how far spots `1` and `3` sit in from a segment's ends |
-| `MESH_RADIUS` | `0.732` | a `Mesh` loop's radius |
-| `COUPLING_DOT_RADIUS` | `0.098` | the polarity dot of a mutual inductance |
-| `COUPLING_DOT_ALONG` / `_ACROSS` | `0.19` / `0.24` | where that dot sits: past the coil's end along its axis, and off the lead line on the side away from the bumps |
+| `MESH_RADIUS` | `0.632` | a `Mesh` loop's radius |
+| `COUPLING_DOT_RADIUS` | `0.088` | the polarity dot of a mutual inductance |
+| `COUPLING_DOT_ALONG` / `_ACROSS` | `0.17` / `0.215` | where that dot sits: past the coil's end along its axis, and off the lead line on the side away from the bumps |
 | `COUPLING_ARC_GAP` / `_RISE` | `0.18` / `0.34` of the span | how far the `M` arc stands off the coils, and how high its **crest** rides above them. A quadratic crests at half its control point's offset, so the control goes out twice the rise |
 | `COUPLING_HEAD_LENGTH` / `_WIDTH` | `0.35` / `0.173` of the body | the arrowhead ending an arc or an arrow. Longer and slimmer than a current's mark. The stroke stops at its base, never under its point |
 | `COUPLING_FAN_GAP` | `0.35` | how far the two straight arrows start from the label they fan out of |

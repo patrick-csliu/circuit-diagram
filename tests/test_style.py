@@ -7,7 +7,7 @@ from circuit_diagram.layout import build
 from circuit_diagram.place import parse_placement as place
 from circuit_diagram.style import (
     CAP_BOW, CAP_GAP, CAP_GAP_STRAIGHT, CAP_STROKE, GROUND_BAR_1,
-    GROUND_SHIFT, PX_PER_MM, SCALE, STROKE, mm,
+    PX_PER_MM, SCALE, STROKE, mm,
 )
 from circuit_diagram.symbols import Circle, Path, lead_stop
 
@@ -146,7 +146,6 @@ def test_ground_stub_stops_at_first_bar_not_past_it():
     # the cap's STROKE/2 reach exactly.
     assert bar1.linecap == "round"
     assert stub.linecap == "round"
-    assert GROUND_SHIFT > 0
 
 
 # --- the joint contract ------------------------------------------------------
@@ -165,9 +164,8 @@ def test_resistor_and_inductor_ends_are_round(comp_type):
 @pytest.mark.parametrize("comp_type", ['R', 'L'])
 def test_body_and_lead_round_caps_are_concentric(comp_type):
     """The rule: the centre of the component's round end and the centre of the
-    wire's round end are the same point. Exact here because the wire and both
-    body paths are stroked at the same STROKE, so the two caps are identical
-    discs -- no seam to hide and no overshoot into the body. This replaced a
+    wire's round end are the same point. The body is stroked a little thicker
+    than the wire, so its cap covers the wire's. This replaced a
     STROKE/2 `overlap` that pushed the lead half a stroke past the body."""
     prims = _prims(comp_type)
     body, start_lead, end_lead = prims[0], prims[-2], prims[-1]
@@ -180,7 +178,7 @@ def test_body_and_lead_round_caps_are_concentric(comp_type):
     assert lead_stop(_comp(comp_type)) == pytest.approx((-body_start, body_end),
                                                         rel=1e-5)
     assert body.linecap == start_lead.linecap == end_lead.linecap == "round"
-    assert body.width == start_lead.width == STROKE
+    assert body.width > start_lead.width == STROKE      # so it covers the lead
 
 
 @pytest.mark.parametrize("comp_type", ALL_TYPES)
@@ -254,11 +252,11 @@ def test_deep_joints_need_no_hold_out():
     switch's margin drops from 0.0150 to 0.0026."""
     import math
     from circuit_diagram.style import DIAMOND_HALF
-    from circuit_diagram.symbols import SWITCH_CONTACT, SWITCH_HALF
+    from circuit_diagram.symbols import SWITCH_CONTACT, SWITCH_OPEN_HALF
 
     r = STROKE / 2.0
     assert lead_stop(_comp('v'))[0] == pytest.approx(DIAMOND_HALF)
-    assert lead_stop(_comp('switch'))[0] == pytest.approx(SWITCH_HALF)
+    assert lead_stop(_comp('switch'))[0] == pytest.approx(SWITCH_OPEN_HALF)
 
     # Diamond: at the vertex the cap is r tall and the arms cover r/cos 45.
     arms = r / math.cos(math.pi / 4)
@@ -352,10 +350,10 @@ def test_switch_contacts_are_solid_white_and_painted_last():
 
 
 def test_switch_blade_is_anchored_at_the_contact_centre():
-    from circuit_diagram.symbols import SWITCH_HALF
+    from circuit_diagram.symbols import SWITCH_OPEN_HALF
     blade = next(p for p in _prims('switch')
                  if isinstance(p, Path) and not p.under)
-    assert float(blade.d.split()[1].split(',')[0]) == pytest.approx(-SWITCH_HALF)
+    assert float(blade.d.split()[1].split(',')[0]) == pytest.approx(-SWITCH_OPEN_HALF)
     # Free tip, so it gets a round end like any other exposed line.
     assert blade.linecap == "round"
 

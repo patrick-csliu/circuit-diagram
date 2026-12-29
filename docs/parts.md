@@ -100,12 +100,12 @@ a figure's grid, for every part, so you can compare yours with ours:
 
 | symbol | width × height |
 |---|---|
-| `C`, `Cpol` | 2 × 7 |
-| `R` | 8 × 3 |
-| `L` | 9 × 5 |
-| `square`, `xbox`, `amp` | 8 × 8 |
-| `V`, `I` | 10 × 10 |
-| `v`, `i` | 12 × 12 |
+| `C`, `Cpol` | 2 × 6 |
+| `R` | 7 × 3 |
+| `L` | 8 × 4 |
+| `square`, `xbox`, `amp` | 7 × 7 |
+| `V`, `I` | 9 × 9 |
+| `v`, `i` | 11 × 11 |
 
 Sizes are rounded. **5 to 15 looks right** next to the built-in symbols.
 

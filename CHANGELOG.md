@@ -11,6 +11,9 @@ What changed for someone who uses the package. New entries go on top.
 - **`'left'` and `'right'`**: `draw(netlist, {'V1': 'left'})` puts a part at
   that edge of the figure, and `{'V1': 'left', 'R4': 'right'}` two. Coordinates
   still say how a part stands and in what order.
+- **Symbols, wires and dots are a little smaller** against the same 3-unit
+  square, to match the figures the art comes from: symbols by about 8%, wires
+  by a sixth, dots by a fifth. No coordinate moves, and text is the same size.
 - **`crossing="gap"` or `"bump"`** shows plainly that two wires cross without
   being connected. `"plain"`, the default, is as before.
 - **A letter or a sign in a part of your own** can stay level: put it in

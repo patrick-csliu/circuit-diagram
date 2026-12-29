@@ -37,9 +37,10 @@ from .style import (
     RESISTOR,
     SOURCE_RADIUS,
     STROKE,
+    WINDING_STROKE,
     SWITCH_CONTACT,
-    SWITCH_HALF,
-    SWITCH_LIFT,
+    SWITCH_OPEN_HALF,
+    SWITCH_OPEN_REACH,
     TERMINAL_RADIUS,
     VOLTAGE,
 )
@@ -141,7 +142,7 @@ TYPES: dict[str, ComponentType] = {
     t.name: t
     for t in (
         _t("R", ("p", "n"), RESISTOR, stops=(_HALF, _HALF),
-           across=R_AMPLITUDE + STROKE / 2.0),
+           across=R_AMPLITUDE + WINDING_STROKE / 2.0),
         # The coil's own baseline sits INDUCTOR_JOG away from the leads'
         # centreline (which labels are measured from), so its perpendicular
         # extent grows by that same jog.
@@ -194,7 +195,8 @@ TYPES: dict[str, ComponentType] = {
         # SPDT carries a third pin; SPST omits it.
         _t("switch", ("p", "a", "b"), BLACK, optional_pins=("b",),
            # The lead ends at the middle of a filled contact, not at an edge.
-           stops=(SWITCH_HALF,) * 2, across=SWITCH_LIFT + SWITCH_CONTACT),
+           stops=(SWITCH_OPEN_HALF,) * 2, across=SWITCH_OPEN_REACH,
+           body=2.0 * (SWITCH_OPEN_HALF + SWITCH_CONTACT)),
         # Mutual coupling names two inductors, not two nets.
         _t("K", ("l1", "l2"), INDUCTOR, relation=True),
         # Placement-only wire. Electrically a short, so it never appears in a

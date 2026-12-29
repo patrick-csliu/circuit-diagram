@@ -67,6 +67,7 @@ from .style import (
     GROUND_BAR_1,
     GROUND_BAR_2,
     GROUND_BAR_3,
+    GROUND_BAR_GAP,
     GROUND_SHIFT,
     INDUCTOR_HEIGHT,
     INDUCTOR_JOG,
@@ -77,10 +78,11 @@ from .style import (
     R_AMPLITUDE,
     SOURCE_RADIUS,
     STROKE,
+    WINDING_STROKE,
     STROKE_AMP,
     SWITCH_CONTACT,
-    SWITCH_HALF,
-    SWITCH_LIFT,
+    SWITCH_OPEN_HALF,
+    SWITCH_OPEN_REACH,
     TERMINAL_RADIUS,
     GREY_TERMINAL_STROKE,
 )
@@ -240,11 +242,11 @@ def resistor(comp: Component, length: float) -> list[Primitive]:
         parts.append(f"L {x:g},{y:g}")
     # Round joins and caps: the zigzag's peaks are rounded rather than sharp,
     # overriding the book-matching bevel used elsewhere, and its two ends are
-    # round because that is what the lead meets there. Zigzag and lead are both
-    # stroked at STROKE and both end at +/-body/2, so the two round caps are
-    # concentric and identical -- they merge into one full disc.
-    return [Path(" ".join(parts), comp.type.color, linejoin="round",
-                 linecap="round"),
+    # round because that is what the lead meets there. Zigzag and lead both end
+    # at +/-body/2, so the two round caps are concentric, and the zigzag's, the
+    # thicker of the two, covers the lead's.
+    return [Path(" ".join(parts), comp.type.color, WINDING_STROKE,
+                 linejoin="round", linecap="round"),
             *leads(length, lead_stop(comp), BLACK)]
 
 
@@ -344,9 +346,10 @@ def inductor(comp: Component, length: float,
         parts.append(f"A {rx:g},{ry:g} 0 0 {sweep} {x + 2 * rx:g},{y0:g}")
         x += 2 * rx
     parts.append(f"L {half_span:g},0")
-    coil = Path(" ".join(parts), comp.type.color, linecap="round")
-    # Coil and lead are both stroked at STROKE and both end at +/-half_span, so
-    # their round caps are concentric and merge into one full disc.
+    coil = Path(" ".join(parts), comp.type.color, WINDING_STROKE,
+                linecap="round")
+    # Coil and lead both end at +/-half_span, so their round caps are
+    # concentric, and the coil's, the thicker, covers the lead's.
     return [coil, *leads(length, lead_stop(comp), BLACK)]
 
 
@@ -435,8 +438,8 @@ def ground(comp: Component, length: float) -> list[Primitive]:
     bar1_x = half - 0.30 * BODY_LENGTH + GROUND_SHIFT
     bars = [
         (GROUND_BAR_1, 0.0),
-        (GROUND_BAR_2, 0.13),
-        (GROUND_BAR_3, 0.26),
+        (GROUND_BAR_2, GROUND_BAR_GAP),
+        (GROUND_BAR_3, 2.0 * GROUND_BAR_GAP),
     ]
     # The stub stops AT bar1, not at the segment's nominal end -- otherwise it
     # visibly continues past bar1 (and bar2) once GROUND_SHIFT has moved the
@@ -444,7 +447,7 @@ def ground(comp: Component, length: float) -> list[Primitive]:
     out: list[Primitive] = [line(-half, 0, bar1_x, 0, BLACK, linecap="round",
                                  under=True)]
     for bar_length, offset in bars:
-        x = bar1_x + offset * BODY_LENGTH
+        x = bar1_x + offset
         out.append(line(x, -bar_length / 2.0, x, bar_length / 2.0, BLACK,
                         linecap="round"))
     return out
@@ -463,9 +466,10 @@ def switch(comp: Component, length: float) -> list[Primitive]:
     This is the two-pin SPST form, placed along a segment. A switch with a
     second throw is :func:`two_way_switch`.
     """
-    h, r = SWITCH_HALF, SWITCH_CONTACT
+    h, r = SWITCH_OPEN_HALF, SWITCH_CONTACT
     contacts = [Circle(x, 0, r, BLACK, fill="#ffffff") for x in (-h, h)]
-    blade = line(-h, 0, h - r, -SWITCH_LIFT, BLACK, linecap="round")
+    blade = line(-h, 0, SWITCH_OPEN_REACH - h, -SWITCH_OPEN_REACH, BLACK,
+                 linecap="round")
     return [blade, *contacts, *leads(length, lead_stop(comp), BLACK)]
 
 
@@ -488,7 +492,7 @@ def two_way_switch(comp: Component, placement) -> list[Primitive]:
 
 def _dot(x: float, color: str) -> Circle:
     """A filled terminal, drawn by the same numbers as a junction dot."""
-    return Circle(x, 0, NODE_RADIUS, color, STROKE, fill=color)
+    return Circle(x, 0, NODE_RADIUS, color, 0.0, fill=color)
 
 
 def _ring(x: float, color: str) -> Circle:
@@ -579,7 +583,7 @@ def opamp(comp: Component, placement) -> list[Primitive]:
 
 
 def node_dot(x: float, y: float) -> Circle:
-    return Circle(x, y, NODE_RADIUS, BLACK, STROKE, fill=BLACK)
+    return Circle(x, y, NODE_RADIUS, BLACK, 0.0, fill=BLACK)
 
 
 #: The mesh-current loop, spanning two units: an almost closed ring with an arrowhead, drawn as one filled outline (out along the
@@ -680,8 +684,8 @@ def lead_stop(comp: Component | None) -> tuple[float, float] | None:
     Three cases.
 
     **The body ends in its own round cap** (R, L): half the body's axial
-    extent, so the two caps are concentric and merge into one disc. Both are
-    stroked at ``STROKE``, which is what makes that exact.
+    extent, so the two caps are concentric, and the body's, stroked a little
+    thicker, covers the lead's.
 
     **The lead meets a flat EDGE square on** (the source circles, the blocks,
     the capacitor plates, the amplifier's back edge): half the extent PLUS
