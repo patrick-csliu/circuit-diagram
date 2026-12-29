@@ -135,7 +135,7 @@ def random_planar(nets, extra, seed):
     every = list(itertools.combinations(names, 2))
     from circuit_diagram.topology import (PlanarityError, TopologyError, embed,
                                           net_graph)
-    from circuit_diagram import parse_netlist
+    from circuit_diagram.model import parse_netlist
     for _ in range(400):
         pairs = rng.sample(every, min(len(every), nets - 1 + extra))
         seen = {pairs[0][0]}
