@@ -32,8 +32,8 @@ draw(netlist, placement, "placed.svg", labels={'V1': 'left'})
 - **Make a part 3 long.** The symbols are drawn for that. A longer part has the
   same symbol and more wire.
 - **Parts that meet at a point are connected** there.
-- **The wire along the bottom was added for you.** It was missing, and the
-  netlist says those ends are joined.
+- **The wire along the bottom was found for you.** The netlist says those ends
+  are joined.
 
 ## The first node goes with the first point
 
@@ -44,8 +44,32 @@ its first node.
 
 ## Wires
 
-A name that is not in the netlist is a wire. Use one to take a connection round
-a corner, or along a rail that several parts hang from:
+Place the parts, and the wires are found. They go round the parts, and cross one
+another only where a way round would be much longer:
+
+```python draw
+from circuit_diagram import OpAmp, draw
+
+netlist = [
+    ('V',     'V1', ('in', '0'),     'V_1'),
+    ('R',     'R1', ('in', 'n'),     'R_1'),
+    ('R',     'R2', ('n', 'o'),      'R_2'),
+    ('opamp', 'U1', ('0', 'n', 'o'), None),
+    ('R',     'RL', ('o', '0'),      'R_L'),
+    ('gnd',   'G1', ('0',),          None),
+]
+placement = {
+    'V1': '(0,2)-(0,5)',
+    'R1': '(0,U1.inn)-(3,U1.inn)',      # level with the - input
+    'U1': OpAmp('(6,2)', flip=True),
+    'R2': '(4.5,0)-(7.5,0)',
+    'RL': '(9,2)-(9,5)',
+    'G1': '(4.5,5)',
+}
+draw(netlist, placement, "found.svg", labels={'V1': 'left'})
+```
+
+To have a wire your way, write it. A name that is not in the netlist is a wire:
 
 ```python draw
 from circuit_diagram import draw
@@ -69,8 +93,8 @@ What is joined and what is not:
 
 <!-- concept: joined -->
 
-You can leave wires out. Those a figure still needs are added, as long as a
-straight line or one corner does it.
+Wires you write stay as they are, and the others are found round them. If there is
+no way for one, the figure is refused, and says which two pins it was for.
 
 ### Wires that cross
 

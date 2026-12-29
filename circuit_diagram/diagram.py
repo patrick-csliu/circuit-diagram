@@ -89,7 +89,9 @@ class Diagram:
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
             import os
-            if not isinstance(placement, (str, os.PathLike)):
+
+            from .schematic import Loaded, load_schematic
+            if not isinstance(placement, (str, os.PathLike, Loaded)):
                 from .place import PlacementError
                 raise PlacementError(
                     f"a placement maps each part's name to where it goes, as "
@@ -98,8 +100,8 @@ class Diagram:
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
-            from .schematic import load_schematic
-            loaded = load_schematic(placement)
+            loaded = (placement.data if isinstance(placement, Loaded)
+                      else load_schematic(placement))
             placement = loaded["placement"]
             if parts is None:
                 parts = loaded.get("parts")     # it says what they look like
@@ -140,7 +142,11 @@ class Diagram:
         from .partial import check_words
         edges = check_words(self.circuit, placement)
         placement, self.boxes = split(resolved(placement, self.circuit))
+        #: The wires that were not written but found, by name, and what is wrong
+        #: where one could not be.
         self._filled: set[str] = set()
+        self._no_way: ValueError | None = None
+        self._no_way_drawn: ValueError | None = None    # at component_scale
         named = set(placement or ())
         missing = [c.name for c in self.circuit.placeable if c.name not in named]
         _check_names(self.circuit, placement, missing)
@@ -168,15 +174,8 @@ class Diagram:
         if placement and not missing and not edges:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still
-            # needs are filled in -- and none are, if you wrote them all.
-            from .wires import complete
-            self.placements: dict[str, Placement] = parse_placement(
-                placement, self.circuit)
-            extra = complete(self.circuit, self.placements)
-            self._filled = set(extra)
-            if extra:
-                self.placements = parse_placement(
-                    dict(placement) | extra, self.circuit)
+            # needs are found -- and none are, if you wrote them all.
+            self._wire_up(placement, kept.get("found", ()))
             self.auto = False
         elif placement:
             # Some of it placed. Those components are read as relations --
@@ -224,6 +223,76 @@ class Diagram:
                                  f"{did_you_mean(name, self.SETTINGS)}")
         super().__setattr__(name, value)
 
+    def _wire_up(self, placement: dict, found=()) -> None:
+        """Take ``placement`` as it is, and find the wires it leaves out.
+
+        ``found`` are those in it that a saved file says were found. They stay
+        while they fit, so that a file draws what it was saved from. Once a part
+        in the file has been moved they do not, and are found again."""
+        from .validate import problems
+        from .wires import RoutingError, complete
+
+        self.placements: dict[str, Placement] = parse_placement(
+            placement, self.circuit)
+        there = set(found) & set(self.placements)
+        if there:
+            if not problems(self.circuit, self.placements, self.boxes):
+                self._filled = there
+                return
+            placement = {n: v for n, v in placement.items() if n not in there}
+            self._entries = {n: v for n, v in self._entries.items()
+                             if n not in there}
+            self.placements = parse_placement(placement, self.circuit)
+        try:
+            extra = complete(self.circuit, self.placements, self.boxes)
+        except RoutingError as error:
+            self._no_way, extra = error, error.found
+        self._filled = set(extra)
+        if extra:
+            self.placements = parse_placement(
+                dict(placement) | extra, self.circuit)
+
+    def move(self, placement: dict) -> "Diagram":
+        """Put some parts of the figure somewhere else, and find its wires again.
+
+        ``placement`` is written as for :func:`draw`, for the parts that move::
+
+            figure = draw(netlist)
+            figure.move({"R2": "(6,0)-(6,3)"}).save("fig.svg")
+
+        Everything else stays where it is, also in a figure that was laid out for
+        you, and so do the wires you wrote. The other wires are found again.
+        Returns the figure. If the placement cannot be read it is left as it was.
+
+        Settings:
+
+            placement: where the parts go that move, {'R2': '(6,0)-(6,3)'}
+        """
+        from .partial import check_words
+        from .place import PlacementError, did_you_mean
+        from .schematic import netlist_rows
+
+        if not hasattr(placement, "keys"):
+            raise PlacementError(
+                f"move takes the parts that move, with where they go, as "
+                f"{{'R1': '(0,0)-(3,0)'}}, not a {type(placement).__name__}")
+        there = {**self._entries, **self.placements}
+        for name in placement:
+            if name not in there:
+                raise PlacementError(f"there is no {name!r} in the figure"
+                                     f"{did_you_mean(name, there)}")
+        if check_words(self.circuit, dict(placement)):
+            raise PlacementError("move takes points, as '(0,0)-(3,0)'; 'left' and "
+                                 "'right' are for a figure that is laid out")
+        entries = {n: v for n, v in self._entries.items() if n not in self._filled}
+        moved = Diagram(netlist_rows(self.circuit), {**entries, **placement},
+                        component_scale=self.component_scale,
+                        parts=[t.art for t in self.circuit.types.values()])
+        for name in ("placements", "boxes", "auto", "_entries", "_named",
+                     "_filled", "_no_way", "_drawing"):
+            self.__dict__[name] = moved.__dict__[name]
+        return self
+
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
         moved, so names now mean where things are, not where they were put.
@@ -239,6 +308,7 @@ class Diagram:
                   for n, text in solved.items()}
         self.placements = parse_placement(solved, self.circuit)
         self._entries, self._named = dict(solved), {}
+        self._filled = {n for n in solved if n not in self.circuit.components}
         self.auto = True
 
     # --- checking ----------------------------------------------------------
@@ -251,6 +321,10 @@ class Diagram:
         """
         from .validate import problems
         found = problems(self.circuit, self.placements, self.boxes)
+        if self._no_way is not None:
+            # Said instead of the pieces the net is in, which follow from it.
+            found = [i for i in found if i.kind != "split"]
+            found.insert(0, Issue("no way", str(self._no_way)))
         if found or self.component_scale == 1.0 or not self.placements:
             return found
         # The art keeps its size while the grid shrinks under it, so a figure
@@ -260,13 +334,19 @@ class Diagram:
             placements, _annotations, dress = self._drawn()
         except ValueError as error:
             return [Issue("scale", at + str(error))]
+        if self._no_way_drawn is not None:
+            return [Issue("scale", at + str(self._no_way_drawn))]
         return [Issue(issue.kind, at + issue.message) for issue in
                 problems(self.circuit, placements, dress["boxes"])]
 
     def check(self) -> None:
         """Raise :class:`ValidationError` if the drawing contradicts the
-        netlist."""
-        raise_for(self.problems())
+        netlist, or :class:`RoutingError` if all that is wrong is a wire that no
+        way was found for."""
+        found = self.problems()
+        if self._no_way is not None and len(found) == 1:
+            raise self._no_way
+        raise_for(found)
 
     # --- rendering ---------------------------------------------------------
 
@@ -298,6 +378,7 @@ class Diagram:
         dress = {"text": self.text, "boxes": self.boxes,
                  "crossing": self.crossing}
         from .pinref import Resolver
+        self._no_way_drawn = None
         k = self.component_scale
         f = 1.0 / k
         names = Resolver(self._entries, self.circuit, f)
@@ -316,9 +397,13 @@ class Diagram:
             placed = {n: p for n, p in placed.items() if n not in self._filled}
         placements = scaled(placed, self.circuit, f, named)
         if refill:
-            from .wires import complete
-            placements |= parse_placement(
-                complete(self.circuit, placements), self.circuit)
+            from .wires import RoutingError, complete
+            boxes = {n: named.get(n) or b.scaled(f) for n, b in self.boxes.items()}
+            try:
+                extra = complete(self.circuit, placements, boxes)
+            except RoutingError as error:       # `problems` says so
+                self._no_way_drawn, extra = error, error.found
+            placements |= parse_placement(extra, self.circuit)
         dress["boxes"] = {n: named.get(n) or b.scaled(f)
                           for n, b in self.boxes.items()}
         return placements, annotations, dress
@@ -397,7 +482,9 @@ class Diagram:
         if path is not None:
             _check_file_type(path, drawn=False)
         out = sketch(self.circuit, self.placements, title=self.title,
-                     boxes=self.boxes, **{"generated": self._filled, **kw})
+                     boxes=self.boxes,
+                     issues=None if self._no_way is None else self.problems(),
+                     **{"generated": set() if self.auto else self._filled, **kw})
         if path is not None:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(out)

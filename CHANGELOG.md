@@ -22,6 +22,11 @@ and files saved by 0.1.0 are still read:
 
 New, and stricter:
 
+- **Wires are found** when every part is placed, also with op-amps, switches and
+  parts of your own: round the parts, and crossing where they must. Only a straight
+  line or one corner used to be drawn.
+- **`figure.move({'C1': '(9,0)-(9,3)'})`** moves a part of a figure, also of one
+  that was laid out for you, and finds its wires again.
 - **PDF and PNG**: `path='fig.pdf'` and `path='fig.png'`, with nothing more to
   install. `dpi=` is for a PNG.
 - **`look='black'`** draws the whole figure in black, for print, and `look='dark'`

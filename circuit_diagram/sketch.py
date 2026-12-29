@@ -294,13 +294,14 @@ def _beside(a, b, w: float, h: float):
 
 def sketch(circuit: Circuit, placements: dict[str, Placement],
            title: str | None = None, scale: float = SCALE,
-           boxes: dict | None = None, generated=()) -> str:
+           boxes: dict | None = None, generated=(), issues=None) -> str:
     """An SVG showing what ``placements`` says, with its problems marked.
 
     Never raises: a placement worth sketching is usually one that does not
     validate. Network ``boxes`` are outlined and named. ``generated`` names the
     wires that were filled in rather than written, which are drawn paler, as
     the leads an op-amp or a two-way switch makes for itself always are.
+    ``issues`` is what to write under it, for a caller that knows better.
     """
     from .validate import Issue, pieces, problems
 
@@ -320,7 +321,8 @@ def sketch(circuit: Circuit, placements: dict[str, Placement],
         else:
             blocks.append(_Block(name, comp, p))
     try:
-        issues = problems(circuit, placements, boxes)
+        if issues is None:
+            issues = problems(circuit, placements, boxes)
     except Exception as exc:                       # never let the view fail
         issues = [Issue("error", f"{type(exc).__name__}: {exc}")]
     try:

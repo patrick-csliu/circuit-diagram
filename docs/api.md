@@ -78,7 +78,7 @@ resolved in the constructor, choosing the engine from what `placement` holds:
 |---|---|---|
 | `None` or empty | worked out from the netlist alone — every planar circuit draws | `True` |
 | names **some** components | those are read as relations; the rest is solved around them | `True` |
-| names **every** component | coordinates kept exactly; missing wires added | `False` |
+| names **every** component | coordinates kept exactly; missing wires found | `False` |
 | not a mapping | treated as a path to a schematic file; its `placement` is used, and what else it holds unless given here | per the above |
 
 See [Placing parts](placement.md) and [Letting it lay out](layout.md).
@@ -112,7 +112,6 @@ wire. A figure with one must be placed in full, wires included.
 | `PlanarityError` | no placement given, and the circuit cannot be drawn without a crossing |
 | `LayoutError` | a partial placement's pins cannot all be honoured, or a self-loop |
 | `TopologyError` | a component with more than two connected pins, when geometry must be worked out |
-| `RoutingError` | every component placed, but a missing wire has no clean straight or L route |
 
 **Attributes**
 
@@ -140,6 +139,7 @@ may be changed; the figure is then drawn again. Any other name is an error.
 | `svg(*, scale=None, background=..., validate=True, grid=False)` | `str` | the SVG document |
 | `save(path, *, dpi=None, **kw)` | `Drawing` | write a `.svg`, `.pdf` or `.png`, all of one size on the page; takes `svg`'s keywords. `dpi` is for a `.png` only, the dots to the inch, `300` when left out |
 | `show(*, sketch=False, **kw)` | `None` | show the figure without saving it: under the cell in a notebook, in the web browser elsewhere. Takes `svg`'s keywords; those left out are as `draw` was given them. `sketch=True` shows the layout view, and takes `sketch`'s keywords |
+| `move(placement)` | the figure | put some parts elsewhere and find its wires again; `placement` is written as for `draw`. Everything else stays, and so do the wires you wrote. `PlacementError` if it cannot be read, and the figure is as it was |
 | `sketch(path=None, **kw)` | `str` | the layout view; written to `path` if given — see [below](#the-layout-view) |
 | `schematic()` | `dict` | the figure as a JSON-ready schematic |
 | `save_schematic(path, *, validate=True)` | `dict` | write it; returns what was written. A drawing that does not match its netlist is an error, and nothing is written; `validate=False` writes it unchecked |
@@ -227,6 +227,7 @@ examples: [schematic.md](schematic.md).
 | `netlist` | yes | the rows, as lists |
 | `placement` | yes | the mapping you would pass in Python. An `OpAmp`, `Switch`, `At` or `Box` is an object: `{"opamp": {...}}`, `{"switch": {...}}`, `{"part": {...}}`, `{"box": {...}}` |
 | `parts` | no | parts of your own that the figure uses |
+| `found` | no | the wires in `placement` that were found, not written. Move a part in the file, and they are found again |
 | `title`, `component_scale`, `crossing`, `look` | no | as given to `draw` |
 | `labels` | no | a side, or an object with `side`, `offset` and `style` |
 | `text` | no | a `TextStyle`, as an object of the fields that are set |
@@ -253,6 +254,7 @@ The result is a dict:
 | `version` | always | the format version, so the dict can be handed back to `load_schematic` or `draw_schematic` |
 | `netlist`, `placement` | always | the rows, and the placement (network boxes back as `Box`) |
 | `title`, `component_scale`, `crossing`, `look` | if the file has them | as written |
+| `found` | if the file has it | a list of wires |
 | `labels` | if the file has it | name → a side, or a `Label` |
 | `text` | if the file has it | a `TextStyle` |
 | `annotations` | if the file has them | a tuple of `Voltage`, `Current`, `Mesh`, `Coupling` and `Note` objects |
@@ -639,7 +641,7 @@ One disagreement between the drawing and its netlist.
 
 | field | meaning |
 |---|---|
-| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"`, `"overlap"` or `"scale"` — see [troubleshooting.md](troubleshooting.md) |
+| `kind` | `"unplaced"`, `"short"`, `"split"`, `"dangling"`, `"overlap"`, `"no way"` or `"scale"` — see [troubleshooting.md](troubleshooting.md) |
 | `message` | names the nets, components and points involved |
 
 ### What is drawn
@@ -697,7 +699,7 @@ it. It is a `UserWarning`, importable from `circuit_diagram`.
 | `TopologyError` | `Diagram` | a component with more than two connected pins, when geometry must be worked out |
 | `PlanarityError` | `Diagram` | the circuit cannot be laid out without a crossing; the message names the components |
 | `LayoutError` | `Diagram` | pins that cannot all hold, a self-loop, or a netlist with nothing to lay out |
-| `RoutingError` | `Diagram` | every component placed, but a missing wire has no clean route — add it by hand |
+| `RoutingError` | `Diagram.check`, `Diagram.svg`, and every way of saving | every component placed, but there is no way for a wire that is needed; the message names its two pins |
 | `LabelError` | `Diagram.svg` | a label is not LaTeX that can be set |
 | `AnnotationError` | `Diagram.svg` | a mark names a part or a pin that is not in the figure |
 | `PartError` | `Part`, `Diagram` | a part of your own breaks a rule, or its file cannot be read; the message says which and what to do |

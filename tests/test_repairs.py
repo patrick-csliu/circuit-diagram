@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from circuit_diagram import (At, Current, Diagram, Label, Note, OpAmp, Part,
-                             PartError, PlacementError, RoutingError,
+                             PartError, PlacementError,
                              TextStyle, ValidationError, Voltage,
                              load_schematic)
 from circuit_diagram.model import parse_netlist
@@ -94,16 +94,16 @@ def test_wires_that_are_there_are_not_added_again():
     assert len([n for n in figure.placements if n[0] == 'W']) == 1
 
 
-def test_wires_that_would_cross_are_refused_by_name():
+def test_wires_go_round_what_is_in_the_way():
+    """A part, and a part with a wire; both used to be refused."""
     net = [('R', 'R1', ('a', 'b'), None), ('R', 'R2', ('b', 'c'), None),
            ('C', 'C1', ('d', 'e'), None)]
     across = {'R1': '(-3,0)-(0,0)', 'R2': '(6,0)-(9,0)', 'C1': '(3,-2)-(3,2)'}
-    with pytest.raises(RoutingError, match='C1'):
-        Diagram(net, across)
     fence = {'R1': '(-3,0)-(0,0)', 'R2': '(3,3)-(6,3)',
-             'C1': '(1,-1.5)-(1,1)', 'w': '(-1,1)-(1,1)'}
-    with pytest.raises(RoutingError, match='both corners'):
-        Diagram(net, {**fence, 'C1': '(-1.5,1.5)-(4,1.5)', 'w': '(4,1.5)-(4,1)'})
+             'C1': '(-1.5,1.5)-(4,1.5)', 'w': '(4,1.5)-(4,1)'}
+    for at in (across, fence):
+        figure = Diagram(net, at)
+        assert [i for i in figure.problems() if i.kind != 'dangling'] == []
 
 
 def test_pins_a_rounding_error_apart_are_level():

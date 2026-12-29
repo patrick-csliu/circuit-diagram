@@ -205,13 +205,23 @@ project), the first way alone drew 80 and the three together draw all.
 
 ### Every part placed
 
-Nothing moves: `wires.py` adds only the wire that is missing. what gets routed, per net:
+Nothing moves: `wires.py` adds only the wires that are missing, and `routing.py`
+finds them. The parts are obstacles on a grid with a line through every pin and
+every whole unit. Each net is joined piece by piece along the cheapest way, in
+several orders, and each is then laid again while that makes the whole cheaper:
 
-- pins sharing a `y` (or an `x`) — a straight run between consecutive ones,
-  which is the ordinary rail;
-- exactly two pins out of line — an L through whichever corner crosses nothing;
-- anything else — refused by name, because where that wire should run is a
-  judgement call that belongs to you.
+| | costs |
+|---|---|
+| a unit of wire | 1 |
+| a corner | 1 |
+| a joint | 1.3, so that a wire comes down on a dot there is |
+| crossing another net | 4 |
+| a unit beside a part or another wire | 3 more |
+| a level unit of the ground above the bottom | 1.5 more |
+
+A wire never goes over a part or along another. The prices were set on the 55
+figures of the gallery and the book that are placed by hand: with their wires taken
+out, 49 come back as a person drew them, and all are right.
 
 ---
 
@@ -255,7 +265,8 @@ through them.
 | `partial.py` | **Some components placed.** What such a placement asks for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
 | `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
 | `topology.py` | Net graph and planar embedding for `autoplace`. Also `net_graph`, which `network_layout` reuses to split components into two-pin edges and one-pin ground markers. |
-| `wires.py` | **Every component placed, wires missing.** Adds straight or L-shaped wires to join each net without moving any component, and refuses a route it cannot draw cleanly. |
+| `routing.py` | Finds the wires between parts that are all in place. |
+| `wires.py` | **Every component placed, wires missing.** Turns what `routing.py` finds into placement entries, and says which two pins there is no way between. |
 
 ### 4. Checking
 

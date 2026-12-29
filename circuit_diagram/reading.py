@@ -58,30 +58,31 @@ def _ports(circuit: Circuit) -> list:
     return circuit.behaving("port") + circuit.behaving("grey port")
 
 
+def rail(circuit: Circuit, fed: str | None = None) -> str | None:
+    """The net along the bottom: a ``gnd`` symbol's, or one with the usual name.
+    With neither it is the net the end, or else the start, is measured from."""
+    marked = sorted(c.nodes[0] for c in circuit.behaving("ground"))
+    named = [n for n in circuit.nets if n in GROUND_NAMES]
+    driven = [circuit[fed]] if fed else []
+    measured = [c.nodes[1] for c in (*_ports(circuit), *_sources(circuit), *driven)]
+    return (marked or named or measured or [None])[0]
+
+
 def read(circuit: Circuit, graph: NetGraph, fed: str | None = None) -> Reading:
     """Where the circuit starts and ends, and what it stands on.
 
-    The rail is the ground: a ``gnd`` symbol's net, or one with the usual name.
-    With neither it is the net the end, or else the start, is measured from.
-    The circuit starts at its first source. Without one it starts at ``fed``, a
+    What it stands on is its :func:`rail`. The circuit starts at its first source. Without one it starts at ``fed``, a
     coil that another circuit drives, or at its first port. It ends at its last
     port, if that is not where it starts.
     """
     sources, ports = _sources(circuit), _ports(circuit)
-    marked = sorted(net for _, net in graph.grounds)
-    named = [n for n in graph.vertices if n in GROUND_NAMES]
-    rail = (marked or named or [None])[0]
-    if rail is None:
-        driven = [circuit[fed]] if fed else []
-        for comp in (*ports, *sources, *driven):
-            rail = comp.nodes[1]
-            break
-    # One that stands on the rail can stand at the border; another cannot.
-    standing = [c for c in sources if rail in c.nodes] or sources
+    bottom = rail(circuit, fed)
+    # One that stands on it can stand at the border; another cannot.
+    standing = [c for c in sources if bottom in c.nodes] or sources
     start = (standing[0].name if standing else
              fed or (ports[0].name if ports else None))
     end = next((c.name for c in ports[::-1] if c.name != start), None)
-    return Reading(rail, start, end)
+    return Reading(bottom, start, end)
 
 
 def _along(circuit: Circuit, graph: NetGraph, reading: Reading) -> dict[str, int]:

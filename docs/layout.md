@@ -107,16 +107,27 @@ The same netlist always gives the same figure.
 
 ## Keep a figure and change it
 
-To start from the worked-out figure, save its placement, edit it, and draw from
-the file:
+When the figure is nearly right, look where its parts are, and move the ones you
+want elsewhere:
 
-```python
-draw(netlist, schematic_path="filter.json")     # writes every coordinate
-draw(netlist, "filter.json", "filter.svg")      # draws what the file says
+```python step
+from circuit_diagram import draw
+
+figure = draw([
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('b', '0'), 'R_2'),
+    ('R', 'R3', ('b', 'c'), 'R_3'),
+    ('C', 'C1', ('c', '0'), 'C'),
+])
+figure.sketch("sketch.svg")                     # the points of every part
+
+figure.move({'C1': '(9,0)-(9,3)'})              # 3 further to the right
+figure.save("moved.svg")
 ```
 
-Drawing from a file is also quick: nothing is worked out again. See
-[Saving and loading](schematic.md).
+Only the parts you name move, and the wires are found again. To go on with the
+figure another day, [save it](schematic.md).
 
 ## When you have to place every part
 

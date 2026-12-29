@@ -17,10 +17,50 @@ from circuit_diagram.autoplace import PITCH
 from circuit_diagram.place import Point, is_wire
 from circuit_diagram.schematic import write_schematic
 from circuit_diagram.validate import _connectivity, _interior
-from circuit_diagram.wires import _crosses
+from circuit_diagram.place import EPS
 
 #: One grid cell. A diagonal steps exactly this far in x and in y.
 D = PITCH
+
+
+def _orient(v: float) -> float:
+    return 0.0 if abs(v) < EPS else (1.0 if v > 0 else -1.0)
+
+
+def _crosses(a, b) -> bool:
+    """Do two segments meet anywhere but a shared endpoint or a T-junction?
+
+    The same rule the drawing is held to everywhere else: touching end to end is
+    a connection, an endpoint landing on another segment's interior is a
+    T-junction, and anything else is a crossing.
+    """
+    def side(px, py, qx, qy, rx, ry):
+        return _orient((qx - px) * (ry - py) - (qy - py) * (rx - px))
+
+    def on(px, py, ax, ay, bx, by):
+        if side(ax, ay, bx, by, px, py):
+            return False
+        dot = (px - ax) * (bx - ax) + (py - ay) * (by - ay)
+        return -EPS <= dot <= (bx - ax) ** 2 + (by - ay) ** 2 + EPS
+
+    ax, ay, bx, by = a
+    cx, cy, dx, dy = b
+    o = [side(ax, ay, bx, by, cx, cy), side(ax, ay, bx, by, dx, dy),
+         side(cx, cy, dx, dy, ax, ay), side(cx, cy, dx, dy, bx, by)]
+    hit = (o[0] != o[1] and o[2] != o[3]) or any(
+        [o[0] == 0 and on(cx, cy, ax, ay, bx, by),
+         o[1] == 0 and on(dx, dy, ax, ay, bx, by),
+         o[2] == 0 and on(ax, ay, cx, cy, dx, dy),
+         o[3] == 0 and on(bx, by, cx, cy, dx, dy)])
+    if not hit:
+        return False
+    ends_a = {(ax, ay), (bx, by)}
+    ends_b = {(cx, cy), (dx, dy)}
+    if ends_a & ends_b:
+        return False
+    tee = (any(on(px, py, cx, cy, dx, dy) for px, py in ends_a)
+           or any(on(px, py, ax, ay, bx, by) for px, py in ends_b))
+    return not tee
 
 
 def _seg(x1, y1, x2, y2):

@@ -6,7 +6,7 @@ from circuit_diagram import Diagram
 from circuit_diagram.model import parse_netlist
 from circuit_diagram.place import parse_placement
 from circuit_diagram.validate import problems
-from circuit_diagram.wires import RoutingError, complete
+from circuit_diagram.wires import complete
 import sample_circuits
 
 
@@ -61,13 +61,15 @@ def test_a_corner_is_routed_for_two_pins():
     assert len(extra) == 4                      # two nets, an elbow each
 
 
-def test_three_scattered_pins_are_refused_by_name():
+def test_three_scattered_pins_are_joined():
+    """It used to be refused, as a judgement about where the wire should run."""
     netlist = [('R', 'R1', ('a', 'b'), None), ('R', 'R2', ('a', 'c'), None),
                ('R', 'R3', ('a', 'd'), None)]
     placement = {'R1': '(0,0)-(0,3)', 'R2': '(4,1)-(4,4)', 'R3': '(8,2)-(8,5)'}
     circuit = parse_netlist(netlist)
-    with pytest.raises(RoutingError, match="'a'"):
-        complete(circuit, parse_placement(placement, circuit))
+    extra = complete(circuit, parse_placement(placement, circuit))
+    whole = parse_placement(placement | extra, circuit)
+    assert problems(circuit, whole) == []
 
 
 def test_diagram_completes_the_wires():

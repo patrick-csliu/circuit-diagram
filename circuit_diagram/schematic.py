@@ -368,6 +368,9 @@ def to_schematic(figure) -> dict:
     for name, box in getattr(figure, "boxes", {}).items():
         written = figure._named.get(name, box)
         out["placement"][name] = {"box": written.as_dict()}
+    found = sorted(n for n in figure._filled if n in out["placement"])
+    if found:
+        out["found"] = found
     if getattr(figure, "component_scale", 1.0) != 1.0:
         out["component_scale"] = figure.component_scale
     if getattr(figure, "crossing", "plain") != "plain":
@@ -463,7 +466,7 @@ def _read(data: dict, where: str) -> dict:
     _a(dict, data["placement"], "'placement'")
     if data.get("labels") is not None:
         _a(dict, data["labels"], "'labels'")
-    for key in ("parts", "annotations"):
+    for key in ("parts", "annotations", "found"):
         if key in data:
             _a(list, data[key], f"{key!r}")
     if data.get("title") is not None:
@@ -472,7 +475,7 @@ def _read(data: dict, where: str) -> dict:
     # straight back -- to this, or to draw_schematic.
     out = {"version": SCHEMATIC_VERSION, "netlist": data["netlist"],
            "placement": _placement_from(data["placement"])}
-    for key in ("title", "component_scale", "crossing", "look"):
+    for key in ("title", "found", "component_scale", "crossing", "look"):
         if key in data:
             out[key] = data[key]
     if "parts" in data:
@@ -493,8 +496,8 @@ _HOLE = chr(0) + "row" + chr(0)
 
 #: The order keys are written in: what the figure *is*, then where it goes,
 #: then how it is dressed.
-_ORDER = ("version", "title", "parts", "netlist", "placement", "component_scale",
-          "crossing", "look", "text", "labels", "annotations")
+_ORDER = ("version", "title", "parts", "netlist", "placement", "found",
+          "component_scale", "crossing", "look", "text", "labels", "annotations")
 
 #: Written one per line rather than one field per line.
 _BY_ROW = ("parts", "netlist", "annotations")
@@ -523,6 +526,13 @@ def write_schematic(path, data: dict) -> None:
 
 # --- drawing from one -------------------------------------------------------
 
+class Loaded:
+    """What a file held, given to ``Diagram`` in place of the file."""
+
+    def __init__(self, data: dict) -> None:
+        self.data = data
+
+
 def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
     """Draw a schematic: the circuit, or the placement behind it.
 
@@ -544,16 +554,8 @@ def draw_schematic(source, path=None, *, sketch: bool = False, **kw):
     """
     from .diagram import Diagram
 
-    parts = load_schematic(source)
-    figure = Diagram(parts["netlist"], parts["placement"],
-                     title=parts.get("title"),
-                     labels=parts.get("labels"),
-                     annotations=parts.get("annotations", ()),
-                     text=parts.get("text"),
-                     component_scale=parts.get("component_scale", 1.0),
-                     parts=parts.get("parts"),
-                     crossing=parts.get("crossing", "plain"),
-                     look=parts.get("look", "color"))
+    loaded = load_schematic(source)
+    figure = Diagram(loaded["netlist"], Loaded(loaded))
     if path is not None:
         if sketch:
             figure.sketch(path, **kw)
