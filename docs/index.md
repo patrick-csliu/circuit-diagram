@@ -47,7 +47,7 @@ It is [on PyPI](https://pypi.org/project/circuit-diagram/), and the code is
 ## What it will not do for you
 
 It works out where to put things as long as every part has two pins and the
-wires need not cross. For an op-amp, a two-way switch, a three-pin part, or wires
+wires need not cross. For an op-amp, a two-way switch, a part with more pins, or wires
 that cross, you say where things go: see [Placing parts](placement.md).
 
 ## Where to look

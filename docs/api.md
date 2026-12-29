@@ -592,10 +592,10 @@ Part(name, pins, path=None, solid=None, width=10, height=10,
 | argument | meaning |
 |---|---|
 | `name` | the type's name in a netlist row |
-| `pins` | `{name: (x, y)}`: one to three, in the row's order, each where its wire touches the edge of the page |
+| `pins` | `{name: (x, y)}`, in the row's order, each where its wire touches the edge of the page. Two opposite each other belong in the middle of the left and the right edge |
 | `path`, `solid` | SVG path data, drawn as lines and filled in; at least one |
 | `width`, `height` | the page, in drawing units: ten are one grid unit |
-| `like` | `"gnd"` or `"supply"` for one pin, `"V"` for two |
+| `like` | `"gnd"` or `"supply"` for one pin, `"V"` for two opposite each other |
 | `color` | a colour, as in [`TextStyle`](#textstyle); black if left out |
 | `replace` | `True` to take over a built-in type's shape |
 | `upright` | path data that stays level however the part is turned, such as a letter: one mark, or a list of them. `{"solid": ...}` is a filled one |
@@ -615,7 +615,8 @@ Raises `PartError`, naming the rule that is broken.
 At(at, *, facing='right', flip=False, **wires)
 ```
 
-Places a three-pin part. `at` is the middle of its drawing; each pin's name is a
+Places a part of your own with three or more pins, or with two that are not
+opposite each other. `at` is the middle of its drawing; each pin's name is a
 keyword, for the point that pin's wire runs to. `facing` is `'right'`, `'left'`,
 `'up'` or `'down'`: where the drawing's right-hand side points. Its top stays at the
 top, or goes to the left when it faces up or down, unless `flip` swaps it with the

@@ -1,6 +1,7 @@
-"""Placing a three-pin part of the user's own.
+"""Placing a part of the user's own that has no two ends to lie between.
 
-Three pins do not fit on a segment's two ends, so such a part is placed as an
+Three pins do not fit on a segment's two ends, and neither do two on one side, as
+a speaker's are. Such a part is placed as an
 op-amp or a two-way switch is: by where the symbol goes and, for each pin, **the
 point that pin's wire runs to**::
 
@@ -33,7 +34,7 @@ _SIDES = {(1, 0): "right", (-1, 0): "left", (0, -1): "above", (0, 1): "below"}
 
 
 class At:
-    """Where a three-pin part sits, and where each of its wires runs to.
+    """Where a part of the user's own sits, and where each of its wires runs to.
 
     ``at`` is the middle of its drawing. The part's own pin names are keywords,
     each the point that pin's wire ends at. ``facing`` is where the drawing's
@@ -155,8 +156,12 @@ class At:
         """The side to put a label on: one no wire leaves by, beside the symbol
         rather than over it where there is a choice."""
         taken = {_SIDES[self.way(pin)] for pin in self.part.pins}
-        return next(s for s in ("right", "left", "above", "below")
-                    if s not in taken)
+        sides = ("right", "left", "above", "below")
+        free = next((s for s in sides if s not in taken), None)
+        if free is not None:
+            return free
+        ways = [_SIDES[self.way(pin)] for pin in self.part.pins]
+        return min(sides, key=ways.count)       # a chip with pins all round
 
     def leads(self, name: str, connected: tuple[str, ...]
               ) -> dict[str, tuple[Point, Point]]:
@@ -204,15 +209,15 @@ def _bound(name: str, spec: At, circuit) -> At:
     comp = circuit.components.get(name)
     if comp is None:
         raise PlacementError(
-            f"{name}: At(...) places a three-pin part, but {name!r} is not in "
-            f"the netlist")
+            f"{name}: At(...) places a part, but {name!r} is not in the netlist")
     part = comp.type.art
-    if part is None or len(part.pins) != 3:
+    if part is None or not part.placed_by_at:
         how = {"opamp": "an OpAmp(...)", "switch": "a Switch(...)"}.get(
             comp.type.name, "a point, as '(3,3)'" if len(comp.type.pins) == 1
             else "a segment, as '(0,0)-(3,0)'")
         raise PlacementError(
-            f"{name}: At(...) places a three-pin part of your own. A "
+            f"{name}: At(...) places a part of your own that has more than two "
+            f"pins, or two that are not opposite each other. A "
             f"{comp.type.name} is placed by {how}")
     unknown = [pin for pin in spec.wires if pin not in part.pins]
     if unknown:

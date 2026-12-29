@@ -240,10 +240,13 @@ class Voltage:
         placement = _placement_of(self.component, placements, "voltage")
         comp = circuit.components.get(self.component)
         if placement.spec is not None:
-            raise ValueError(
-                f"{self.component} has {len(comp.connected_pins)} pins, so a "
-                f"voltage across it does not say between which two. Put a port "
-                f"between the two nodes, and mark that")
+            count = len(comp.connected_pins)
+            why = (f"has {count} pins, so a voltage across it does not say "
+                   f"between which two" if count > 2 else
+                   "has its two pins not opposite each other, so there is no line "
+                   "to put the + and the - along")
+            raise ValueError(f"{self.component} {why}. Put a port between the two "
+                             f"nodes, and mark that")
         second = _pin(comp, self.plus, "voltage plus", self.component) == 1
         side = beside(self.component, placement, self.side, {})
         style = _style_of(self, text)
@@ -456,8 +459,11 @@ class Current:
                         f"{self.segment} it is {self.spot!r}, into the part, or "
                         f"left out, away from it")
                 away = "n" if into == "p" else "p"
+                # Through a part with two pins it runs from first to second.
+                inward = self.toward is not None or (
+                    len(pins) == 2 and self.spot == comp.connected_pins[0])
                 return replace(self, segment=name, spot=None,
-                               toward=into if self.toward else away)
+                               toward=into if inward else away)
         raise ValueError(f"no wire ends at {self.segment}.{self.spot}, so there "
                          f"is nowhere to draw its current")
 

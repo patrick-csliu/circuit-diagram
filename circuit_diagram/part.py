@@ -45,7 +45,6 @@ NEAR = 0.1
 LIKE = {
     1: {"gnd": "ground", "supply": "supply"},
     2: {"V": "source"},
-    3: {},
 }
 
 #: Built-in types whose shape a part may take over with ``replace=True``.
@@ -62,7 +61,7 @@ _FIXED = {
     "wire": "it is only a line",
 }
 
-#: Names ``At(...)`` takes itself, so that a three-pin part's pins cannot.
+#: Names ``At(...)`` takes itself, so that the pins of a part it places cannot.
 RESERVED_PINS = ("at", "facing", "flip")
 
 #: The way a pin's wire leaves, by the edge it is on.
@@ -78,7 +77,10 @@ class Part:
     """A component type of the user's own.
 
     ``pins`` maps each pin's name to the point on the page where its wire
-    touches, in the order the netlist row lists them. ``path`` is drawn as
+    touches, in the order the netlist row lists them. A part whose two pins are
+    opposite each other, in the middle of the left and the right edge, lies
+    along its wire and is placed by a segment; one with other pins, or more of
+    them, is placed by an :class:`~circuit_diagram.At`. ``path`` is drawn as
     lines and ``solid`` is filled in; both are SVG path data. The page is
     ``width`` by ``height``, 10 by 10 unless given.
 
@@ -240,33 +242,59 @@ class Part:
             except (TypeError, ValueError):
                 self._fail(f"pin {pin!r} needs the point its wire touches, as "
                            f"(0, 5), not {at!r}")
-        if not 1 <= len(pins) <= 3:
-            self._fail(f"a part has 1, 2 or 3 pins, not {len(pins)}")
-        if len(pins) == 3:
-            for pin in pins:
-                if pin in RESERVED_PINS or keyword.iskeyword(pin):
-                    self._fail(f"a three-pin part cannot call a pin {pin!r}: it "
-                               f"is placed as At('(x,y)', {pin}=...), where "
-                               f"that word is taken")
+        if not pins:
+            self._fail("a part has at least one pin")
         object.__setattr__(self, "pins", pins)
         for pin in pins:
             self.edge(pin)
-        if len(pins) == 2:
-            for (pin, at), x, side in zip(pins.items(), (0.0, self.width),
-                                          ("left", "right")):
-                want = (x, self.height / 2)
-                if max(abs(at[0] - want[0]), abs(at[1] - want[1])) > 1e-6:
-                    self._fail(f"pin {pin!r} is at {_pt(at)}. A two-pin part "
-                               f"has its first pin in the middle of the left "
-                               f"edge and its second in the middle of the "
-                               f"right: here {pin!r} belongs at {_pt(want)}, "
-                               f"on the {side}")
+        taken: dict = {}
+        for pin, at in pins.items():
+            if at in taken:
+                self._fail(f"pins {taken[at]!r} and {pin!r} are both at "
+                           f"{_pt(at)}")
+            taken[at] = pin
+        if len(pins) == 2 and self.placed_by_at:
+            on = {self.edge(pin) for pin in pins}
+            if on in ({"left", "right"}, {"top", "bottom"}):
+                first, second = pins
+                self._fail(f"pins {first!r} and {second!r} are opposite each "
+                           f"other, so this part lies along its wire. Draw it "
+                           f"lying flat: {first!r} belongs at "
+                           f"{_pt((0, self.height / 2))}, the middle of the left "
+                           f"edge, and {second!r} at "
+                           f"{_pt((self.width, self.height / 2))}, the middle of "
+                           f"the right")
+        if self.placed_by_at:
+            for pin in pins:
+                if pin in RESERVED_PINS or keyword.iskeyword(pin):
+                    self._fail(f"a part that is placed by At(...) cannot call a "
+                               f"pin {pin!r}: it would be written "
+                               f"At('(x,y)', {pin}=...), where that word is taken")
+        if self.replace and self.placed_by_at and len(pins) == 2:
+            self._fail(f"replacing {self.name!r} keeps its first pin in the "
+                       f"middle of the left edge, at {_pt((0, self.height / 2))}, "
+                       f"and its second in the middle of the right, at "
+                       f"{_pt((self.width, self.height / 2))}")
         if self.replace:
             ours = TYPES[self.name].pins
             if tuple(pins) != ours:
                 self._fail(f"replacing {self.name!r} keeps its pins, which are "
                            f"{', '.join(ours)} in that order, not "
                            f"{', '.join(pins)}")
+
+    @property
+    def placed_by_at(self) -> bool:
+        """Is it placed by an ``At``, having no two ends to lay along a segment?
+
+        One pin hangs from a point. Two that are opposite each other, in the
+        middle of the left and the right edge, are the ends of a segment.
+        """
+        if len(self.pins) == 1:
+            return False
+        ends = ((0.0, self.height / 2), (self.width, self.height / 2))
+        return len(self.pins) != 2 or any(
+            max(abs(at[0] - x), abs(at[1] - y)) > 1e-6
+            for at, (x, y) in zip(self.pins.values(), ends))
 
     def edge(self, pin: str) -> str:
         """The edge of the page a pin is on, which is the way its wire leaves."""
@@ -292,13 +320,14 @@ class Part:
         if self.replace:
             self._fail(f"replacing {self.name!r} keeps what it does, so like= "
                        f"cannot be given as well")
-        allowed = LIKE[len(self.pins)]
+        allowed = {} if self.placed_by_at else LIKE[len(self.pins)]
         if self.like not in allowed:
             count = len(self.pins)
             choice = (f"can be like {' or '.join(map(repr, allowed))}" if allowed
                       else "has no like= to choose")
-            self._fail(f"like={self.like!r}: a part with {count} "
-                       f"pin{'s' * (count > 1)} {choice}")
+            what = ("a part that is placed by At(...)" if self.placed_by_at else
+                    f"a part with {count} pin{'s' * (count > 1)}")
+            self._fail(f"like={self.like!r}: {what} {choice}")
 
     def _check_color(self) -> None:
         from .text import check_color
@@ -433,7 +462,7 @@ class Part:
                 for run in outline.lines(lines) + outline.lines(solids)
                 for _, y in map(self._level(middle, quarter), run))])
         stops = hang = None
-        if len(self.pins) == 2:
+        if len(self.pins) == 2 and not self.placed_by_at:
             stops = tuple(self.reach / 2 + (STROKE / 2 if self._flat(pin) else 0)
                           for pin in self.pins)
         elif len(self.pins) == 1:
@@ -443,7 +472,7 @@ class Part:
             name=self.name, pins=tuple(self.pins),
             color=self.color or (ours.color if ours else BLACK),
             behaviour=(ours.behaviour if ours else
-                       LIKE[len(self.pins)].get(self.like, "plain")),
+                       LIKE.get(len(self.pins), {}).get(self.like, "plain")),
             stops=stops, across=across, body=self.reach, hang=hang, art=self)
 
     def _level(self, middle, angle: float, put=lambda p: p):
@@ -505,7 +534,7 @@ class Part:
         return x0 - ink, y0 - ink, x1 + ink, y1 + ink
 
     def draw_at(self, comp, placement) -> list:
-        """A three-pin symbol where its ``At`` puts it. Every wire reaching it is
+        """The symbol where its ``At`` puts it. Every wire reaching it is
         one of its own, so this draws no leads."""
         over = -1 if placement.spec.mirrored else 1
         return self._body(comp.type.color, lambda p: (p[0], over * p[1]),

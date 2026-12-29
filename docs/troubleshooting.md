@@ -80,7 +80,7 @@ netlist says.
 | the message says | what to do |
 |---|---|
 | `cannot be drawn without a crossing` | place every part yourself; wires may cross there |
-| `has 3 connected pins` | an op-amp, a two-way switch or a three-pin part: [place every part](components.md#opamp) |
+| `has 3 connected pins` | an op-amp, a two-way switch or a part with more pins: [place every part](components.md#opamp) |
 | `no drawing was found that keeps all of this` | you asked for more than fits: leave one of the parts out of the placement |
 | `are given the same place` | move one of the two |
 | `both pins are on the same net` | the part is shorted: check its two nodes |

@@ -169,7 +169,7 @@ An op-amp and a two-way switch have more pins, and these are their names:
 <!-- concept: pins -->
 
 How those two are placed is on the [Components](components.md#opamp) page, and
-[a part of your own](parts.md) with three pins is placed the same way.
+[a part of your own](parts.md) with more pins is placed the same way.
 
 ## See the coordinates
 

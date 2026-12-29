@@ -509,7 +509,8 @@ def template(file, pins: int = 2, width: float = SIZE,
              height: float = SIZE) -> Path:
     """See :meth:`Part.template`."""
     if pins not in _STARTERS:
-        raise PartError(f"a part has 1, 2 or 3 pins, not {pins!r}")
+        raise PartError(f"a starter file has 1, 2 or 3 pins, not {pins!r}. Add "
+                        f"more to it as circles named pin4-..., pin5-...")
     if not (width > 0 and height > 0):
         raise PartError("a part's width and height are numbers above zero")
     path = Path(file)

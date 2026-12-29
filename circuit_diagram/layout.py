@@ -618,8 +618,15 @@ def _settle(text: PlacedText, placement: Placement, side: str,
     if not around.blocks(text):
         return text
     ux, uy = math.cos(placement.angle), math.sin(placement.angle)
+    room = placement.length / 2.0
+    if placement.spec is not None:
+        # A part with pins on several sides has no line to slide along: its
+        # label goes along the side it is on, past the wire that leaves there.
+        ux, uy = (0.0, 1.0) if side in ("left", "right") else (1.0, 0.0)
+        x0, y0, x1, y1 = text.bounds()
+        room = max(room, (y1 - y0 if uy else x1 - x0) / 2.0 + _OUT_LIMIT / 2.0)
     found: list[tuple[float, PlacedText]] = []
-    slid = _shift_clear(text, ux, uy, placement.length / 2.0, around, True)
+    slid = _shift_clear(text, ux, uy, room, around, True)
     if slid is not None:
         found.append(slid)
     if slid is None or slid[0] > _OUT_COST:

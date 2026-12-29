@@ -232,7 +232,7 @@ through them.
 | `part.py` | `Part`, a component type of the user's own: checks the rules, and turns the shape into a `ComponentType` that carries it as its `art`. The types belong to one `Circuit`; the registry is never changed. |
 | `part_svg.py` | Reads a part from an SVG drawing, writes the starter file, and draws the preview. |
 | `outline.py` | Reads SVG path data into plain segments, and measures them: bounds, distance to a point, whether an edge or a tip meets a wire. |
-| `at.py` | `At`, which places a three-pin part. It is given its part by `bind()`, once the netlist says which one it is. |
+| `at.py` | `At`, which places a part of the user's own that does not lie along a line. It is given its part by `bind()`, once the netlist says which one it is. |
 
 ### 3. Working out geometry
 

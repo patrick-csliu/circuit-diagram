@@ -122,7 +122,7 @@ Drawing from a file is also quick: nothing is worked out again. See
 
 | in the circuit | why |
 |---|---|
-| an op-amp, a two-way switch, or a three-pin part of your own | their wires are placed by you |
+| an op-amp, a two-way switch, or a part of your own that does not lie along a line | their wires are placed by you |
 | a network box | nothing in the netlist says where it goes |
 | wires that must cross | only you can say where: see [Wires that cross](placement.md#wires-that-cross) |
 

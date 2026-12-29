@@ -232,12 +232,14 @@ def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
                 f"b=...), which says where the symbol goes and where each wire "
                 f"runs to")
         if (comp is not None and comp.type.art is not None
-                and len(comp.type.pins) == 3):
+                and comp.type.art.placed_by_at):
             pins = ", ".join(f"{pin}=..." for pin in comp.type.pins)
+            why = (f"{len(comp.type.pins)} pins" if len(comp.type.pins) > 2 else
+                   "two pins that are not opposite each other")
             raise PlacementError(
-                f"{name}: a {comp.type.name} has three pins, so it is not "
-                f"placed along a segment -- write At('(x,y)', {pins}), which "
-                f"says where the middle of it goes and where each wire runs to")
+                f"{name}: a {comp.type.name} has {why}, so it is not placed along "
+                f"a segment -- write At('(x,y)', {pins}), which says where the "
+                f"middle of it goes and where each wire runs to")
         if comp is not None and is_point_type(comp):
             point = parse_point(text, name)
             placements[name] = Placement(name, point, point)

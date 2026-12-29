@@ -77,7 +77,15 @@ def _check_room(comp) -> None:
     """
     from .autoplace import PITCH
 
-    if comp.type.art is None or len(comp.type.pins) > 2:
+    if comp.type.art is None:
+        return
+    if comp.type.art.placed_by_at and len(comp.type.pins) == 2:
+        raise TopologyError(
+            f"{comp.name}: a {comp.type.name} has two pins that are not opposite "
+            f"each other, so automatic placement, which lays every part along a "
+            f"line, cannot place it. Give an explicit placement for this circuit, "
+            f"with an At(...) for {comp.name}.")
+    if len(comp.type.pins) > 2:
         return
     # A one-pin part stands in the cell its net borders, clear of the far side.
     along = PITCH if len(comp.type.pins) == 2 else PITCH - 0.5

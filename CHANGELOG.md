@@ -20,6 +20,8 @@ New, and stricter:
 
 - **`Voltage` picks its side**, the one the part's own label leaves free. Left out
   it used to be `'left'`, which is an error on a flat part.
+- **Parts of your own may have any shape**: more than three pins, as a chip has, or
+  two on one side, as a speaker has. They are placed with `At(...)`.
 - **A part's own pin names** work in marks: `Voltage('D1', 'v', plus='k')`. On a
   part with three or more pins, `Current('Q1', 'i', spot='c')` names the pin.
 - **A side that does not fit** is an error for every label. `'left'` of a flat part

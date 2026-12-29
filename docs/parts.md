@@ -144,8 +144,8 @@ where the wire touches**, and the edge it is on is the way the wire leaves.
 | pins | where they go | placed by |
 |---|---|---|
 | 1 | on any edge | a point: `'P1': '(3,0)'` |
-| 2 | first in the middle of the left edge, second in the middle of the right | a segment: `'D1': '(0,0)-(3,0)'` |
-| 3 | on any edges | an [`At`](#three-pins) |
+| 2, opposite each other | first in the middle of the left edge, second in the middle of the right | a segment: `'D1': '(0,0)-(3,0)'` |
+| 2 otherwise, or more | on any edges | an [`At`](#more-pins-or-two-on-one-side) |
 
 **Which way round.** Draw a two-pin part lying flat, pointing from its first pin to
 its second. The placement turns it. A part with something on one side only, such
@@ -214,15 +214,15 @@ one that would stick out when the part is stood on end is refused.
 |---|---|
 | the shape stays on its page | `the shape runs from (0,5) to (14,5), off its 10 by 10 page` |
 | a pin is on an edge, not a corner | `pin 'p' is at (3,4), which is not on an edge` |
-| two pins sit in the middle of the left and right edges | `here 'p' belongs at (0,5)` |
+| two pins on opposite edges sit in the middle of the left and the right one | `'p' belongs at (0,5)` |
 | an upright mark fits the page, on end as well | `the upright mark does not fit its 10 by 4 page when the part is stood on end` |
 | the shape touches every pin | `the shape does not touch pin 'p' at (0,5)` |
-| 1 to 3 pins, counted from 1 | `the pins are numbered 1, 3` |
+| pins are counted from 1 | `the pins are numbered 1, 3` |
 | the name is not one of ours | `'R' is a built-in type` |
 | a pin's name is a plain word | `a pin's name is a plain word` |
 
 A name starts with a letter and holds letters, digits, `_` and `-`. It may not
-differ from ours only in its capitals. A three-pin part cannot call a pin `at`,
+differ from ours only in its capitals. A part that is placed by an `At` cannot call a pin `at`,
 `facing`, `flip`, or a Python word such as `in`.
 
 **What is not yours to set**: line thickness, rounded corners, the black wires,
@@ -292,10 +292,10 @@ These can be replaced: `R`, `C`, `Cpol`, `D`, `V`, `I`, `v`, `i`, `xbox`, `amp`,
 The others do something a shape alone cannot, and the error says what. In a file,
 write `data-replace="true"`.
 
-## Three pins
+## More pins, or two on one side
 
-Three pins do not fit on a segment, so a three-pin part is placed by an `At`: where
-the middle of it goes, and the point each pin's wire runs to.
+A part whose wires do not run straight through it has no two ends to place. An `At`
+places it: where its middle goes, and the point each pin's wire runs to.
 
 ```xml npn.svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
@@ -371,8 +371,59 @@ draw(netlist, placement, "amplifier.svg", parts=[Part.load("npn.svg")],
      labels={'V1': 'left'})
 ```
 
-A figure with a three-pin part has to be placed in full. Automatic placement works
-with parts that join two points.
+A part with **both pins on one side** is placed the same way:
+
+```python draw
+from circuit_diagram import At, Part, draw
+
+speaker = Part('speaker', pins={'p': (0, 3), 'n': (0, 7)},
+               path="M 0,3 H 3  M 0,7 H 3  M 3,1 H 6 V 9 H 3 Z "
+                    "M 6,3 L 10,0 V 10 L 6,7")
+
+draw([
+    ('V',       'V1',  ('a', '0'), 'V_s'),
+    ('R',       'R1',  ('a', 'b'), 'R_1'),
+    ('speaker', 'LS1', ('b', '0'), 'LS'),
+], {
+    'V1':  '(0,0)-(0,3)',
+    'R1':  '(0,0)-(3,0)',
+    'LS1': At('(4.5,1.5)', p='(3,0)', n='(3,3)'),
+    'W1':  '(0,3)-(3,3)',
+}, "speaker.svg", parts=[speaker], labels={'V1': 'left'})
+```
+
+And so is **a chip**, with as many pins as it has:
+
+```python draw
+from circuit_diagram import At, Part, draw
+
+timer = Part('timer', width=20, height=24, path='M 0,0 H 20 V 24 H 0 Z', pins={
+    'trig': (0, 4), 'thr': (0, 12), 'dis': (0, 20),
+    'out': (20, 12), 'vcc': (10, 0), 'gnd': (10, 24)})
+
+draw([
+    ('timer', 'U1', ('t', 't', 'd', 'o', 'v', '0'), r'\mathrm{NE555}'),
+    ('V',     'V1', ('v', '0'), 'V_{CC}'),
+    ('R',     'R1', ('v', 'd'), 'R_1'),
+    ('R',     'R2', ('d', 't'), 'R_2'),
+    ('C',     'C1', ('t', '0'), 'C_1'),
+    ('R',     'RL', ('o', '0'), 'R_L'),
+], {
+    'U1': At('(8,4)', trig='(5,U1.trig)', thr='(5,U1.thr)', dis='(3,U1.dis)',
+             out='(11,U1.out)', vcc='(8,0)', gnd='(8,9)'),
+    'V1': '(0,0)-(0,9)', 'R1': '(3,0)-(3,U1.dis)', 'R2': '(3,6)-(5,6)',
+    'C1': '(5,6)-(5,9)', 'RL': '(11,U1.out)-(11,9)',
+    'W1': '(0,0)-(8,0)', 'W2': '(0,9)-(11,9)', 'W3': '(3,U1.dis)-(3,6)',
+    'W4': '(5,U1.trig)-(5,6)',
+}, "timer.svg", parts=[timer], labels={'V1': 'left'})
+```
+
+The drawing is yours: to see the pins' names inside it, draw them as
+[upright marks](#a-letter-or-a-sign-that-stays-level).
+
+A figure with such a part has to be placed in full. Automatic placement works with
+parts that lie along a line. A `Voltage` needs a line too: put a `port` between two
+nodes and mark that.
 
 ## Drawing it in a program
 
