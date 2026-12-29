@@ -123,8 +123,12 @@ and not only a bar. Better is one sum, in grid points, and the lowest wins:
 | a part lying in the ground wire, or in a supply's | 10 |
 | the output not at the right border | 3 |
 | the source not at the left border | 2 |
-| a part that runs against the way the circuit is read | 1 |
-| a coil not facing its partner in the next circuit | 1 |
+| a part that runs against the way the circuit is read, to the left | 1 |
+| the same, up | 0.5 |
+| a coil not facing its partner in the next circuit | 1, and 20 for a transformer's |
+
+Of drawings that cost the same, the one is taken where parts run straight on into
+one another, down or across: it is what makes a bridge look like one.
 
 The first two are the engine's, which knows only geometry. The others are wishes:
 `reading.py` finds where a circuit starts and ends and what it stands on, and
@@ -134,7 +138,7 @@ another way. Only the ground along the bottom is fixed.
 
 The prices were set against `figures/book.py`, where a person laid out each
 circuit: of all pairs of parts, the share in the book's left-to-right order went
-from 58% to 91%, and of parts that stand or lie as in the book from 78% to 85%.
+from 58% to 90%, and of parts that stand or lie as in the book from 78% to 87%.
 To change one, measure that again rather than looking at a single figure. Like
 the rest, the search is a count of steps and not a clock: a netlist always draws
 the same figure.
@@ -234,6 +238,7 @@ through them.
 
 | module | what it does |
 |---|---|
+| `series.py` | `save_series`: several figures on sheets of one size. |
 | `reading.py` | How a circuit is read: its common wire, its start and its end, and what it is worth to draw each part that way. |
 | `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, with the wishes of `reading.py` — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, puts an output at the ends of its wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |

@@ -159,6 +159,19 @@ component that is not there.
 
 ---
 
+### `save_series`
+
+```python
+save_series(figures: dict, *, scale=None, background="#ffffff", validate=True,
+            grid=False) -> None
+```
+
+Writes several figures on sheets of one size: the smallest that holds them all,
+with `(0,0)` in the same place on each. `figures` maps a file name to its
+`Diagram`. The other arguments are `svg()`'s, for every figure. Nothing is written
+unless all of them can be drawn. See
+[settings.md](settings.md#a-series-of-one-size).
+
 ## Schematic files
 
 A schematic is a circuit *and* its geometry in one JSON file. Format and

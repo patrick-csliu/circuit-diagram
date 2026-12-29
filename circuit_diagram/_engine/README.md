@@ -52,6 +52,12 @@ upstream algorithm exactly, and any difference in behaviour is in our adapter.
   right, the search looks at every number of rows, and it begins from the nodes
   laid in order above the bottom one. A loop is no longer tried on a single row.
   Without wishes nothing is drawn differently.
+- **2026-12-29, second** — wishes again. Of drawings that cost the same, the one
+  where components run straight on into one another more is taken, and a
+  component that fits in two places goes where it does. Two starts of different
+  shapes, a row less tried before a column less, and more tries on the last
+  shape. The search itself is a third quicker. Without wishes nothing is drawn
+  differently.
 
 ## Re-sync
 

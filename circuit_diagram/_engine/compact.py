@@ -113,6 +113,15 @@ STEP, FINE_STEP = 1, 0.5
 #: on 36 circuits, more of the last two costs twice the time and helps one.
 WISH_PATIENCE, WISH_FRESH, WISH_STARTS = 2, 1, 2
 
+#: And at the end this many more fresh starts, on the shape of the best drawing:
+#: that is most likely right by then, and what is on it may not be.
+WISH_LAST = 6
+
+#: Of drawings that cost the same, the one where components run straight on into
+#: one another more is taken. Across, the way a drawing is read, counts for more
+#: than down.
+ACROSS, DOWN = 3, 2
+
 #: What one missing contact, missed pin or point of the bottom node off its row
 #: costs, against a bend and against a point of wire.
 WRONG, BEND, POINT = 10.0, 0.4, 0.1
@@ -251,10 +260,16 @@ class _State:
                  asks=None, wishes=None, weight=1):
         self.asks = asks
         self.wishes, self.weight = wishes, weight
-        self.wished = wishes.pairs if wishes else ()
-        self.ways = {pair: [0] * 4 for pair in self.wished}
-        self.prices = dict.fromkeys(self.wished, 0)
+        # What is counted for a pair of nodes u < v is at u * n + v.
+        self.pairs = [None] * (n * n)
+        self.ways, self.prices = [None] * (n * n), [0] * (n * n)
+        for u, v in (wishes.pairs if wishes else ()):
+            self.pairs[u * n + v], self.ways[u * n + v] = (u, v), [0] * 4
         self.price = 0                      # of the ways components stand
+        #: Points where one component runs straight on into the next, and what
+        #: they count for together. Only a right drawing is asked, so it is
+        #: kept from `follow` on.
+        self.through, self.straight = None, 0
         self.watched = asks.pairs if asks else ()
         self.spots, self._unasked = {}, None
         self.n, self.width, self.height = n, width, height
@@ -274,7 +289,10 @@ class _State:
         self.need = need                    # (u, v), u < v  ->  components
         self.owner = [-1] * self.count
         self.size = [0] * n
-        self.touch = Counter()              # (u, v)  ->  grid edges between
+        self.wanted = [0] * (n * n)
+        for (u, v), k in need.items():
+            self.wanted[u * n + v] = k
+        self.touch = [0] * (n * n)          # grid edges between two nodes
         self.missing = sum(need.values())
         self.points = 0
         self.bottom = -1 if cons.bottom is None else cons.bottom
@@ -296,28 +314,18 @@ class _State:
         a = self.owner[i]
         if a == b:
             return
-        owner, touch, need = self.owner, self.touch, self.need
-        x, bottom_row = i % self.width, i >= self.count - self.width
+        owner, touch, wanted, n = self.owner, self.touch, self.wanted, self.n
+        width, all_ways = self.width, self.ways
+        x, bottom_row = i % width, i >= self.count - width
         edge = ((self.border or self.longing)
-                and (x == 0 or x == self.width - 1))
-        changed = set()
+                and (x == 0 or x == width - 1))
+        changed = []
         for j in self.near[i]:
             c = owner[j]
             if c < 0:
                 continue
-            stands = edge and (j - i == self.width or i - j == self.width)
-            if self.wished:
-                over, tall = i < j, abs(j - i) == self.width
-                for node, step in ((a, -1), (b, 1)):
-                    if node < 0 or c == node:
-                        continue
-                    pair = (node, c) if node < c else (c, node)
-                    there = self.ways.get(pair)
-                    if there is not None:
-                        ahead = over == (node < c)
-                        there[(OVER if ahead else UNDER) if tall else
-                              (BEFORE if ahead else AFTER)] += step
-                        changed.add(pair)
+            tall = j - i == width or i - j == width
+            stands = edge and tall
             if self.watched:
                 for node, step in ((a, -1), (b, 1)):
                     if node >= 0 and c != node and (
@@ -330,25 +338,38 @@ class _State:
                         here[at] += step
                         self._unasked = None
             if a >= 0 and c != a:
-                key = (a, c) if a < c else (c, a)
+                key = a * n + c if a < c else c * n + a
                 had = touch[key]
                 touch[key] = had - 1
-                if had <= need.get(key, 0):
+                if had <= wanted[key]:
                     self.missing += 1
                 if stands:
-                    self.upright[x, key] -= 1
+                    self.upright[x, (a, c) if a < c else (c, a)] -= 1
+                there = all_ways[key]
+                if there is not None:
+                    ahead = (i < j) == (a < c)
+                    there[(OVER if ahead else UNDER) if tall else
+                          (BEFORE if ahead else AFTER)] -= 1
+                    changed.append(key)
             if b >= 0 and c != b:
-                key = (b, c) if b < c else (c, b)
+                key = b * n + c if b < c else c * n + b
                 had = touch[key]
                 touch[key] = had + 1
-                if had < need.get(key, 0):
+                if had < wanted[key]:
                     self.missing -= 1
                 if stands:
-                    self.upright[x, key] += 1
-        for pair in changed:
-            now = self.wishes.settle(pair, self.ways[pair])[0]
-            self.price += now - self.prices[pair]
-            self.prices[pair] = now
+                    self.upright[x, (b, c) if b < c else (c, b)] += 1
+                there = all_ways[key]
+                if there is not None:
+                    ahead = (i < j) == (b < c)
+                    there[(OVER if ahead else UNDER) if tall else
+                          (BEFORE if ahead else AFTER)] += 1
+                    changed.append(key)
+        for key in changed:
+            now = self.wishes.price(self.pairs[key], all_ways[key])
+            if now != self.prices[key]:
+                self.price += now - self.prices[key]
+                self.prices[key] = now
         for node, step in ((a, -1), (b, 1)):
             if node < 0:
                 continue
@@ -376,6 +397,31 @@ class _State:
             if now != bent[k]:
                 self.bends += now - bent[k]
                 bent[k] = now
+        if self.through is not None:
+            for k in (i, *self.near[i]):
+                now = self._through(k)
+                self.straight += now - self.through[k]
+                self.through[k] = now
+
+    def _through(self, k):
+        """What point k counts for one component running on into another."""
+        owner, wanted, n = self.owner, self.wanted, self.n
+        c, much = owner[k], 0
+        if c >= 0:
+            for line, worth in ((self.beside[k], ACROSS), (self.over[k], DOWN)):
+                if len(line) == 2:
+                    p, q = owner[line[0]], owner[line[1]]
+                    if (p >= 0 and q >= 0 and p != c and q != c
+                            and wanted[p * n + c if p < c else c * n + p]
+                            and wanted[q * n + c if q < c else c * n + q]):
+                        much += worth
+        return much
+
+    def follow(self):
+        """From now on keep count of what runs straight on, for `plain`."""
+        if self.wishes and self.through is None:
+            self.through = [self._through(k) for k in range(self.count)]
+            self.straight = sum(self.through)
 
     def can_lose(self, i):
         """May the owner of point i give it up and stay in one piece?"""
@@ -434,8 +480,9 @@ class _State:
                                 if self.upright[where] <= 0)
 
     def plain(self):
-        """How well a right drawing reads: bends and wishes, then wire."""
-        return self.bends + self.unwished(), self.points
+        """How well a right drawing reads: bends and wishes, then how much of
+        it runs straight on, then wire."""
+        return self.bends + self.unwished(), -self.straight, self.points
 
     def cost(self):
         return (WRONG * self.wrong() + BEND * (self.bends + self.unwished())
@@ -479,6 +526,7 @@ def _anneal(state, moves, rng):
 def _polish(state, moves, rng):
     """Go on searching a right drawing for one with fewer bends and less wire,
     on the same grid. Ends on the best right drawing it passed through."""
+    state.follow()
     best, keep = state.plain(), list(state.owner)
     cost = state.cost()
     count, owner, near = state.count, state.owner, state.near
@@ -772,13 +820,14 @@ def _targets(width, height, cost, failed, symmetric, fits, weight=1, within=None
     near = [(width - 1, height), (width, height - 1),
             (height - 1, width), (height, width - 1)]
     if step != STEP:
-        # One row or column less is the likeliest to work out. But the best
+        # One row or column less is the likeliest to work out, and of the two
+        # the one that saves more is tried first. But the best
         # shape may be far from this one, a long row where the drawing is a
         # tower. So then every number of rows gets its turn, first with the
         # width that leaves about as much for bends and wishes as is spent now.
         less = near[:2]
         spent = cost - room(width, height)
-        return sorted(out, key=lambda s: (s not in less,
+        return sorted(out, key=lambda s: (s not in less, room(*s) if s in less else
                                           abs(cost - step - room(*s) - spent),
                                           s[1], s[0]))
     return sorted(out, key=lambda s: (s not in near, -s[0] * s[1],
@@ -884,17 +933,34 @@ def _bends(rows):
     return bends
 
 
+def _straight(rows, need):
+    """How much of a drawing runs straight on: the points of a node with a
+    component on either side of it, across or down."""
+    width, height = len(rows[0]), len(rows)
+
+    def meets(v, x, y):
+        w = rows[y][x]
+        return w >= 0 and w != v and (min(v, w), max(v, w)) in need
+
+    return sum(ACROSS * (0 < x < width - 1
+                         and meets(v, x - 1, y) and meets(v, x + 1, y))
+               + DOWN * (0 < y < height - 1
+                         and meets(v, x, y - 1) and meets(v, x, y + 1))
+               for y, row in enumerate(rows) for x, v in enumerate(row) if v >= 0)
+
+
 def _fill(n, need, cons, border, rows, width, height, per_point, fresh_starts,
           rng, allow=None, turn=False, asks=None, wishes=None, weight=1):
     """A right drawing on a width x height grid whose bends and wishes cost at
-    most `allow`, or None. One that is found is then polished: fewer bends, less wire. `turn`
+    most `allow`, or None. Without `rows` it is searched for from scratch. One that is found is then polished: fewer bends, less wire. `turn`
     says the drawing may also be started from on its side."""
     moves = per_point * width * height
     sources = [rows]
-    if turn and len(rows) != len(rows[0]):
+    if turn and rows and len(rows) != len(rows[0]):
         sources.append([list(col) for col in zip(*rows)])      # and on its side
 
-    grids = [grid for source in sources for grid in _starts(source, width, height)]
+    grids = [grid for source in sources if source
+             for grid in _starts(source, width, height)]
     if wishes:
         first = next((v for side, pair, _price, _eid in wishes.borders
                       if side == "left" for v in pair if v != cons.bottom), 0)
@@ -1023,8 +1089,28 @@ def _drawing(n, edges, cons, rows, sides=None, asks=None, wishes=None):
 
 def _grant(wishes, rows, free, placed):
     """Put each component where its wish has it, into `placed`, and take that
-    grid edge from `free`. First those wished onto a border, the dearest first."""
-    column = {"left": 0, "right": len(rows[0]) - 1}
+    grid edge from `free`. First those wished onto a border, the dearest first.
+
+    Two nodes often touch in more places than they have components, and then
+    the same wires can carry a component standing or lying. Of the places that
+    cost least it goes where it runs on into others, at one end or at both;
+    where that is equal it stands, and else to the left."""
+    height, width = len(rows), len(rows[0])
+
+    def owner(x, y):
+        return rows[y][x] if 0 <= x < width and 0 <= y < height else -1
+
+    def runs_on(edge):
+        """At how many of its ends a component there runs on into another."""
+        (x, y), (p, q) = edge
+        on = 0
+        for (a, b), (c, d) in (((x, y), (2 * x - p, 2 * y - q)),
+                               ((p, q), (2 * p - x, 2 * q - y))):
+            v, w = owner(a, b), owner(c, d)
+            on += w >= 0 and w != v and (min(v, w), max(v, w)) in wishes.need
+        return on
+
+    column = {"left": 0, "right": width - 1}
     for side, pair, _price, eid in sorted(wishes.borders,
                                           key=lambda it: -it[2]):
         there = [c for c in _on_border(rows, column[side], pair)
@@ -1032,16 +1118,21 @@ def _grant(wishes, rows, free, placed):
         if there and eid not in placed:
             free[pair].remove(there[0])
             placed[eid] = there[0]
-    for eid, way in sorted(wishes.of(rows)[1].items()):
-        pair = next(p for p, asked in wishes.pairs.items()
-                    if any(e == eid for _w, e in asked))
-        there = [c for c in free.get(pair, ()) if way == (
-            (OVER if rows[c[0][1]][c[0][0]] == pair[0] else UNDER)
-            if c[0][0] == c[1][0] else
-            (BEFORE if rows[c[0][1]][c[0][0]] == pair[0] else AFTER))]
-        if there and eid not in placed:
-            free[pair].remove(there[0])
-            placed[eid] = there[0]
+    for pair, asked in sorted(wishes.pairs.items()):
+        for ways, eid in asked:
+            if eid in placed or not free.get(pair):
+                continue
+
+            def cost(edge):
+                (x, y), (p, _q) = edge
+                ahead = rows[y][x] == pair[0]
+                way = (OVER if ahead else UNDER) if x == p else (
+                    BEFORE if ahead else AFTER)
+                return ways[way], -runs_on(edge), x != p, edge
+
+            best = min(free[pair], key=cost)
+            free[pair].remove(best)
+            placed[eid] = best
 
 
 def _key(cons, rows, report, border=(), weight=1, wishes=None):
@@ -1061,6 +1152,10 @@ def _key(cons, rows, report, border=(), weight=1, wishes=None):
     bends = _bends(rows)
     width, height = len(rows[0]), len(rows)
     cost = wishes.room(width, height) + wishes.of(rows)[0] if wishes else width * height
+    if wishes:
+        return (unmet, int(astray), cost + weight * bends,
+                -_straight(rows, wishes.need), bends,
+                sum(v >= 0 for row in rows for v in row))
     return (unmet, int(astray), cost + weight * bends, bends,
             sum(v >= 0 for row in rows for v in row))
 
@@ -1211,14 +1306,44 @@ def _as_wished(n, edges, cons, candidates, border, pairs, wishes, prefer, level)
             if way not in starts and cost(way)[:2] == (0, 0):
                 starts.append(way)
     starts.sort(key=cost)                       # stable: the construction's order
+    # The best of each number of rows first: a second start of the same shape
+    # ends where the first did.
+    shapes = [len(rows) for rows in starts]
+    starts = [starts[i] for i in sorted(range(len(starts)),
+                                        key=lambda i: (shapes[:i].count(shapes[i]), i))]
     known, best = [], None
+
+    def squeezed(rows):
+        if len(rows) * len(rows[0]) > MAX_POINTS:
+            return rows
+        return _squeeze(n, need, cons, pairs, rows,
+                        "fast" if len(rows) * len(rows[0]) > LARGE else level,
+                        _seed(n, edges), prefer, None, known, wishes)
+
     for rows in starts[:min(STARTS.get(level, 1), WISH_STARTS)]:
-        if len(rows) * len(rows[0]) <= MAX_POINTS:
-            rows = _squeeze(n, need, cons, pairs, rows,
-                            "fast" if len(rows) * len(rows[0]) > LARGE else level,
-                            _seed(n, edges), prefer, None, known, wishes)
+        rows = squeezed(rows)
         if best is None or cost(rows) < cost(best):
             best = rows
+    while best is not None and weight and len(best) * len(best[0]) <= LARGE:
+        width, height = len(best[0]), len(best)
+        now = cost(best)[2]
+        rng = random.Random(int(_seed(n, edges) + now))
+
+        def again(rows, fresh, allow):
+            return _fill(n, need, cons, pairs, rows, width, height,
+                         LEVELS[level][0], fresh, rng, allow, False, None,
+                         wishes, weight)
+
+        left = _allowance(now, wishes.room(width, height), weight, FINE_STEP)
+        found = again(best, WISH_LAST, left) if left >= 0 else None
+        if found:
+            best = squeezed(found)
+            continue
+        # None is cheaper. Of those that cost the same the plainest is taken.
+        tries = [again(None, 1, now - wishes.room(width, height))
+                 for _ in range(WISH_LAST)]
+        best = min([best, *(rows for rows in tries if rows)], key=cost)
+        break
     if best is None:
         return None
     found = drawn(best)

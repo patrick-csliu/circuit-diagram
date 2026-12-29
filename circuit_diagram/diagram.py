@@ -18,7 +18,7 @@ from numbers import Real
 from .layout import Drawing, build
 from .model import Circuit, parse_netlist
 from .place import Placement, parse_placement
-from .render import to_svg
+from .render import page, to_svg
 from .style import SCALE
 from .validate import Issue, raise_for
 
@@ -264,6 +264,17 @@ class Diagram:
         figure, in the coordinates the placement was written in; for the names
         of the wires and pins as well, see :meth:`sketch`.
         """
+        return self._on(None, scale=scale, background=background,
+                        validate=validate, grid=grid)
+
+    def _page(self, grid: bool = False) -> tuple[float, float, float, float]:
+        """The corners of the sheet the figure takes, in drawn units."""
+        self._require_placement()
+        return page(self.circuit, self._drawn()[0], self.build(), grid)
+
+    def _on(self, sheet, *, scale=None, background="#ffffff", validate=True,
+            grid=False) -> str:
+        """:meth:`svg`, on a ``sheet`` that may be larger than it needs."""
         self._require_placement()
         if scale is None:
             scale = SCALE
@@ -279,7 +290,8 @@ class Diagram:
                       title=self.title, validate=False,
                       background=background, label_sides=self.label_sides,
                       annotations=annotations,
-                      grid=self.component_scale if grid else None, **dress)
+                      grid=self.component_scale if grid else None,
+                      sheet=sheet, **dress)
 
     def sketch(self, path=None, **kw) -> str:
         """The layout view: the *placement* you wrote, not what it draws.

@@ -178,13 +178,30 @@ def may_mirror(circuit: Circuit) -> bool:
                    for c in circuit.components.values())
 
 
+def misread(circuit: Circuit, placement: dict, solved: dict) -> int:
+    """How much of ``solved`` is not where a reader looks for it: the start of
+    the circuit at the left border, its end at the right one. A part the
+    placement sends to an edge has its place from there."""
+    from .reading import read
+    from .topology import net_graph
+
+    drawn = spans(circuit, {n: v for n, v in solved.items()
+                            if n in circuit.components})
+    xs = [p.x for ends in drawn.values() for p in ends]
+    reading = read(circuit, net_graph(circuit))
+    sent = set(words(placement).values())
+    return sum(name is not None and name in drawn and name not in sent
+               and any(p.x != edge for p in drawn[name])
+               for name, edge in ((reading.start, min(xs, default=0)),
+                                  (reading.end, max(xs, default=0))))
+
+
 def as_written(circuit: Circuit, placement: dict, solved: dict) -> dict:
     """``solved``, or its mirror image where that is what was written.
 
     Left and right are a free choice to whatever made the drawing, and not to
-    whoever wrote the placement. So the one that keeps more of it is used.
-    Where the placement does not say, the first port, or else the first
-    source, stands on the left, as in a figure with nothing placed.
+    whoever wrote the placement. So the one that keeps more of it is used, and
+    of two that keep as much the one that is :func:`misread` less.
     """
     from .network_layout import _turned
 
@@ -194,12 +211,7 @@ def as_written(circuit: Circuit, placement: dict, solved: dict) -> dict:
 
     def rank(drawing) -> tuple:
         broken, lesser = missed(circuit, placement, drawing)
-        drawn = spans(circuit, {n: v for n, v in drawing.items()
-                                if n in circuit.components})
-        lead = (circuit.behaving("port") or circuit.behaving("source")
-                or [None])[0]
-        at = _middle(drawn[lead.name], 0) if lead is not None else 0.0
-        return len(broken), lesser, at
+        return len(broken), lesser, misread(circuit, placement, drawing)
 
     return other if rank(other) < rank(solved) else solved
 

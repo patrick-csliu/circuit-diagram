@@ -43,6 +43,8 @@ class Wishes:
 
     def __init__(self, wishes, edges):
         by_id = {e.id: e for e in edges}
+        #: The pairs of nodes that have a component between them.
+        self.need = {(min(e.u, e.v), max(e.u, e.v)) for e in edges if e.u != e.v}
         self.pairs, self.borders = {}, []
         self._settled = {}                  # the same few come up all the time
         for wish in wishes:
@@ -80,6 +82,11 @@ class Wishes:
             given[eid] = k
         self._settled[key] = price, given
         return price, given
+
+    def price(self, pair, there):
+        """What `settle` says the components of `pair` cost."""
+        found = self._settled.get((pair, *there))
+        return (found or self.settle(pair, there))[0]
 
     def of(self, rows):
         """(price, {edge id: way}) of a whole grid of owners."""

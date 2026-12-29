@@ -24,10 +24,10 @@ from .topology import NetGraph
 #: Something lies in a rail -- the common wire below, or a supply above --
 #: instead of standing on it or hanging from it.
 IN_RAIL = 10
-#: A component between two upper nets runs against the way the circuit is read.
-#: Whether it stands or lies is left to size and bends: a price on standing was
-#: tried, and moved figures away from the textbook's.
-BACKWARD = 1
+#: A component between two upper nets runs against the way the circuit is read:
+#: from the start, on to the right and down. Whether it lies or stands is left to
+#: size and bends: a price on standing moved figures away from the textbook's.
+BACKWARD, UPWARD = 1, 0.5
 #: The start is not at the left border; the end is not at the right one.
 START, END = 2, 3
 #: A coil that faces its partner in the next circuit is not on that side. Less
@@ -139,7 +139,8 @@ def wishes(circuit: Circuit, graph: NetGraph, reading: Reading,
             wish = Wish(name, (NEVER, 0, IN_RAIL, IN_RAIL))
         else:
             step = along[v] - along[u]
-            wish = Wish(name, (0, 0, BACKWARD * (step < 0), BACKWARD * (step > 0)))
+            wish = Wish(name, (UPWARD * (step < 0), UPWARD * (step > 0),
+                               BACKWARD * (step < 0), BACKWARD * (step > 0)))
         if name == reading.start:
             wish.left = START
         if name == reading.end:

@@ -50,6 +50,27 @@ scale=27
 The picture is an SVG, so it stays sharp at any size: you can also resize it
 where you put it.
 
+## A series of one size
+
+A figure is cropped to its circuit, so the steps of one circuit come out as
+pictures of different sizes. `save_series` puts them on sheets of one size, with
+`(0,0)` in the same place on each:
+
+<!-- concept: series -->
+
+```python
+from circuit_diagram import Diagram, save_series
+
+save_series({
+    "source.svg":    Diagram(netlist1, placement1),
+    "with-cap.svg":  Diagram(netlist2, placement2),
+    "with-load.svg": Diagram(netlist3, placement3),
+})
+```
+
+Settings go at the end, for all of them: `save_series(figures, background=None)`.
+Place the parts yourself, so that they keep still from one step to the next.
+
 ## Background
 
 `background=None` leaves the page showing through. The wires are black, so keep a

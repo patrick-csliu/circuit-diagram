@@ -118,3 +118,34 @@ def test_parts_hang_from_a_supply_as_they_stand_on_the_ground():
     for name in ('R1', 'R2'):
         assert at[name].start.x == at[name].end.x
         assert at[name].start.y < at[name].end.y
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2, 3, 4), (4, 2, 0, 3, 1),
+                                   (3, 0, 4, 1, 2), (1, 4, 3, 2, 0)])
+def test_a_bridge_has_its_familiar_shape_however_it_is_written(order):
+    """Two pairs, one part above the other, joined across the middle."""
+    legs = [R('R1', 'a', 'b'), R('R2', 'a', 'c'), R('R3', 'b'), R('R4', 'c'),
+            R('R5', 'b', 'c')]
+    at = _where([V('V1', 'a'), *(legs[i] for i in order)])
+    for upper, lower in (('R1', 'R3'), ('R2', 'R4')):
+        assert at[upper].end == at[lower].start
+        assert at[upper].start.x == at[lower].end.x
+    assert at['R5'].start.y == at['R5'].end.y == at['R1'].end.y
+    assert at['V1'].start.x == 0
+
+
+def test_a_part_across_a_ladder_leaves_its_row_as_it_is():
+    chain = [R(f'R{i}', f'n{i}', f'n{i + 1}') for i in range(4)]
+    rungs = [C(f'C{i}', f'n{i}') for i in range(1, 5)]
+    at = _where([V('V1', 'n0'), *chain, *rungs, R('Rx', 'n1', 'n3')])
+    assert len({y for r in chain for y in (at[r[1]].start.y, at[r[1]].end.y)}) == 1
+
+
+def test_a_partly_placed_circuit_is_read_from_the_left_too():
+    """The legs are asked for in the order the layout would not have chosen."""
+    legs = [R('R1', 'a', 'b'), R('R2', 'a', 'c'), R('R3', 'b'), R('R4', 'c'),
+            R('R5', 'b', 'c')]
+    for left, right in (('R1', 'R2'), ('R2', 'R1')):
+        at = Diagram([V('V1', 'a'), *legs], {left: '(3,0)-(3,3)',
+                                             right: '(6,0)-(6,3)'}).placements
+        assert at['V1'].start.x < at[left].start.x < at[right].start.x

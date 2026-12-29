@@ -427,7 +427,51 @@ def upright() -> str:
                 [plus, minus], both, True)])])
 
 
+def series() -> str:
+    """Three steps of one circuit, each cropped to itself and on one sheet."""
+    v, r = ('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1')
+    c, load = ('C', 'C1', ('b', '0'), 'C_1'), ('R', 'R2', ('b', '0'), 'R_2')
+    at = {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'C1': '(3,0)-(3,3)',
+          'R2': '(6,0)-(6,3)', 'W1': '(3,0)-(6,0)', 'W2': '(0,3)-(6,3)'}
+    first = Diagram([v, ('R', 'R1', ('a', '0'), 'R_1')], {
+        'V1': at['V1'], 'R1': at['R1'], 'W1': '(3,0)-(3,3)', 'W2': '(0,3)-(3,3)'},
+        label_sides={'V1': 'left'})
+    second = Diagram([v, r, c], {**{n: at[n] for n in ('V1', 'R1', 'C1')},
+                                 'W2': '(0,3)-(3,3)'}, label_sides={'V1': 'left'})
+    third = Diagram([v, r, c, load], at, label_sides={'V1': 'left'})
+    steps = (first, second, third)
+    pages = [f._page() for f in steps]
+    sheet = tuple(pick(p[i] for p in pages)
+                  for i, pick in enumerate((min, min, max, max)))
+    wide, gap = 210.0, 14.0
+    out, y = [], 0.0
+    for title, sheets in (("each cropped to itself", pages),
+                          ("save_series: one sheet for all", [sheet] * 3)):
+        out.append(f'<text x="0" y="{y + 16:g}" font-family="sans-serif" '
+                   f'font-size="15" fill="{INK}">{title}</text>')
+        y += 26
+        tall = 0.0
+        for k, (figure, page) in enumerate(zip(steps, sheets)):
+            high = wide * (page[3] - page[1]) / (page[2] - page[0])
+            picture = figure._on(page)
+            start = picture.index(">")
+            size = picture[picture.index("viewBox"):start]
+            x = k * (wide + gap)
+            out.append(f'<svg x="{x:g}" y="{y:g}" width="{wide:g}" '
+                       f'height="{high:g}" {size}>{picture[start + 1:]}')
+            out.append(f'<rect x="{x:g}" y="{y:g}" width="{wide:g}" '
+                       f'height="{high:g}" fill="none" stroke="{GREY}"/>')
+            tall = max(tall, high)
+        y += tall + 20
+    across = 3 * wide + 2 * gap + 2
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{across:g}" '
+            f'height="{y:g}" viewBox="-1 0 {across:g} {y:g}">'
+            f'<rect x="-1" width="{across:g}" height="{y:g}" fill="#ffffff"/>'
+            + "".join(out) + "</svg>")
+
+
 FIGURES = {
+    "series": series,
     "coordinates": coordinates, "first-and-second": first_and_second,
     "joined": joined, "current": current, "voltage": voltage,
     "how-much": how_much, "order": order, "nets": nets,

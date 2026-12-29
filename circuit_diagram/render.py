@@ -106,11 +106,21 @@ def _grid(x0: float, y0: float, x1: float, y1: float,
             f'stroke-width="0.02"/>', *numbers, "</g>"]
 
 
+def page(circuit: Circuit, placements: dict[str, Placement], drawing: Drawing,
+         grid=None) -> tuple[float, float, float, float]:
+    """The corners of the sheet a drawing takes, its margin with it."""
+    x0, y0, x1, y1 = bounds(circuit, placements, drawing)
+    edge = MARGIN + (GRID_STRIP if grid else 0.0)
+    return x0 - edge, y0 - edge, x1 + MARGIN, y1 + MARGIN
+
+
 def to_svg(circuit: Circuit, placements: dict[str, Placement],
            scale: float = SCALE, title: str | None = None,
            validate: bool = True, background: str | None = "#ffffff",
            label_sides: dict[str, str] | None = None,
-           annotations=(), grid: float | None = None, **dress) -> str:
+           annotations=(), grid: float | None = None,
+           sheet: tuple[float, float, float, float] | None = None,
+           **dress) -> str:
     """Render a placed circuit to an SVG document.
 
     The art is black-on-white, so a white ``background`` is the default. Pass
@@ -122,6 +132,9 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
     ``grid`` draws the coordinate grid behind the figure. It is how many
     placement units make one unit of the drawing -- the ``component_scale`` the
     placement was shrunk by -- so the numbers are the ones that were written.
+
+    ``sheet`` is the corners of the page, for one larger than the figure takes
+    (:func:`page`).
 
     ``dress`` is passed on to ``layout.build``: ``text``, ``label_styles``,
     ``label_offsets``, ``boxes`` and ``crossing``.
@@ -137,10 +150,7 @@ def to_svg(circuit: Circuit, placements: dict[str, Placement],
         import warnings
         for label in drawing.crowded:
             warnings.warn(label.message, LabelWarning, stacklevel=4)
-    x0, y0, x1, y1 = bounds(circuit, placements, drawing)
-    x0, y0, x1, y1 = x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN
-    if grid:
-        x0, y0 = x0 - GRID_STRIP, y0 - GRID_STRIP
+    x0, y0, x1, y1 = sheet or page(circuit, placements, drawing, grid)
     w, h = (x1 - x0) * scale, (y1 - y0) * scale
 
     out = [

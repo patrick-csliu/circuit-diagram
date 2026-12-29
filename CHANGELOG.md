@@ -4,6 +4,8 @@ What changed for someone who uses the package. New entries go on top.
 
 ## Not released yet
 
+- **`save_series`** writes figures that belong together on sheets of one size, so
+  that a circuit built up step by step keeps its place.
 - **An ideal transformer is built in**: `('T', 'T1', ('L1', 'L2'), '1{:}2')` links
   two coils and draws the core between them. Circuits joined by coils are now
   set level, coil beside coil.

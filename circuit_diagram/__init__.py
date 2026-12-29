@@ -37,6 +37,7 @@ from .model import Circuit, Component, Net, NetlistError, parse_netlist
 from .place import Placement, PlacementError, Point, parse_placement
 from .schematic import (SchematicError, draw_schematic, load_schematic,
                         save_schematic)
+from .series import save_series
 from .sketch import sketch, write_sketch
 from .switch import Switch
 from .text import LabelError, LabelWarning, TextStyle
@@ -46,7 +47,7 @@ from .wires import RoutingError
 
 __all__ = [
     # front door
-    "draw", "Diagram",
+    "draw", "Diagram", "save_series",
     # inputs
     "parse_netlist", "parse_placement",
     # annotations
