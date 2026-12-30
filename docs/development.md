@@ -269,7 +269,7 @@ upload. Nothing secret is stored on GitHub.
     ```
 
 4. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
-   `v` and the version, as `v0.2.0`, copy in the entry from `CHANGELOG.md`, and
+   `v` and the version, as `v1.0.0`, copy in the entry from `CHANGELOG.md`, and
    publish.
 
 Publishing starts one chain, `.github/workflows/release.yml`. Each step waits for

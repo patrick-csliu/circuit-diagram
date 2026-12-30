@@ -13,7 +13,7 @@ authors = [{name = "Patrick Liu"}]
 requires-python = ">=3.10"
 keywords = ["circuit", "schematic", "diagram", "svg", "netlist", "electronics"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",

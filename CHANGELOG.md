@@ -2,7 +2,7 @@
 
 What changed for someone who uses the package. New entries go on top.
 
-## 0.2.0 — not released yet
+## 1.0.0 — 2026-12-30
 
 ### Written differently
 

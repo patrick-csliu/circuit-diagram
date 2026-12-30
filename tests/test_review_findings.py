@@ -1,4 +1,4 @@
-"""What a review before 0.2.0 found, one test for each."""
+"""What a review before 1.0.0 found, one test for each."""
 import time
 
 import pytest
