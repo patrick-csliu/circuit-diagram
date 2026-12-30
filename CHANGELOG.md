@@ -30,6 +30,8 @@ New, and stricter:
   line or one corner used to be drawn.
 - **`figure.move({'C1': '(9,0)-(9,3)'})`** moves a part of a figure, also of one
   that was laid out for you, and finds its wires again.
+- **A note inside a part of your own**, such as a pin's name in a chip, gives no
+  warning any more. Only what the part draws counts, not the room it takes.
 - **PDF and PNG**: `path='fig.pdf'` and `path='fig.png'`, with nothing more to
   install. `dpi=` is for a PNG.
 - **`look='black'`** draws the whole figure in black, for print, and `look='dark'`

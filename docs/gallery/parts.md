@@ -218,28 +218,37 @@ draw(netlist, placement, "controlled.svg", parts=[vcvs])
 
 ## A chip
 
-A part may have as many pins as it needs, on any side.
+A part may have as many pins as it needs, on any side. A `Note` at each pin writes its
+name inside.
 
 ```python draw
-from circuit_diagram import At, Part, draw
+from circuit_diagram import At, Note, Part, TextStyle, draw
 
-timer = Part('timer', width=20, height=24, path='M 0,0 H 20 V 24 H 0 Z', pins={
-    'trig': (0, 4), 'thr': (0, 12), 'dis': (0, 20),
-    'out': (20, 12), 'vcc': (10, 0), 'gnd': (10, 24)})
+timer = Part('timer', width=30, height=30, path='M 0,0 H 30 V 30 H 0 Z', pins={
+    'dis': (0, 5), 'thr': (0, 15), 'trig': (0, 25),
+    'out': (30, 15), 'vcc': (15, 0), 'gnd': (15, 30)})
 
-draw([
-    ('timer', 'U1', ('t', 't', 'd', 'o', 'v', '0'), r'\mathrm{NE555}'),
+# each pin's name, and the side of the pin that is inside the chip
+inside = {'dis': 'right', 'thr': 'right', 'trig': 'right',
+          'out': 'left', 'vcc': 'below', 'gnd': 'above'}
+names = [Note(f'U1.{pin}', rf'\mathrm{{{pin.upper()}}}', side=side,
+              style=TextStyle(size=0.3)) for pin, side in inside.items()]
+
+netlist = [
+    ('timer', 'U1', ('d', 't', 't', 'o', 'v', '0'), r'\mathrm{NE555}'),
     ('V',     'V1', ('v', '0'), 'V_{CC}'),
     ('R',     'R1', ('v', 'd'), 'R_1'),
     ('R',     'R2', ('d', 't'), 'R_2'),
     ('C',     'C1', ('t', '0'), 'C_1'),
     ('R',     'RL', ('o', '0'), 'R_L'),
-], {
-    'U1': At('(8,4)', trig='(5,U1.trig)', thr='(5,U1.thr)', dis='(3,U1.dis)',
-             out='(11,U1.out)', vcc='(8,0)', gnd='(8,9)'),
-    'V1': '(0,0)-(0,9)', 'R1': '(3,0)-(3,U1.dis)', 'R2': '(3,6)-(5,6)',
-    'C1': '(5,6)-(5,9)', 'RL': '(11,U1.out)-(11,9)',
-}, "chip.svg", parts=[timer], labels={'V1': 'left'})
+]
+placement = {
+    'U1': At('(7,4)'), 'V1': '(0,2)-(0,5)',
+    'R1': '(3,0)-(3,3)', 'R2': '(3,3)-(3,6)', 'C1': '(3,6)-(3,9)',
+    'RL': '(11,5)-(11,8)',
+}
+draw(netlist, placement, "chip.svg", parts=[timer], annotations=names,
+     labels={'V1': 'left', 'R1': 'left', 'R2': 'left', 'C1': 'left'})
 ```
 
 ## From SVG code

@@ -1,8 +1,10 @@
 """Parts of the user's own whose wires do not run straight through: chips, and
 two pins on one side."""
+import warnings
+
 import pytest
 
-from circuit_diagram import (At, Current, Diagram, Part, PartError,
+from circuit_diagram import (At, Current, Diagram, LabelWarning, Note, Part, PartError,
                              PlacementError, TopologyError, Voltage, draw,
                              draw_schematic, load_schematic)
 from circuit_diagram.style import STROKE
@@ -128,3 +130,31 @@ def test_a_chip_can_come_from_a_file(tmp_path):
     file.write_text(f'<svg viewBox="0 0 10 10">{marks}<path d="M 0,0 H 10 V 10 '
                     f'H 0 Z" fill="none" stroke="black"/></svg>')
     assert list(Part.load(file).pins) == ['p1', 'p2', 'p3', 'p4']
+
+
+# --- a name inside a part --------------------------------------------------------
+
+def _noted(part, at, side='center', text='x'):
+    figure = Diagram([('box', 'U1', ('a', 'b', 'c'), None)],
+                     {'U1': At('(3,3)')}, parts=[part],
+                     annotations=[Note(at, text, side=side)])
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter('always')
+        figure.svg(validate=False)
+    return [str(w.message) for w in said if issubclass(w.category, LabelWarning)]
+
+
+BOX = Part('box', {'a': (0, 5), 'b': (0, 15), 'c': (20, 10)},
+           'M 0,0 H 20 V 20 H 0 Z', width=20, height=20)
+FULL = Part('box', {'a': (0, 5), 'b': (0, 15), 'c': (20, 10)},
+            solid='M 0,0 H 20 V 20 H 0 Z', width=20, height=20)
+
+
+def test_a_pins_name_goes_inside_the_part():
+    assert _noted(BOX, 'U1.a', 'right') == []
+    assert _noted(BOX, (3, 3)) == []
+
+
+def test_a_note_on_what_the_part_draws_is_told():
+    assert 'over U1' in _noted(BOX, (2, 2.6), text=r'\mathrm{long}')[0]     # its edge
+    assert 'over U1' in _noted(FULL, (3, 3))[0]                         # filled in

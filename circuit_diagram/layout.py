@@ -481,9 +481,19 @@ def _body_box(comp: Component, placement: Placement) -> Box_:
 def _on_ink(box: Box_, comp: Component, placement: Placement) -> bool:
     """Is ``box`` on what a symbol draws, and not only in the room it takes?
 
-    Only a two-way switch leaves enough of its room empty to matter: a letter
-    beside a contact is where it belongs.
+    Two leave enough of it empty to matter. A letter beside a contact of a
+    two-way switch is where it belongs, and so is a name inside the outline of a
+    part of the user's own, as a chip has at each pin.
     """
+    if comp.type.art is not None:
+        from .outline import _inside
+        lines, solids = comp.type.art.outlines_at(placement)
+        w = STROKE / 2.0
+        grown = (box[0] - w, box[1] - w, box[2] + w, box[3] + w)
+        middle = ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
+        return (any(_crosses(grown, (*p, *q)) for run in lines + solids
+                    for p, q in zip(run, run[1:]))
+                or any(_inside(middle, run) for run in solids))
     from .style import SWITCH_CONTACT
     from .switch import Switch
 

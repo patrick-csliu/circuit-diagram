@@ -521,6 +521,14 @@ class Part:
     def bounds_at(self, placement) -> tuple[float, float, float, float]:
         """An upright box round the shape where a placement puts it, ink and
         all, leaving out its leads."""
+        lines, solids = self.outlines_at(placement)
+        x0, y0, x1, y1 = outline.bounds(lines + solids)
+        ink = STROKE / 2
+        return x0 - ink, y0 - ink, x1 + ink, y1 + ink
+
+    def outlines_at(self, placement) -> tuple[list, list]:
+        """The shape where a placement puts it, as strings of points: what is
+        drawn as a line, and the edges of what is filled in."""
         shift, over = 0.0, 1
         if len(self.pins) == 1:
             shift = (placement.length - self.reach) / 2
@@ -537,15 +545,18 @@ class Part:
             x, y = p
             return cx + c * x - s * y, cy + s * x + c * y
 
-        runs = [[put(moved(self._to_local(p))) for p in run]
-                for run in self._runs]
+        def placed(segments, to):
+            return [[put(to(p)) for p in run] for run in outline.lines(segments)]
+
+        def turned(p):
+            return moved(self._to_local(p))
+
+        drawn = placed(self._lines, turned), placed(self._solids, turned)
         for lines, solids, middle in self._marks:
             level = self._level(middle, placement.angle, moved)
-            runs += [[put(level(p)) for p in run]
-                     for run in outline.lines(lines) + outline.lines(solids)]
-        x0, y0, x1, y1 = outline.bounds(runs)
-        ink = STROKE / 2
-        return x0 - ink, y0 - ink, x1 + ink, y1 + ink
+            drawn[0].extend(placed(lines, level))
+            drawn[1].extend(placed(solids, level))
+        return drawn
 
     def draw_at(self, comp, placement) -> list:
         """The symbol where its ``At`` puts it. Every wire reaching it is

@@ -263,7 +263,7 @@ def test_names_survive_a_schematic_file(name, tmp_path):
     figure = opamps.FIGURES[name][0]()
     path = tmp_path / 'f.json'
     figure.save_schematic(path)
-    assert 'U1.in' in path.read_text(encoding='utf-8')    # kept as written
+    assert 'U1.' in path.read_text(encoding='utf-8')      # kept as written
     assert draw_schematic(path).svg() == figure.svg()
 
 

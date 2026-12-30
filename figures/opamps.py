@@ -236,7 +236,7 @@ def feeding_back() -> Diagram:
         ('V', 'V1', ('in', '0'), r'V_s'), ('R', 'RL', ('out', '0'), r'R_L'),
         ('opamp', 'U1', ('out', 'f', 'f'), None), ('R', 'R2', ('e', 'f'), r'R_2')],
         {'V1': '(0,0)-(0,5)', 'R1': '(0,0)-(3,0)', 'B1': '(3,0)-(7,0)',
-         'RL': '(9,0)-(9,5)', 'R2': '(3,0)-(3,3)',
+         'RL': '(9,0)-(9,5)', 'R2': '(3,0)-(3,U1.out)',
          'U1': OpAmp('(5.5,3)', facing='left')},
         title="a follower facing left", labels={'V1': 'left'},
         annotations=[Note('V1.p', r'\mathrm{in}', side='left'),
