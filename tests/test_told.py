@@ -105,7 +105,7 @@ def test_a_note_in_the_clear_does_not_warn():
     figure = Diagram(NET, AT, annotations=[Note((1.5, 1.5), 'x'),
                                            Mesh((1.5, 1.5), '')])
     with warnings.catch_warnings():
-        warnings.simplefilter('error')
+        warnings.simplefilter('error', LabelWarning)
         figure.svg()
 
 
@@ -116,7 +116,7 @@ def test_a_letter_beside_a_switch_contact_does_not_warn(facing):
     figure = Diagram(net, {'S': Switch('(0,0)', facing=facing)},
                      annotations=[Note('S.a', 'a', side=side)])
     with warnings.catch_warnings():
-        warnings.simplefilter('error')
+        warnings.simplefilter('error', LabelWarning)
         figure.svg(validate=False)
 
 

@@ -7,10 +7,11 @@
 
 Say what a circuit is, and get a textbook-style drawing of it, as SVG, PDF or PNG.
 
-- **You list the parts; it works out the layout.** Or place some of them, or all.
+- **You list the parts; it works out the layout.** Or say how you want some of them,
+  or place them all yourself; the wires are found.
 - **It checks the drawing against the circuit.** A part the wrong way round, or a
   wire that joins what the netlist keeps apart, is reported by name, not silently
-  drawn; a wire you left out is added for you.
+  drawn.
 - **It looks like a textbook**, with labels in LaTeX and no fonts to install.
 
 **[Documentation](https://patrick-csliu.github.io/circuit-diagram/)** ·
@@ -47,6 +48,19 @@ label**. Parts that share a net are connected.
 
 You need not save it to see it. In a notebook, end a cell with `draw(netlist)`; in a
 script, `draw(netlist).show()` opens it in your web browser.
+
+## Change what it worked out
+
+Say how you want a part, and the rest is worked out around it:
+
+```python
+draw(netlist, arrange={'V1': 'right'}, path="right.svg")
+```
+
+![The source on the right](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/right.svg)
+
+Or move a part of a figure you have, as `figure.move({'C1': '(6,0)-(6,3)'})`. Its
+wires are found again.
 
 ## Put things where you want them
 
@@ -140,7 +154,7 @@ draw(netlist, path="rectifier.svg", parts=[diode])
 |---|---|---|
 | parts with two pins | every circuit that can be drawn without crossing wires | yes |
 | wires that have to cross | no | yes |
-| op-amps, two-way switches, parts with three pins | no | yes, with the whole figure placed |
+| op-amps, two-way switches, parts with three or more pins | no | yes, with every part placed |
 
 With `arrange=` hints for some parts, the rest is worked out around them. That works for many
 circuits, not all.

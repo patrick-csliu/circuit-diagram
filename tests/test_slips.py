@@ -250,8 +250,9 @@ def test_an_open_end_is_drawn_as_written_and_nothing_is_said():
     once = [('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
             ('R', 'R2', ('c', '0'), 'R_2')]
     assert out.problems() == []
-    assert not _warned(Warning, out.svg)
-    assert not _warned(Warning, lambda: Diagram(once).svg())
+    # Not any Warning: an old matplotlib brings some of its own.
+    assert not _warned(LabelWarning, out.svg)
+    assert not _warned(LabelWarning, lambda: Diagram(once).svg())
 
 
 # --- a few parts pinned ------------------------------------------------------

@@ -134,7 +134,7 @@ figure another day, [save it](schematic.md).
 
 | in the circuit | why |
 |---|---|
-| an op-amp, a two-way switch, or a part of your own that does not lie along a line | their wires are placed by you |
+| an op-amp, a two-way switch, or a part of your own that does not lie along a line | it has no two ends to lay out between. You place the parts, and the wires are found |
 | a network box | nothing in the netlist says where it goes |
 | wires that must cross | only you can say where: see [Wires that cross](placement.md#wires-that-cross) |
 

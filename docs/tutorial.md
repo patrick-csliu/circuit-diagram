@@ -39,7 +39,7 @@ where everything goes was worked out for you.
 |---|---|
 | `draw(netlist)` at the end of a notebook cell | shown under the cell |
 | `draw(netlist).show()` | shown in your browser, from a script |
-| `draw(netlist, path="first.svg")` | saved |
+| `draw(netlist, path="first.svg")` | saved; `.pdf` and `.png` work too |
 
 ## 4. Give the parts values
 
@@ -64,6 +64,16 @@ To have the source on the right, say so. The rest is worked out around it:
 ```python step
 draw(netlist, arrange={'V1': 'right'}, path="right.svg")
 ```
+
+Or draw it first, and then move the part that is not where you want it:
+
+```python step
+figure = draw(netlist)
+figure.move({'C1': '(6,0)-(6,3)'})
+figure.save("moved.svg")
+```
+
+Two points say where a part goes: section 6 shows how. The wires are found again.
 
 *More: [Letting it lay out](layout.md)*
 

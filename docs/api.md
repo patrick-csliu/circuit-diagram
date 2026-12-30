@@ -579,9 +579,6 @@ or to build:
 
 ### A part
 
-| None, ...], label: str | None = None)
-```
-
 | member | meaning |
 |---|---|
 | `type` | its `ComponentType` |

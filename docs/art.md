@@ -24,7 +24,7 @@ art.
 
 | role | constant | hex |
 |---|---|---|
-| wires, leads, node dots, diode, ground, black terminals, text | `BLACK` | `#000000` |
+| wires, leads, node dots, diode, switches, ground, black terminals, text | `BLACK` | `#000000` |
 | resistor | `RESISTOR` | `#257eb8` |
 | inductor | `INDUCTOR` | `#572581` |
 | capacitor, `C` and `Cpol` | `CAPACITOR` | `#875e7f` |
@@ -251,7 +251,7 @@ enforces — any segment draws. Automatic placement never makes a diagonal.
 |---|---|---|
 | `NODE_RADIUS` | `0.092` | a junction dot, and a `port`'s or `tap`'s filled dot. It has no outline, so this is all of it |
 | `CROSSING_BUMP`, `CROSSING_GAP` | `0.20`, `0.14` | the radius of a bump where wires cross, and half of a gap |
-| `TERMINAL_RADIUS` / `GREY_TERMINAL_STROKE` | `0.127` / `0.83 × STROKE` | a `gport`'s or `gtap`'s hollow ring |
+| `TERMINAL_RADIUS` / `GREY_TERMINAL_STROKE` | `0.127` / `0.83 × STROKE` | a terminal's hollow ring: grey for `gport` and `gtap`, black for `oport` and `otap` |
 | `LABEL_SIZE` | `0.425` | the em height of all text |
 | `LINE_HEIGHT` | `1.43` ems | baseline to baseline on a label of several lines |
 | `LABEL_GAP` | `0.28` of the body | clearance between a symbol and its label |

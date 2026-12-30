@@ -8,11 +8,11 @@
 pip install -e ".[dev]"
 ```
 
-An editable install, plus `pytest` and `pyflakes`. Other extras, combinable:
+An editable install, plus what the tests need. Other extras, combinable:
 
 | extra | adds | for |
 |---|---|---|
-| `dev` | `pytest`, `pyflakes` | running the tests and lint |
+| `dev` | `pytest`, `pyflakes`, `resvg-py` | running the tests and lint; `resvg` draws SVG files, to compare our PNGs with |
 | `notebook` | `jupyter`, `nbformat`, `nbclient`, `ipython` | the example notebooks |
 | `docs` | `mkdocs`, `mkdocs-material` | the documentation site |
 
@@ -53,6 +53,15 @@ goes to a temporary directory. Among them:
   as data only, one namespace each.
 - `test_figures.py` — builds the whole gallery into a temporary directory and
   requires every figure to agree with its netlist.
+- `test_gallery.py` — the docs gallery shows every component, every option of a
+  mark and every kind of part of your own in a real circuit. Something new has to be
+  put there.
+- `test_export.py` — a PNG is the picture the SVG is. Where `out/` has been built it
+  compares every figure in it, so new art is taught to `export.py` as well.
+- `test_public.py` — few names are public, and each has a line of help for every
+  setting.
+- `test_marks.py`, `test_routing.py`, `test_arrange.py` — the marks as one language,
+  the wires that are found, and hints.
 - `test_style.py`, `test_corners.py`, `test_art.py` — the art: joints,
   corner rounding, measured proportions.
 - `test_schematic.py`, `test_box_text.py`, `test_render.py` and the rest — one
@@ -80,11 +89,11 @@ Figures to look at, not assertions. This writes `out/`:
 |---|---|
 | `out/index.html` | **the contact sheet** — every figure on one page, each captioned with its own `problems()` |
 | `out/components/` | each two-terminal type as a unit square of four, one per direction, so 0°, 90°, 180° and 270° sit in one picture |
-| `out/annotations/` | the dressing: voltage marks and their spans and offset, current arrows, mesh loops, notes, labels on several lines, terminals and the grey run-out, text styles, network boxes, the two-way switch, `component_scale` |
+| `out/annotations/` | the dressing: voltage marks and their spans and offset, current arrows, mesh loops, notes, labels on several lines, terminals and the grey run-out, text styles, network boxes, the switches, black rings, crossings, `component_scale` |
 | `out/opamps/` | op-amp circuits placed with pin names: every wire should run straight into its pin |
 | `out/coupling/` | circuits with mutual inductance |
 | `out/partial/` | circuits with hints for some parts: each stands as the caption asks, and the rest reads as a circuit |
-| `out/parts/` | circuits with parts from `examples/parts/`: every wire should meet them with no gap |
+| `out/parts/` | circuits with parts of your own, most from `examples/parts/`: every wire should meet them with no gap |
 | `out/layouts/` | figures seen both ways: `sketch()`, and `svg(grid=True)` |
 | `out/book/` | the reference book's figures redrawn, `book-N` for figure N, each captioned with what it leaves out |
 | `out/topologies/` | 24 circuits placed from their netlists alone: chains, bundles, ladders with bridges, grids, a high-degree hub, a tree, a non-2-connected circuit, and seeded random planar circuits |
@@ -142,7 +151,7 @@ it from, which is not stored.
 | `examples/wheatstone.ipynb` | a Wheatstone bridge from netlist only, to your own placement (including diagonals), label sides, voltage annotations, `Diagram`, schematic files, the placement diagram, and errors |
 | `examples/netlist_and_components.ipynb` | the netlist row, labels, pin order, every component type, terminals, netlist errors |
 | `examples/annotations.ipynb` | each annotation and each of its arguments side by side; label placement; text styles |
-| `examples/placement.ipynb` | none, some or all of the geometry; segments, wires, diagonals, taps, network boxes, `component_scale` |
+| `examples/placement.ipynb` | laid out, with hints, or placed; found wires and moving a part; segments, wires, diagonals, taps, network boxes, `component_scale` |
 | `examples/own_parts.ipynb` | components of your own: from a shape, from a file, replacing a built-in one, a transistor |
 | `examples/draw_and_diagram.ipynb` | every argument of `draw`, every attribute and method of `Diagram`, schematic files, errors |
 
@@ -178,7 +187,7 @@ before accepting a re-sync:
    `test_layout_sizes.py`, which names each gallery figure that changed;
 2. build the gallery before and after, and look at every figure that changed.
 
-The package calls only public engine names — `build_compact_layout`,
+The package calls only public engine names — `build_compact_layout`, `Ask`, `Wish`,
 `check_planar_topology`, `Constraints`, `set_search_level`, `verify_drawing` —
 so an upstream change that keeps those signatures needs no change here.
 
@@ -260,7 +269,7 @@ upload. Nothing secret is stored on GitHub.
     ```
 
 4. **Release.** On GitHub, **Releases › Draft a new release**. Make a tag that is
-   `v` and the version, as `v0.1.0`, copy in the entry from `CHANGELOG.md`, and
+   `v` and the version, as `v0.2.0`, copy in the entry from `CHANGELOG.md`, and
    publish.
 
 Publishing starts one chain, `.github/workflows/release.yml`. Each step waits for

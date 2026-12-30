@@ -28,9 +28,9 @@ component may be asked for by name to stand on a border.
 **The engine is never modified**, and ``octilinear`` is never called, so no
 segment in a figure is ever diagonal.
 
-This runs when a caller gives *no* placement at all. A partial placement still
-goes to :mod:`circuit_diagram.autoplace`, which reads pinned components as
-relations; a complete one is honoured as written. See ``docs/placement.md``.
+This runs when a caller gives *no* placement at all. Hints for some components,
+``arrange=``, go to :mod:`circuit_diagram.autoplace` first, which reads them as
+relations; a placement is honoured as written. See ``docs/architecture.md``.
 """
 from __future__ import annotations
 

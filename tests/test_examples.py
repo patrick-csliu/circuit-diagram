@@ -31,6 +31,7 @@ def notebook(monkeypatch, tmp_path):
     display.SVG = display.HTML = display.Markdown = lambda data=None, **kw: data
     fake = types.ModuleType('IPython')
     fake.display, fake.get_ipython = display, lambda: None
+    fake.version_info = (9, 0)                  # matplotlib asks
     monkeypatch.setitem(sys.modules, 'IPython', fake)
     monkeypatch.setitem(sys.modules, 'IPython.display', display)
     monkeypatch.chdir(tmp_path)

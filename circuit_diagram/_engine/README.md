@@ -1,7 +1,7 @@
 # Vendored: `circuitdraw`
 
 A **verbatim copy** of the `circuitdraw` package from `circuit-diagram-network`, a
-separate project by the same author, under the same MIT license as this one. First taken 2026-09-15 and last re-synced 2026-12-24.
+separate project by the same author, under the same MIT license as this one. First taken 2026-09-15 and last re-synced 2026-12-30.
 
 Nothing in this directory is edited — not for style, not to fix
 a bug we hit here. A bug found here is fixed *there*, and then re-synced. That
@@ -86,13 +86,15 @@ Every import inside these modules is relative, so the copy needs no edits at all
 
 ## What this package is used for
 
-`circuit_diagram/network_layout.py` and `reading.py` are the only callers, and use six names:
+`circuit_diagram/network_layout.py`, `reading.py` and `partial.py` are the only callers, and use
+seven names:
 
 | name | for |
 |---|---|
 | `check_planar_topology` | the planarity gate, with a Kuratowski certificate |
 | `Constraints` | ground at the bottom |
 | `wishes.Wish` | what each way of drawing a component is worth |
+| `compact.Ask` | how a component has to stand, for a hint in `arrange=` |
 | `build_compact_layout` | the drawing of lowest cost: size, bends and wishes |
 | `set_search_level` | how hard to search for a tight one |
 | `verify_drawing` | an independent check, used by the tests |

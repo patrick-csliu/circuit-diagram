@@ -4,7 +4,8 @@ import warnings
 
 import pytest
 
-from circuit_diagram import Coupling, Diagram, NetlistError, draw_schematic
+from circuit_diagram import (Coupling, Diagram, LabelWarning, NetlistError,
+                             draw_schematic)
 from circuit_diagram.style import CORE_GAP, CORE_LENGTH, STROKE, WINDINGS_APART
 
 NET = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
@@ -126,7 +127,7 @@ def test_the_coils_stand_side_by_side(kind, apart, ground, symbol):
     assert other.start.x - one.start.x == pytest.approx(apart)
     assert one.start.y == other.start.y
     with warnings.catch_warnings():
-        warnings.simplefilter('error')
+        warnings.simplefilter('error', LabelWarning)
         figure.svg()                            # the word is clear of the ground
 
 

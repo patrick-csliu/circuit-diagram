@@ -238,7 +238,7 @@ it a built-in behaviour:
 
 | `like` | pins | what it does |
 |---|---|---|
-| left out | 1, 2, 3 | nothing special |
+| left out | any | nothing special |
 | `"gnd"` | 1 | goes at the bottom; all on one net are connected, with no wire drawn |
 | `"supply"` | 1 | connected in the same way, and not sent to the bottom |
 | `"V"` | 2 | goes on the left, when it is the only source |

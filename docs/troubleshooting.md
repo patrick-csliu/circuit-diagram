@@ -31,7 +31,6 @@ Diagram(netlist, placement).sketch("wrong.svg")
 | `are drawn joined` | a part is the wrong way round, or a wire touches something it should not. If you [meant it](#a-problem-circuit-on-purpose), say so in the netlist |
 | `is drawn in 2 disconnected pieces` | a wire is missing |
 | `touches no component pin` | a wire is in the wrong place |
-| `R1 is not placed` | a part was left out, or its name is mistyped |
 | `are in the same place` | two parts are drawn one over the other: move one |
 
 `figure.problems()` gives the same as a list, empty when all is well.
@@ -86,7 +85,7 @@ netlist says.
 | `no drawing was found that keeps all of this` | you asked for more than fits: leave one of the parts out of `arrange` |
 | `are given the same place` | move one of the two |
 | `both pins are on the same net` | the part is shorted: check its two nodes |
-| `needs a wire that turns a corner` | write that wire yourself: `'W1': '(0,0)-(3,0)'` |
+| `at a slant` | a figure that is laid out has no slanted parts: place every part instead |
 
 ## A label
 

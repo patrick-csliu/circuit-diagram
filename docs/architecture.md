@@ -20,13 +20,15 @@ proportions, joints — is fixed in code and is never a parameter.
 netlist ──► model ──► placement (given, or worked out) ──► validate ──► layout ──► render ──► SVG
 ```
 
+A PDF or a PNG is that SVG, drawn again (`export`).
+
 How much placement you give decides what produces the geometry:
 
 | you gave | what runs | notes |
 |---|---|---|
 | **nothing** | `network_layout` + `_engine` | every planar circuit draws; ladders and grids come out flat |
-| **some components** | `autoplace` + `topology` | your pins are read as relations; the rest is solved around them |
-| **every component** | `wires` | nothing moves; only the missing wires are added |
+| **hints, `arrange=`** | `partial`, `autoplace` + `topology`, `_engine` | how the parts stand and their order are kept; the rest is solved around them |
+| **every component** | `wires` + `routing` | nothing moves; the missing wires are found |
 
 The three paths in full:
 
@@ -34,7 +36,7 @@ The three paths in full:
   *and* wires) → `place` → `validate` → `layout` → `render`
 - **Hints for some components, `arrange=`:** `model` → `partial` + `autoplace` + `topology`,
   with `network_layout` where those cannot (places components *and* wires) → `place` → `validate` → `layout` → `render`
-- **Everything placed:** `model` → `place` → `wires` (adds only missing wires) →
+- **Everything placed:** `model` → `place` → `wires` + `routing` (finds the missing wires) →
   `validate` → `layout` → `render`
 
 Both solvers emit their wires as part of the placement they return. `wires` is
@@ -130,7 +132,7 @@ and not only a bar. Better is one sum, in grid points, and the lowest wins:
 Of drawings that cost the same, the one is taken where parts run straight on into
 one another, down or across: it is what makes a bridge look like one.
 
-A circuit with some of its parts placed has the same prices. What was asked for is
+A circuit with hints for some of its parts has the same prices. What was asked for is
 kept and costs nothing; the prices decide the rest, and of the drawings the
 solvers offer the one that reads best is taken (`partial.misread`).
 
@@ -234,8 +236,8 @@ through them.
 
 | module | what it does |
 |---|---|
-| `__init__.py` | Re-exports everything a caller needs, so you never need to know which module holds what. See [api.md](api.md). |
-| `diagram.py` | `Diagram` and `draw()`. Runs the whole pipeline and picks the engine from how much placement you gave. |
+| `__init__.py` | The names a caller needs, and no others. One that was public in 0.1.0 says what to use instead. See [api.md](api.md). |
+| `diagram.py` | `Diagram` and `draw()`. Runs the whole pipeline and picks the engine from what you gave. `Diagram.move` puts some parts elsewhere and finds the wires again. |
 | `schematic.py` | A figure as a JSON file: `write_schematic`, `load_schematic`, `draw_schematic`. See [schematic.md](schematic.md). |
 
 ### 2. The input
@@ -263,7 +265,7 @@ through them.
 | `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, with the wishes of `reading.py` — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, puts an output at the ends of its wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |
 | `partial.py` | **`arrange=`.** What such hints ask for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
-| `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
+| `autoplace.py` | **Hints, the first way.** The rails-and-branches solver: reads the hints as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
 | `topology.py` | Net graph and planar embedding for `autoplace`. Also `net_graph`, which `network_layout` reuses to split components into two-pin edges and one-pin ground markers. |
 | `routing.py` | Finds the wires between parts that are all in place. |
 | `wires.py` | **Every component placed, wires missing.** Turns what `routing.py` finds into placement entries, and says which two pins there is no way between. |
@@ -272,7 +274,7 @@ through them.
 
 | module | what it does |
 |---|---|
-| `validate.py` | Cross-checks drawing against netlist: `unplaced`, `short`, `split`, `dangling`. Understands T-junctions. See [troubleshooting.md](troubleshooting.md). |
+| `validate.py` | Cross-checks drawing against netlist: `unplaced`, `overlap`, `short`, `split`, `dangling`. `Diagram.problems` adds `no way`, for a wire that could not be found, and `scale`. Understands T-junctions. See [troubleshooting.md](troubleshooting.md). |
 | `sketch.py` | The layout view of a *placement*: components as boxes on a numbered grid, every pin, wire and net named, problems captioned. Never raises. |
 
 ### 5. The art

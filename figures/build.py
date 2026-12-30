@@ -142,7 +142,8 @@ once. The sheet that shows an orientation bug at a glance.
 A voltage mark on each side and the three spans it can take, a current arrow at
 every spot it can take, mesh loops turning both ways, labels on several lines,
 the open terminals with the grey run-out that reaches one, text styles, network
-boxes, a two-way switch facing each way, and one circuit drawn at two component scales.</p>
+boxes, a two-way switch facing each way, wires that cross, black rings and a closed
+switch, and one circuit drawn at two component scales.</p>
 <div class="grid">{_tiles("annotations", made["annotations"])}</div>
 
 <h2>Op-amp circuits</h2>
@@ -153,9 +154,9 @@ last two are one placement at two component scales. The sources are in
 <code>figures/opamps.py</code>.</p>
 <div class="grid">{_tiles("opamps", made["opamps"], opamps.captions())}</div>
 
-<h2>Some of the parts placed</h2>
-<p class="note">The parts named under each figure were placed and the rest was
-worked out. Each should stand as it was asked to, and the whole should still
+<h2>Hints for some of the parts</h2>
+<p class="note">The parts named under each figure were given in
+<code>arrange=</code> and the rest was worked out. Each should stand as it was asked to, and the whole should still
 read as a circuit. The sources are in <code>figures/partial.py</code>.</p>
 <div class="grid">{_tiles("partial", made["partial"], partial.captions())}</div>
 
@@ -168,8 +169,8 @@ two are worked out from their netlists alone. The sources are in
 <div class="grid">{_tiles("coupling", made["coupling"], coupling.captions())}</div>
 
 <h2>Components of your own</h2>
-<p class="note">Types drawn in SVG files, in <code>examples/parts/</code>, and
-used like the built-in ones. A wire should meet each with no gap and nothing
+<p class="note">Types drawn in SVG files, in <code>examples/parts/</code>, or given
+in code, and used like the built-in ones. A wire should meet each with no gap and nothing
 showing inside it, and its lines should match the symbols beside it. The sources
 are in <code>figures/parts.py</code>.</p>
 <div class="grid">{_tiles("parts", made["parts"], parts.captions())}</div>

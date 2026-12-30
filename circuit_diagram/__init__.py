@@ -22,7 +22,7 @@ proportions, joints, corner rounding) is fixed in code and is never a
 parameter; see docs/art.md. README.md is the introduction; docs/index.md is
 the front page of the documentation, and docs/api.md the full API reference.
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .annotate import AnnotationError, Coupling, Current, Mesh, Note, Voltage
 from .at import At

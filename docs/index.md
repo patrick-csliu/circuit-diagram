@@ -48,7 +48,8 @@ It is [on PyPI](https://pypi.org/project/circuit-diagram/), and the code is
 
 It works out where to put things as long as every part has two pins and the
 wires need not cross. For an op-amp, a two-way switch, a part with more pins, or wires
-that cross, you say where things go: see [Placing parts](placement.md).
+that cross, you say where the parts go, and the wires are found: see
+[Placing parts](placement.md).
 
 ## Where to look
 
@@ -60,8 +61,9 @@ that cross, you say where things go: see [Placing parts](placement.md).
 | look up a component | [Every component](gallery/components.md) |
 | use a component that is not built in | [Make your own part](parts.md) |
 | put parts where you want them | [Placing parts](placement.md) |
-| say a little, and have the rest worked out | [Letting it lay out](layout.md) |
-| change the size, background or spacing | [Figure settings](settings.md) |
+| say a little, and have the rest worked out; move a part | [Letting it lay out](layout.md) |
+| change the size, colours or spacing | [Figure settings](settings.md) |
+| save a PDF or a PNG, or keep a figure to go on with | [Saving and loading](schematic.md) |
 | look up a function or an argument | [API](api.md) |
 | find out why a drawing is refused | [When something goes wrong](troubleshooting.md) |
 | work on the package itself | [Development](development.md), [How it is built](architecture.md) |
