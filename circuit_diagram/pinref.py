@@ -63,8 +63,17 @@ def names_pins(value) -> bool:
         return False
     if isinstance(value, (tuple, list)):
         return any(names_pins(v) or _is_name(v) for v in value)
-    return any(names_pins(getattr(value, f))
+    return any(names_pins(_field(value, f))
                for f in getattr(value, "POINTS", ()))
+
+
+def _field(value, name: str):
+    """One of the points an object holds. Those of an ``At`` are named after its
+    part's pins, which may be called anything, also what an ``At`` has itself."""
+    from .at import At
+    if isinstance(value, At) and name != "at":
+        return value.wires.get(name)
+    return getattr(value, name)
 
 
 def _replaced(value, **points):
@@ -109,8 +118,8 @@ class Resolver:
                          else self.entry(v, where) for v in value)
         points = getattr(value, "POINTS", ())
         return _replaced(value, **{
-            f: self.entry(getattr(value, f), f"{where}.{f}")
-            for f in points if getattr(value, f) is not None})
+            f: self.entry(_field(value, f), f"{where}.{f}")
+            for f in points if _field(value, f) is not None})
 
     @staticmethod
     def _write(point: tuple[float, float]) -> str:

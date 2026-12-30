@@ -80,13 +80,13 @@ class Diagram:
 
     def __init__(self, netlist, placement=None, *, arrange: dict | None = None,
                  title: str | None = None,
-                 labels: dict | None = None, annotations=(), text=None,
+                 labels: dict | None = None, annotations=None, text=None,
                  component_scale: float | None = None, parts=None,
                  crossing: str | None = None, look: str | None = None,
                  **unknown) -> None:
         _refuse(unknown, Diagram.__init__)
-        annotations = _several(annotations)
         kept: dict = {}                         # what a file says beside it
+        its_own = False                         # is the netlist the file's too?
         if placement is not None and not hasattr(placement, "keys"):
             _not_a_figure_file(placement)
             import os
@@ -101,7 +101,8 @@ class Diagram:
             # Not a mapping, so it names a schematic file. Its placement is
             # what we want; its netlist is the caller's business, and if the
             # two disagree `validate` will say so rather than this guessing.
-            loaded = (placement.data if isinstance(placement, Loaded)
+            its_own = isinstance(placement, Loaded)
+            loaded = (placement.data if its_own
                       else load_schematic(placement))
             placement = loaded["placement"]
             if parts is None:
@@ -118,24 +119,17 @@ class Diagram:
         if look is None:
             look = kept.get("look", "color")
         check_look(look)
-        if (isinstance(component_scale, bool)
-                or not isinstance(component_scale, Real)
-                or not 0 < component_scale < float("inf")):
-            raise ValueError(
-                f"component_scale must be a positive number, got "
-                f"{component_scale!r}")
+        _check_scale(component_scale)
         from .at import bind
         from .box import split
         from .pinref import names_pins, resolved
         #: The placement as written, and the entries in it that name a pin:
         #: those are looked up again at each scale, and saved as written.
         self.circuit: Circuit = parse_netlist(netlist, parts)
-        there = {*self.circuit.components, *(placement or {})}
-        if labels is None and kept.get("labels"):
-            labels = {n: v for n, v in kept["labels"].items() if n in there}
-        if not annotations:
-            annotations = tuple(a for a in kept.get("annotations", ())
-                                if _anchor_of(a) in (None, *there))
+        kept_labels = labels is None and kept.get("labels")
+        kept_marks = annotations is None and kept.get("annotations")
+        labels = kept_labels or labels
+        annotations = _several(kept_marks or annotations)
         _check_kinds(labels, text, annotations)
         if arrange is not None:
             _check_hints(self.circuit, placement, arrange)
@@ -170,6 +164,15 @@ class Diagram:
             # crossing raises, because crossings are not implemented.
             from .network_layout import solve
             self._take_solved(solve(self.circuit))
+        if not its_own:
+            # The caller's netlist need not have every part the file has. A file
+            # does not hold an op-amp's own wires, so they are looked for here.
+            there = {*self.circuit.components, *self.placements, *self.boxes}
+            if kept_labels:
+                labels = {n: v for n, v in labels.items() if n in there}
+            if kept_marks:
+                annotations = tuple(a for a in annotations
+                                    if _anchor_of(a) in (None, *there))
         self.title = title
         self.labels = labels
         self.annotations = annotations
@@ -201,6 +204,8 @@ class Diagram:
                     f"Make a new figure")
             raise AttributeError(f"a figure has no setting {name!r}"
                                  f"{did_you_mean(name, self.SETTINGS)}")
+        if getattr(self, "_made", False) and name in self.SETTINGS:
+            value = _checked(name, value)
         super().__setattr__(name, value)
 
     def _wire_up(self, placement: dict, found=()) -> None:
@@ -242,7 +247,8 @@ class Diagram:
 
         Everything else stays where it is, also in a figure that was laid out for
         you, and so do the wires you wrote. The other wires are found again.
-        Returns the figure. If the placement cannot be read it is left as it was.
+        Returns the figure. If the placement cannot be read, or a mark is on a wire
+        that would be found again under another name, it is left as it was.
 
         Settings:
 
@@ -268,10 +274,33 @@ class Diagram:
         moved = Diagram(netlist_rows(self.circuit), {**entries, **placement},
                         component_scale=self.component_scale,
                         parts=[t.art for t in self.circuit.types.values()])
+        self._check_marks_on(moved)
         for name in ("placements", "boxes", "auto", "_entries", "_named",
                      "_filled", "_no_way", "_drawing"):
             self.__dict__[name] = moved.__dict__[name]
         return self
+
+    def _check_marks_on(self, moved: "Diagram") -> None:
+        """Refuse a move that takes away a wire a mark is on, or names."""
+        from .annotate import AnnotationError
+        from .pinref import Resolver
+        from .place import PlacementError
+
+        names = Resolver(moved._entries, moved.circuit)
+        for mark in _several(self.annotations):
+            on = _anchor_of(mark)
+            lost = on if on in self.placements and on not in moved.placements \
+                else None
+            try:
+                _scaled_note(mark, 1.0, names)
+            except PlacementError:
+                lost = getattr(mark, "at", None) or getattr(mark, "centre", None)
+            if lost is not None:
+                raise AnnotationError(
+                    f"a {type(mark).__name__} is on {lost!r}, a wire that was found "
+                    f"for you, and after the move that wire is found again under "
+                    f"another name. Take the mark off first, or write the wire in "
+                    f"the placement, under a name of your own")
 
     def _take_solved(self, solved: dict) -> None:
         """Use a geometry that was worked out. A pinned component may have
@@ -644,6 +673,11 @@ def _check_whole(circuit, placement) -> None:
         return
     from .box import Box
     from .place import spec_kinds
+    for name, value in placement.items():
+        if isinstance(value, Box) and name in circuit.components:
+            raise PlacementError(
+                f"{name}: a network box is not a part, and {name!r} is one in the "
+                f"netlist. Give the box a name of its own")
     by_hand = [n for n, v in placement.items()
                if isinstance(v, (Box, *spec_kinds().values()))]
     hints = (f"A figure with {by_hand[0]} in it is not laid out for you"
@@ -736,6 +770,31 @@ def _anchor_of(mark) -> str | None:
                 None)
 
 
+def _check_scale(value) -> None:
+    if (isinstance(value, bool) or not isinstance(value, Real)
+            or not 0 < value < float("inf")):
+        raise ValueError(f"component_scale must be a positive number, got {value!r}")
+
+
+def _checked(name: str, value):
+    """A setting changed on a figure that is made, held to the same rules."""
+    from .crossings import check_crossing
+
+    if name == "component_scale":
+        _check_scale(value)
+        return float(value)
+    if name == "annotations":
+        value = _several(value)
+    if name in ("labels", "text", "annotations"):
+        _check_kinds(**{"labels": None, "text": None, "annotations": (),
+                        name: value})
+    elif name == "crossing":
+        check_crossing(value)
+    elif name == "look":
+        check_look(value)
+    return value
+
+
 def _check_kinds(labels, text, annotations) -> None:
     """Refuse a setting that is not the kind of thing it takes.
 
@@ -769,6 +828,8 @@ def _check_kinds(labels, text, annotations) -> None:
 
 def _several(annotations) -> tuple:
     """The annotations as a tuple; one given alone is a list of one."""
+    if annotations is None:
+        return ()
     if isinstance(annotations, str):
         return (annotations,)
     try:
@@ -801,7 +862,7 @@ def _scaled_note(note, f: float, names):
 
 def draw(netlist, placement=None, path=None, *, arrange: dict | None = None,
          title: str | None = None,
-         labels: dict | None = None, annotations=(), text=None,
+         labels: dict | None = None, annotations=None, text=None,
          component_scale: float | None = None, parts=None,
          crossing: str | None = None, look: str | None = None,
          schematic_path=None, scale: float | None = None,

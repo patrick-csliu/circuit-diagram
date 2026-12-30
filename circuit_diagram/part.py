@@ -63,7 +63,7 @@ _FIXED = {
 }
 
 #: Names ``At(...)`` takes itself, so that the pins of a part it places cannot.
-RESERVED_PINS = ("at", "facing", "flip")
+RESERVED_PINS = ("at", "facing", "flip", "self")
 
 #: The way a pin's wire leaves, by the edge it is on.
 OUTWARD = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}

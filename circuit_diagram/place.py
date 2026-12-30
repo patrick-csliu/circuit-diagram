@@ -192,6 +192,13 @@ def ends(text: object, name: str) -> tuple[Point, ...]:
     return parse_segment(text, name)
 
 
+def as_text(entry, name: str):
+    """A placement entry given as numbers, written the way text is."""
+    if not isinstance(entry, (tuple, list)):
+        return entry
+    return "-".join(f"({p.x!r},{p.y!r})" for p in ends(entry, name))
+
+
 def parse_placement(entries: dict, circuit: Circuit) -> dict[str, Placement]:
     """Build placements from ``{name: segment}``.
 

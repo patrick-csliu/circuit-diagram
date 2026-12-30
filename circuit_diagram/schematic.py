@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import MISSING, fields
 from pathlib import Path
 
@@ -258,6 +259,10 @@ def _from_version_1(data: dict) -> dict:
         if name in offsets:
             row["offset"] = offsets.pop(name)
         rows.append(row)
+    if rows:
+        data["annotations"] = rows
+    _exchange_supplies(data)
+    rows = list(data.get("annotations") or [])
     for row in data.get("netlist") or []:       # one that drew itself
         name = f"{row[1]}-k" if isinstance(row, (list, tuple)) and len(
             row) > 1 and row[0] in ("K", "T") else None
@@ -276,6 +281,54 @@ def _from_version_1(data: dict) -> dict:
                           for n, v in labels.items()}
     data["version"] = SCHEMATIC_VERSION
     return data
+
+
+def _exchange_supplies(data: dict) -> None:
+    """Keep the picture of a flipped op-amp with supplies.
+
+    In version 1 ``flip`` turned the supplies over with the inputs. Now the upper
+    one is always ``cc``, so the two exchange names, and nets with them, wherever
+    the file writes them. The stubs look alike, and the drawing is the same."""
+    place, rows = data.get("placement"), data.get("netlist")
+    if not isinstance(place, dict) or not isinstance(rows, (list, tuple)):
+        return
+    turned = {n for n, v in place.items() if isinstance(v, dict)
+              and isinstance(v.get("opamp"), dict) and v["opamp"].get("flip")}
+    supplied = {row[1] for row in rows if isinstance(row, (list, tuple))
+                and len(row) == 4 and row[0] == "opamp" and row[1] in turned
+                and isinstance(row[2], (list, tuple)) and len(row[2]) > 3}
+    if not supplied:
+        return
+    other = {"cc": "ee", "ee": "cc"}
+    pin = re.compile(rf"(?<![^\s(),-])({'|'.join(map(re.escape, supplied))})"
+                     rf"([.~])(cc|ee)(?!\w*[A-Za-z_])")
+
+    def renamed(value):
+        if isinstance(value, str):
+            return pin.sub(lambda m: m[1] + m[2] + other[m[3]], value)
+        if isinstance(value, (list, tuple)):
+            return [renamed(v) for v in value]
+        if isinstance(value, dict):
+            return {k: v if k == "label" else renamed(v) for k, v in value.items()}
+        return value
+
+    place = {n: renamed(v) for n, v in place.items()}
+    for name in supplied:
+        place[name] = {"opamp": {other.get(k, k): v
+                                 for k, v in place[name]["opamp"].items()}}
+    data["placement"] = place
+    if data.get("annotations"):
+        data["annotations"] = [renamed(row) for row in data["annotations"]]
+
+    def exchanged(row):
+        if not isinstance(row, (list, tuple)) or len(row) != 4 \
+                or row[1] not in supplied:
+            return row
+        nodes = [*row[2], None][:5]
+        nodes = [*nodes[:3], nodes[4], nodes[3]]
+        return [row[0], row[1], nodes[:4] if nodes[4] is None else nodes, row[3]]
+
+    data["netlist"] = [exchanged(row) for row in rows]
 
 
 def _annotations_from(rows) -> tuple:

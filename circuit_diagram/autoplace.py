@@ -702,10 +702,11 @@ def solve(circuit: Circuit, placement: dict | None = None
     Raises :class:`LayoutError` when none of them does, saying what was asked.
     """
     from . import network_layout, partial
-    from .place import PlacementError
+    from .place import PlacementError, as_text
     from .topology import PlanarityError
 
     if placement:
+        placement = {n: as_text(v, n) for n, v in placement.items()}
         partial.check_words(circuit, placement)
         partial.check_level(circuit, placement)
     apart = network_layout.pieces(circuit)

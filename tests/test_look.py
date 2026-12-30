@@ -132,9 +132,9 @@ def test_a_look_there_is_not():
     with pytest.raises(ValueError, match="'color', 'black', 'dark'"):
         Diagram(NET, look="blue")
     figure = Diagram(NET)
-    figure.look = "blue"
     with pytest.raises(ValueError, match="'color', 'black', 'dark'"):
-        figure.svg()
+        figure.look = "blue"
+    assert figure.look == "color"
 
 
 @pytest.mark.parametrize("color, seen", [

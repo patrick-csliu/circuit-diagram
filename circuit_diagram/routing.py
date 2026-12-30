@@ -41,6 +41,13 @@ ORDERS, ROUNDS = 8, 4
 #: node or ``(i, j, 1)`` down from it.
 _WAYS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
+#: The way a wire leaves each side of a network box.
+_FACES = {"right": 0, "bottom": 1, "left": 2, "top": 3}
+
+#: A figure wider or taller than this has grid lines only round its pins, and as
+#: many more, evenly spread: the grid does not grow with the numbers written.
+WIDE, ROUND = 100, 3
+
 Node = tuple[int, int]
 Edge = tuple[int, int, int]
 
@@ -246,7 +253,8 @@ class _Board:
         for net, gs in self.groups.items():
             for node in {n for g in gs for n in g}:
                 self.nets_at.setdefault(node, set()).add(net)
-        rooms = [_Block(r, []) for r in boxes]
+        rooms = [_Block(rect, [(at, _FACES[side]) for at, side in terminals])
+                 for rect, terminals in boxes]
         for comp in circuit.placeable:
             p = placements[comp.name]
             for v in pin_points(comp, p).values():
@@ -330,7 +338,13 @@ class _Board:
             if not out or v - out[-1] > 1e-4:
                 out.append(v)
         low, high = math.floor(out[0]) - 2, math.ceil(out[-1]) + 2
-        return sorted(out + [float(k) for k in range(low, high + 1)
+        if high - low <= WIDE:
+            whole = set(range(low, high + 1))
+        else:
+            whole = set(range(low, high + 1, math.ceil((high - low) / WIDE)))
+            whole |= {k for v in out for k in range(
+                max(low, math.floor(v) - ROUND), min(high, math.ceil(v) + ROUND) + 1)}
+        return sorted(out + [float(k) for k in whole
                              if all(abs(k - v) > 0.05 for v in out)])
 
     def node(self, point) -> Node:
@@ -482,8 +496,11 @@ def find(circuit, placements: dict[str, Placement], boxes=()):
     """The wires that join up every net, as ``{net: [(x1, y1, x2, y2), ...]}``,
     and for each net that has no way ``{net: (a pin's point, another's)}``.
 
-    ``boxes`` are rectangles to keep clear of.
+    ``boxes`` are rectangles to keep clear of, each with its terminals and the
+    sides they are on, where a wire may end.
     """
+    if _whole(circuit, placements):
+        return {}, {}
     board = _Board(circuit, placements, boxes)
     todo = [net for net, groups in board.groups.items() if len(groups) > 1]
     if not todo:
@@ -528,6 +545,17 @@ def find(circuit, placements: dict[str, Placement], boxes=()):
     laid = best[1]
     return ({net: _runs(board, laid[net], board.there.get(net, set()))
              for net in sorted(laid)}, apart)
+
+
+def _whole(circuit, placements: dict[str, Placement]) -> bool:
+    """Is every net in one piece, with no loose wire that may be part of one?"""
+    from .validate import _connectivity, pieces
+
+    if any(len(groups) > 1 for groups in pieces(circuit, placements).values()):
+        return False
+    union, nets_at, _ = _connectivity(circuit, placements)
+    return all(nets_at.get(union.find(p.start.key())) for name, p in
+               placements.items() if is_wire(name, circuit) and not p.is_point)
 
 
 def _runs(board: _Board, edges: set[Edge], there: set[Edge]) -> list[tuple]:

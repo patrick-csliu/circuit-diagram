@@ -32,8 +32,9 @@ def complete(circuit: Circuit, placements: dict[str, Placement],
     Raises :class:`RoutingError` when two pins cannot be reached from one
     another. ``boxes`` are network boxes, which a wire goes round.
     """
-    wires, apart = find(circuit, placements,
-                        [box.rect(name) for name, box in (boxes or {}).items()])
+    wires, apart = find(circuit, placements, [
+        (box.rect(name), [((p.x, p.y), side) for side, p in box.terminals(name)])
+        for name, box in (boxes or {}).items()])
     added: dict[str, str] = {}
     for net, runs in wires.items():
         for i, (x1, y1, x2, y2) in enumerate(runs):

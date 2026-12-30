@@ -37,7 +37,7 @@ solvers work on a grid of 3.
 
 ```python
 draw(netlist, placement=None, path=None, *, arrange=None, title=None, labels=None,
-     annotations=(), text=None, component_scale=1.0, parts=None,
+     annotations=None, text=None, component_scale=1.0, parts=None,
      crossing="plain", look="color", schematic_path=None, scale=None,
      background=..., validate=True, grid=False, dpi=None) -> Diagram
 ```
@@ -66,7 +66,7 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 ### `Diagram`
 
 ```python
-Diagram(netlist, placement=None, *, arrange=None, title=None, labels=None, annotations=(),
+Diagram(netlist, placement=None, *, arrange=None, title=None, labels=None, annotations=None,
         text=None, component_scale=1.0, parts=None, crossing="plain",
         look="color")
 ```
@@ -211,8 +211,9 @@ save_series(figures: dict, *, scale=None, background=..., validate=True,
 
 Writes several figures on sheets of one size: the smallest that holds them all,
 with `(0,0)` in the same place on each. `figures` maps a file name to its
-`Diagram`. The other arguments are `save()`'s, for every figure. Nothing is written
-unless all of them can be drawn. See
+`Diagram`. The other arguments are `save()`'s, for every figure; one left out is as
+each figure was drawn with. A series has one `scale`: figures drawn with different
+ones need it given here. Nothing is written unless all of them can be drawn. See
 [settings.md](settings.md#a-series-of-one-size).
 
 ## Schematic files

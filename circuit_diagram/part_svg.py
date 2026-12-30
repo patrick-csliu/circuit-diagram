@@ -361,10 +361,9 @@ class _Reader:
             name, (x, y) = self.pins[number]
             if name in out:
                 self.fail(f"two pins are called {name!r}")
-            if len(numbers) == 2:
-                want = (0.0 if number == 1 else w, h / 2)
-                if math.dist(want, (x, y)) <= SNAP:
-                    x, y = want
+            middle = (0.0 if number == 1 else w, h / 2)
+            if len(numbers) == 2 and math.dist(middle, (x, y)) <= SNAP:
+                x, y = middle               # a part that lies along its wire
             else:
                 x = min((0.0, w, x), key=lambda v: (abs(v - x) > SNAP,
                                                     v == x, abs(v - x)))

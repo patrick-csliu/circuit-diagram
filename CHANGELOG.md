@@ -111,6 +111,9 @@ read.
 - **A lone loop with no ground** has its source's `+` on top.
 - **A label of spacing alone** (`\,`) draws nothing; it used to crash.
 - **`show()`** deletes the pages it left behind earlier.
+- **Large coordinates**, such as pixels, no longer take many seconds to draw.
+- **A page called `'none'` or `'transparent'`** is one: no wire shows inside a ring.
+- **A pin of your own part** may have any name, also `centre` or `wires`.
 - **One annotation** may be given without a list around it.
 
 ## 0.1.0 — 2026-12-23

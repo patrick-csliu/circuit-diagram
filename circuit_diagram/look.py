@@ -100,6 +100,8 @@ class Paint:
         self.page = (PAGES[look] if background is OF_THE_LOOK
                      else background or None)
         check_color(self.page, "background")
+        if self.page and self.page.strip().lower() in ("none", "transparent"):
+            self.page = None
 
     def ink(self, color: str) -> str:
         """A line, a letter, or a shape filled in the colour of its outline."""

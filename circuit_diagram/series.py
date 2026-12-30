@@ -19,15 +19,19 @@ def save_series(figures, **kw) -> None:
         save_series({"source.svg": step1, "with-load.svg": step2})
 
     The keywords are :meth:`~circuit_diagram.Diagram.save`'s and go for every
-    figure. Nothing is written unless all of them can be drawn.
+    figure; one left out is as each was drawn with. Nothing is written unless all
+    of them can be drawn.
 
     Settings:
 
         figures: {'step1.svg': Diagram(...), 'step2.svg': Diagram(...)}
         kw: the settings of Diagram.save()
     """
-    from .diagram import _PLAIN, Diagram, _check_file_type, _check_folder
-    from .export import check_dpi, write
+    from io import BytesIO
+
+    from .diagram import Diagram, _check_file_type, _check_folder
+    from .export import FORMATS, check_dpi, suffix_of, write
+    from .style import SCALE
 
     if not isinstance(figures, Mapping):
         raise TypeError("save_series takes the file names with their figures, as "
@@ -42,14 +46,29 @@ def save_series(figures, **kw) -> None:
     if not figures:
         return
 
-    pages = [f._page(kw.get("grid", False)) for f in figures.values()]
+    dpi = kw.pop("dpi", None)
+    given = {path: {**f._output, **kw} for path, f in figures.items()}
+    scales = {SCALE if g["scale"] is None else g["scale"] for g in given.values()}
+    if len(scales) > 1:
+        raise ValueError(
+            f"the figures were drawn at different sizes, scale="
+            f"{' and '.join(f'{s:g}' for s in sorted(scales))}, and a series has "
+            f"one: give save_series the scale= for all of them")
+    pages = [f._page(given[path]["grid"]) for path, f in figures.items()]
     sheet = (min(p[0] for p in pages), min(p[1] for p in pages),
              max(p[2] for p in pages), max(p[3] for p in pages))
-    dpi = kw.pop("dpi", None)
-    kw = {**_PLAIN, **kw}
-    drawn = {path: f._on(sheet, **kw) for path, f in figures.items()}
+    drawn = {path: f._on(sheet, **given[path]) for path, f in figures.items()}
+    made = {}                               # all of them, before the first is written
+    for path, figure in figures.items():
+        if suffix_of(path) in FORMATS:
+            made[path] = BytesIO()
+            write(drawn[path], path, figure._dpi if dpi is None else dpi, made[path])
     for path, svg in drawn.items():
-        write(svg, path, dpi)
+        if path in made:
+            with open(path, "wb") as fh:
+                fh.write(made[path].getvalue())
+        else:
+            write(svg, path)
 
 
 __all__ = ["save_series"]
