@@ -4,8 +4,8 @@ import json
 import pytest
 
 from circuit_diagram import (At, Box, Diagram, OpAmp, Part, PlacementError,
-                             RoutingError, Switch, draw, draw_schematic,
-                             load_schematic)
+                             RoutingError, Switch, ValidationError, draw,
+                             draw_schematic, load_schematic)
 
 NPN = Part('npn', {'b': (0, 5), 'c': (6, 0), 'e': (6, 10)},
            "M 0,5 H 3 M 3,1 V 9 M 3,4 L 6,1 V 0 M 3,6 L 6,9 V 10")
@@ -143,6 +143,14 @@ def test_a_short_circuit_is_told_and_not_what_follows_from_it():
     figure = Diagram(net, {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)',
                            'R2': '(3,0)-(3,3)', 'oops': '(0,0)-(3,0)'})
     assert {i.kind for i in figure.problems()} == {'short'}
+
+
+def test_a_part_upside_down_is_a_short_circuit_also_when_it_is_saved(tmp_path):
+    net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', '0'), None)]
+    figure = Diagram(net, {'V1': '(0,3)-(0,0)', 'R1': '(3,0)-(3,3)',
+                           'W1': '(0,0)-(3,0)', 'W2': '(0,3)-(3,3)'})
+    with pytest.raises(ValidationError, match='drawn joined'):
+        figure.save(tmp_path / 'a.svg')
 
 
 def test_a_figure_too_dense_to_wire_says_so():

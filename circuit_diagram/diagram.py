@@ -326,7 +326,7 @@ class Diagram:
         netlist, or :class:`RoutingError` if all that is wrong is a wire that no
         way was found for."""
         found = self.problems()
-        if self._no_way is not None and len(found) == 1:
+        if [i.kind for i in found] == ["no way"]:
             raise self._no_way
         raise_for(found)
 
