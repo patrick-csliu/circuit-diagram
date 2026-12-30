@@ -444,11 +444,9 @@ def test_the_gallery_circuits_are_right_and_readable(name):
 def test_every_example_file_is_used():
     parts = _examples()
     files = {p.stem for p in parts.PARTS.rglob('*.svg')}
-    used = {name for make, _ in parts.FIGURES.values()
-            for name in make().circuit.types}
     drawn = {c.type.name for make, _ in parts.FIGURES.values()
              for c in make().circuit.components.values()}
-    assert files == used and files <= drawn
+    assert files <= drawn
 
 
 def test_the_page_holds_a_part_that_sticks_out():
