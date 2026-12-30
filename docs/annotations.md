@@ -94,6 +94,9 @@ In a [part of your own](parts.md) the pins may have other names. They work here
 too: `Voltage('D1', 'v', plus='k')`. On a part with three or more pins, `spot`
 says which: `Current('Q1', 'i_C', spot='c')`.
 
+A pin may also be written in full, as in a placement: `plus='R1.n'` is `plus='n'`, and
+for two coils `dots=('L1.p', 'L2.n')` says which dot is on which.
+
 ## Mesh loops and notes
 
 Both go at a point. `figure.show(grid=True)` shows the numbers.

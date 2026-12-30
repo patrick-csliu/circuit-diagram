@@ -295,7 +295,8 @@ Each takes what it is on, then its label, then its options by name. All take:
 | `offset` | `None` | moves the label by hand: `(dx, dy)` in grid units |
 | `style` | `None` | a [`TextStyle`](#textstyle) for the label |
 
-A pin is written `"p"`, the first, `"n"`, the second, or by its own name.
+A pin is written `"p"`, the first, `"n"`, the second, or by its own name. With its
+part in front, as `"R1.n"`, it is the same pin.
 
 ### `Voltage`
 

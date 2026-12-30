@@ -183,3 +183,57 @@ def test_an_opamps_supply_wire_can_carry_a_current():
           'T1': '(0,U1.inp)', 'a': '(1,U1.inn)-(1,6)', 'R1': '(1,6)-(6,6)',
           'b': '(6,6)-(6,3)'}
     Diagram(net, at, annotations=[Current('U1', 'i', spot='inp')]).svg()
+
+
+# --- a pin with its part in front -------------------------------------------------
+
+PAIR = [('V', 'V1', ('a', '0'), None), ('L', 'L1', ('a', '0'), None),
+        ('L', 'L2', ('b', 'c'), None), ('R', 'R1', ('b', 'c'), None),
+        ('K', 'M1', ('L1', 'L2'), 'M')]
+
+
+def _drawn(*marks):
+    return Diagram(PAIR, annotations=marks).svg()
+
+
+@pytest.mark.parametrize('short, full', [
+    (Voltage('R1', 'v', plus='n'), Voltage('R1', 'v', plus='R1.n')),
+    (Current('R1', 'i', spot='n'), Current('R1', 'i', spot='R1.n')),
+    (Current('R1', 'i', toward='p'), Current('R1', 'i', toward='R1.p')),
+    (Coupling('M1', dots=('p', 'n')), Coupling('M1', dots=('L1.p', 'L2.n'))),
+    (Coupling('M1', dots=('p', 'n')), Coupling('M1', dots=('L2.n', 'L1.p'))),
+    (Coupling('M1', dots=('p', 'n')), Coupling('M1', dots=('p', 'L2.n'))),
+])
+def test_a_pin_may_be_written_in_full(short, full):
+    assert _drawn(short) == _drawn(full) != _drawn()
+
+
+def test_a_pin_of_ones_own_part_in_full():
+    chip = Part('chip', {'a': (0, 5), 'k': (6, 0), 'g': (6, 10)},
+                'M 0,5 H 6 M 6,0 V 10')
+    net = [('chip', 'U1', ('x', 'y', '0'), None), ('R', 'R1', ('x', '0'), None),
+           ('R', 'R2', ('y', '0'), None)]
+    at = {'U1': At('(3,3)'), 'R1': '(0,3)-(0,6)', 'R2': '(6,1)-(6,4)'}
+
+    def drawn(**how):
+        return Diagram(net, at, parts=[chip],
+                       annotations=[Current('U1', 'i', **how)]).svg()
+    assert drawn(spot='k', toward='k') == drawn(spot='U1.k', toward='U1.k')
+    assert drawn(spot='k') == drawn(spot='U1.k')
+
+
+@pytest.mark.parametrize('mark, says', [
+    (Voltage('R1', 'v', plus='L1.p'), "is a pin of 'L1', and this mark is on 'R1'"),
+    (Current('R1', 'i', spot='L1.p'), "is a pin of 'L1', and this mark is on 'R1'"),
+    (Current('R1', 'i', toward='R1.x'), "has no pin 'x'"),
+    (Coupling('M1', dots=('L1.p', 'R1.n')), r"as \('p', 'n'\) or \('L1.p', 'L2.n'\)"),
+    (Coupling('M1', dots=('L1.p', 'L1.n')), 'one pin for each coil'),
+    (Coupling('M1', dots=('p',)), 'one pin for each coil'),
+    (Coupling('M1', dots=('p', 3)), 'one pin for each coil'),
+    (Current('R1.n', 'i'), r"Write Current\('R1', ..., spot='n'\)"),
+    (Voltage('R1.n', 'v'), r"Write Voltage\('R1', ...\), with plus='n'"),
+    (Voltage('R9.n', 'v'), 'not in the figure'),
+])
+def test_a_pin_in_the_wrong_place_says_what_to_write(mark, says):
+    with pytest.raises(ValueError, match=says):
+        _drawn(mark)

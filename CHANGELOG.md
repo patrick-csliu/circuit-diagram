@@ -40,6 +40,8 @@ New, and stricter:
   closed switch.
 - On a **transparent background**, rings and boxes are see-through too. They used to
   be white.
+- **`R1.n` works wherever a pin or a point is asked for**, also in `plus=`, `spot=`,
+  `toward=` and `dots=`: `Coupling('M1', dots=('L1.p', 'L2.n'))`.
 - **`help(draw)`**, and the help your editor shows, list every setting in one line
   each, with what it accepts.
 - **`Voltage` picks its side**, the one the part's own label leaves free. Left out

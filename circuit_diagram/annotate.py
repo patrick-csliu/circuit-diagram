@@ -163,9 +163,21 @@ def beside(name: str, placement: Placement, side: str | None,
     return _clear_side(placement)
 
 
+def _short(name, segment: str, what: str):
+    """A pin's name on its own, from ``"n"`` or in full as ``"R1.n"``."""
+    if not isinstance(name, str) or "." not in name:
+        return name
+    part, _, pin = name.rpartition(".")
+    if part != segment:
+        raise ValueError(f"{what} {name!r} is a pin of {part!r}, and this mark is "
+                         f"on {segment!r}")
+    return pin
+
+
 def _pin(comp, name, what: str, segment: str) -> int:
     """Which end of a two-pin part, 0 or 1, a pin's name means: one of its own
     names, or ``"p"`` for the first and ``"n"`` for the second."""
+    name = _short(name, segment, what)
     own = comp.type.pins[:2] if comp is not None else ()
     if name in own:
         return own.index(name)
@@ -179,6 +191,13 @@ def _pin(comp, name, what: str, segment: str) -> int:
 def _placement_of(name: str, placements: dict[str, Placement],
                   kind: str) -> Placement:
     placement = placements.get(name)
+    part, _, pin = name.rpartition(".") if isinstance(name, str) else ("", "", "")
+    if placement is None and part in placements:
+        raise AnnotationError(
+            f"{name!r} is a pin, and a {kind.capitalize()} takes the part first. "
+            + (f"Write Current({part!r}, ..., spot={pin!r})" if kind == "current"
+               else f"Write Voltage({part!r}, ...), with plus={pin!r} to have the "
+                    f"+ at that pin"))
     if placement is None:
         raise AnnotationError(
             f"{kind} annotation names {name!r}, which is not in the figure"
@@ -206,7 +225,7 @@ class Voltage:
         side: 'left', 'right', 'above' or 'below'; None picks a clear one
         span: 'body' for marks beside the symbol, 'ends' for marks at its ends
         distance: how far the marks stand from the part, in grid units
-        plus: the pin the + is at: 'p', 'n' or the part's own name for it
+        plus: the pin the + is at: 'n', 'R1.n' or the part's own name for it
         offset: (dx, dy) in grid units, moves the label by hand
         style: a TextStyle for this label
     """
@@ -226,7 +245,7 @@ class Voltage:
     #: it to put the column anywhere else, as test10 centres V_b in a square.
     distance: float | None = None
     #: The pin the ``+`` goes at: ``"p"``, the first (the default), or ``"n"``,
-    #: or a pin's own name.
+    #: or a pin's own name. In full it is ``"R1.n"``.
     plus: str = "p"
     #: Moves the label by hand, ``(dx, dy)`` in grid units.
     offset: tuple[float, float] | None = None
@@ -431,8 +450,8 @@ class Current:
 
         segment: the name of a part or a wire, 'R1'
         label: LaTeX without the dollar signs, 'i_1'
-        spot: 1, 2 or 3 along it, or a pin's name; None picks one
-        toward: the pin the arrow points at: 'p', 'n' or the part's own name
+        spot: 1, 2 or 3 along it, or a pin, 'n' or 'R1.n'; None picks one
+        toward: the pin the arrow points at: 'n', 'R1.n' or the part's own name
         side: 'left', 'right', 'above' or 'below'; None picks a clear one
         offset: (dx, dy) in grid units, moves the label by hand
         style: a TextStyle for this label
@@ -501,6 +520,10 @@ class Current:
         from .symbols import arrow_head
 
         placement = _placement_of(self.segment, placements, "current")
+        full = {what: _short(getattr(self, what), self.segment, f"current {what}")
+                for what in ("spot", "toward")}
+        if full != {what: getattr(self, what) for what in full}:
+            return replace(self, **full).draw(placements, circuit, text)
         if placement.spec is not None:
             # Its segment only says where the art goes, so an arrow there
             # would land on the symbol -- and could mean any of its pins.
@@ -701,7 +724,7 @@ class Coupling:
 
         relation: the name of a K or T row, 'M1'
         label: LaTeX in place of the row's own; None keeps that
-        dots: the pin with the dot on each coil, ('p', 'n')
+        dots: the pin with the dot on each coil, ('p', 'n') or ('L1.p', 'L2.n')
         mark: 'arc', 'arrows' or 'core'; None picks one
         side: 'above' or 'below' the coils; None picks a clear one
         word: the word at a transformer's core; '' for none
@@ -734,9 +757,30 @@ class Coupling:
 
     def __post_init__(self) -> None:
         if (isinstance(self.label, (tuple, list)) and len(self.label) == 2
-                and all(x in ("p", "n") for x in self.label)):
+                and all(str(x).rpartition(".")[2] in ("p", "n")
+                        for x in self.label)):
             raise TypeError(f"Coupling takes the dots by name: "
                             f"Coupling({self.relation!r}, dots={self.label!r})")
+
+    def _dots(self, coils) -> tuple[str, ...]:
+        """The dotted pin of each of ``coils``, in their order. A pin in full, as
+        ``"L2.n"``, says itself which coil it is on."""
+        if self.dots is None:
+            return ()
+        one, two = coils
+        wrong = ValueError(
+            f"coupling dots {self.dots!r}: write one pin for each coil, as "
+            f"('p', 'n') or ('{one}.p', '{two}.n')")
+        if len(self.dots) != 2:
+            raise wrong
+        out = {}
+        for coil, dot in zip(coils, self.dots):
+            part, _, pin = dot.rpartition(".") if isinstance(dot, str) else ("",) * 3
+            part = part or coil
+            if part not in coils or part in out or pin not in ("p", "n"):
+                raise wrong
+            out[part] = pin
+        return out[one], out[two]
 
     def draw(self, placements, circuit, text=None) -> Mark:
         from .symbols import Circle, Path, across_half
@@ -746,9 +790,7 @@ class Coupling:
             raise ValueError(
                 f"coupling {self.relation!r} must name a K or a T row, "
                 f"which links two inductors")
-        if self.dots is not None and any(d not in ("p", "n") for d in self.dots):
-            raise ValueError(
-                f"coupling dots {self.dots!r} must each be 'p' or 'n'")
+        dots = self._dots(rel.nodes)
         if self.mark is not None and self.mark not in ("arc", "arrows", "core"):
             raise ValueError(
                 f"coupling mark {self.mark!r} must be 'arc', 'arrows' or 'core'")
@@ -764,7 +806,7 @@ class Coupling:
         strokes = []
         boxes = []
         facing = coil_facing(circuit, placements)
-        for name, coil, pin in zip(rel.nodes, coils, self.dots or ()):
+        for name, coil, pin in zip(rel.nodes, coils, dots):
             u, across = _coil_frame(coil, facing.get(name, -1.0))
             at = _coil_end(coil, pin == "p", COUPLING_DOT_ALONG)
             cx = at[0] + across[0] * COUPLING_DOT_ACROSS
