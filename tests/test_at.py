@@ -121,7 +121,7 @@ def test_a_three_pin_part_needs_an_at_and_only_it_does():
 
 
 def test_the_rest_of_the_figure_must_be_placed_too():
-    with pytest.raises(PlacementError, match='needs the whole placement'):
+    with pytest.raises(PlacementError, match='needs every part'):
         Diagram(NET, {'Q1': At('(6,3)')}, parts=[NPN])
 
 

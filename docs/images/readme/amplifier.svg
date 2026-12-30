@@ -3,7 +3,7 @@
 <g transform="scale(54) translate(1.45236,1.15847)">
 <g id="corners">
 <path d="M 2.835,2.39629 A 0.0349956,0.0349956 0 0,0 2.8,2.43128" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
-<path d="M 2,0.534996 A 0.0349956,0.0349956 0 0,1 2.035,0.5" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
+<path d="M 2.035,0.5 A 0.0349956,0.0349956 0 0,0 2,0.534996" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 <path d="M 5.465,0.5 A 0.0349956,0.0349956 0 0,1 5.5,0.534996" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
 <g id="U1~inp" transform="translate(3.07802,2.39629) rotate(180)">
@@ -15,17 +15,17 @@
 <g id="U1~out" transform="translate(5.0596,2) rotate(0)">
 <path d="M -0.4404,0 L 0.4404,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
-<g id="W1" transform="translate(2.67802,1.60371) rotate(0)">
+<g id="W_n_0" transform="translate(2.67802,1.60371) rotate(0)">
 <path d="M -0.678016,0 L 0.678016,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
-<g id="W2" transform="translate(2,1.05186) rotate(-90)">
-<path d="M -0.551856,0 L 0.51686,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
+<g id="W_n_1" transform="translate(2,1.05186) rotate(90)">
+<path d="M -0.51686,0 L 0.551856,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
-<g id="W3" transform="translate(5.5,1.25) rotate(90)">
-<path d="M -0.715004,0 L 0.75,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
-</g>
-<g id="W4" transform="translate(6,2) rotate(0)">
+<g id="W_o_0" transform="translate(6,2) rotate(0)">
 <path d="M -0.5,0 L 0.5,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
+</g>
+<g id="W_o_1" transform="translate(5.5,1.25) rotate(90)">
+<path d="M -0.715004,0 L 0.75,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
 <g id="R1-leads" transform="translate(1,1.60371) rotate(0)">
 <path d="M -1,0 L -0.36,0" fill="none" stroke="#000000" stroke-width="0.049536" stroke-linejoin="bevel" stroke-linecap="round"/>

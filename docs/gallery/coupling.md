@@ -55,7 +55,6 @@ placement = {
     'L1': '(0,0)-(2,0)',
     'L2': '(2,0)-(4,0)',
     'R1': '(4,0)-(4,3)',
-    'W1': '(0,3)-(4,3)',
 }
 marks = [Coupling('M1', dots=('p', 'p'))]
 draw(netlist, placement, "series.svg", annotations=marks)
@@ -75,12 +74,9 @@ netlist = [
 ]
 placement = {
     'V1': '(0,0)-(0,4)',
-    'W1': '(0,0)-(3,0)',
     'L1': '(3,0)-(3,2)',
     'L2': '(3,2)-(3,4)',
-    'W2': '(3,2)-(5,2)',
     'R1': '(5,2)-(5,4)',
-    'W3': '(0,4)-(5,4)',
 }
 marks = [Coupling('M1', dots=('p', 'p'))]
 draw(netlist, placement, "autotransformer.svg", annotations=marks,
@@ -111,11 +107,6 @@ placement = {
     'L3': '(4,2)-(4,4)',
     'R1': '(6,0)-(6,2)',
     'R2': '(6,2)-(6,4)',
-    'W1': 'V1.p-L1.p',
-    'W2': 'V1.n-L1.n',
-    'W3': 'L2.p-R1.p',
-    'W4': 'L2.n-R1.n',
-    'W5': 'L3.n-R2.n',
 }
 marks = [Coupling('M1', side='above'), Coupling('M2', side='below')]
 draw(netlist, placement, "centre-tap.svg", annotations=marks,

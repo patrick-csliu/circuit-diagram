@@ -290,7 +290,7 @@ def test_pinning_a_wire_is_refused():
 
 def test_diagram_completes_a_partial_placement():
     from sample_circuits import jpa
-    d = Diagram(jpa.netlist, {'C1': jpa.placement['C1']})
+    d = Diagram(jpa.netlist, arrange={'C1': jpa.placement['C1']})
     assert d.auto                                # the solver ran
     assert {c.name for c in d.circuit.placeable} <= set(d.placements)
     assert d.problems() == []

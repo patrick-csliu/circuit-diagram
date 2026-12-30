@@ -84,12 +84,12 @@ def test_a_mistyped_name_in_a_whole_placement_is_named():
     wrong = {('r1' if n == 'R1' else n): at for n, at in BOX.items()}
     with pytest.raises(PlacementError) as error:
         Diagram(LOOP, wrong)
-    assert "R1 is not placed" in str(error.value)
+    assert "R1 is not in the placement" in str(error.value)
     assert "did you mean 'R1'" in str(error.value)
 
 
 def test_a_component_left_out_of_a_placement_with_wires_is_named():
-    with pytest.raises(PlacementError, match="R1 is not placed"):
+    with pytest.raises(PlacementError, match="R1 is not in the placement"):
         Diagram(LOOP, {n: at for n, at in BOX.items() if n != 'R1'})
 
 
@@ -267,7 +267,7 @@ def _x(figure, name) -> float:
 
 
 def test_a_part_pinned_at_the_left_stays_at_the_left():
-    figure = Diagram(SIX, {'V1': '(0,0)-(0,3)'})
+    figure = Diagram(SIX, arrange={'V1': '(0,0)-(0,3)'})
     assert figure.problems() == []
     assert _x(figure, 'V1') == min(_x(figure, c.name)
                                    for c in figure.circuit.placeable)
@@ -277,7 +277,7 @@ def test_parts_pinned_in_a_row_keep_the_order_they_were_written_in():
     net = [('V', 'Vs', ('a', '0'), 'v_s'), ('R', 'R1', ('a', 'b'), 'R'),
            ('L', 'L1', ('b', 'c'), 'L'), ('C', 'C1', ('c', '0'), 'C'),
            ('gnd', 'G', ('0',), None)]
-    figure = Diagram(net, {'R1': '(0,0)-(3,0)', 'L1': '(3,0)-(6,0)',
+    figure = Diagram(net, arrange={'R1': '(0,0)-(3,0)', 'L1': '(3,0)-(6,0)',
                            'C1': '(6,0)-(6,3)'})
     assert figure.problems() == []
     assert _x(figure, 'R1') < _x(figure, 'L1') < _x(figure, 'C1')
@@ -292,7 +292,7 @@ def test_pinning_a_part_where_it_would_stand_anyway_still_draws():
            ('I', 'I1', ('n5', '0'), 'I_1'), ('R', 'R6', ('n4', 'n5'), 'R_6'),
            ('v', 'E1', ('n6', '0'), '2v_x'), ('R', 'R7', ('n5', 'n6'), 'R_7'),
            ('gnd', 'G', ('0',), None)]
-    figure = Diagram(net, {'V1': '(0,0)-(0,3)'})
+    figure = Diagram(net, arrange={'V1': '(0,0)-(0,3)'})
     assert figure.problems() == []
     v1 = figure.placements['V1']
     assert v1.start.x == v1.end.x and v1.start.y < v1.end.y     # upright, + up
@@ -327,8 +327,8 @@ LONG = [('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
 
 @pytest.mark.parametrize('placement', [None, {'R1': '(0,0)-(3,0)'}])
 def test_a_long_label_is_said_and_never_changes_the_layout(placement):
-    figure = Diagram(LONG, placement)
-    bare = Diagram([(*row[:3], None) for row in LONG], placement)
+    figure = Diagram(LONG, arrange=placement)
+    bare = Diagram([(*row[:3], None) for row in LONG], arrange=placement)
     assert figure.placements == bare.placements
     [said] = _warned(LabelWarning, figure.svg)
     assert 'too long for the space beside it' in said

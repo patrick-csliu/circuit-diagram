@@ -16,6 +16,9 @@ and files saved by 0.1.0 are still read:
 - **`offset=(dx, dy)`** moves the label of any mark by hand. It used to be done in
   `label_offsets` under a made-up name such as `'R1-v'`.
 
+- **`placement=` is every part**, exactly where you say, and a part you forget is an
+  error that names it. It used to turn the whole placement into hints without a word.
+  To give hints for a few parts, write **`arrange=`**: `arrange={'V1': 'right'}`.
 - **Fewer names to import**: the 17 you write figures with, and the errors. What was
   public only for the package itself, such as `parse_netlist` or `Circuit`, is
   reached from a figure: `figure.circuit`, `figure.problems()`.
@@ -54,7 +57,7 @@ New, and stricter:
 - **A wire that is too short** gets only its missing piece. It used to be drawn
   over by a whole one, with dots where nothing branches.
 - **`0`, `gnd` and `GND`** in one netlist are one node.
-- **Placing some of the parts** reads as well as placing none. The other parts no
+- **A figure with hints** reads as well as one with none. The other parts no
   longer lie down in the ground wire: a bridge with its upper two parts placed is
   the familiar bridge.
 - **A transformer whose sides share their ground** is drawn coil beside coil, and

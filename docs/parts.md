@@ -362,9 +362,6 @@ placement = {
     'RB': '(3,Q1.b)-Q1.b',          # straight into the base
     'RC': '(Q1.c,0)-Q1.c',          # straight down into the collector
     'V2': '(9,0)-(9,6)',
-    'W1': '(Q1.c,0)-(9,0)',
-    'W2': 'Q1.e-(Q1.e,6)',
-    'W3': '(3,6)-(9,6)',
     'G1': '(Q1.e,6)',
 }
 draw(netlist, placement, "amplifier.svg", parts=[Part.load("npn.svg")],
@@ -388,7 +385,6 @@ draw([
     'V1':  '(0,0)-(0,3)',
     'R1':  '(0,0)-(3,0)',
     'LS1': At('(4.5,1.5)', p='(3,0)', n='(3,3)'),
-    'W1':  '(0,3)-(3,3)',
 }, "speaker.svg", parts=[speaker], labels={'V1': 'left'})
 ```
 
@@ -413,8 +409,6 @@ draw([
              out='(11,U1.out)', vcc='(8,0)', gnd='(8,9)'),
     'V1': '(0,0)-(0,9)', 'R1': '(3,0)-(3,U1.dis)', 'R2': '(3,6)-(5,6)',
     'C1': '(5,6)-(5,9)', 'RL': '(11,U1.out)-(11,9)',
-    'W1': '(0,0)-(8,0)', 'W2': '(0,9)-(11,9)', 'W3': '(3,U1.dis)-(3,6)',
-    'W4': '(5,U1.trig)-(5,6)',
 }, "timer.svg", parts=[timer], labels={'V1': 'left'})
 ```
 

@@ -27,7 +27,7 @@ BRIDGE = [two('V', 'V1', 't', '0'), two('R', 'R1', 't', 'l'),
 
 
 def drawn(netlist, placement, **kw):
-    figure = Diagram(netlist, placement, **kw)
+    figure = Diagram(netlist, arrange=placement, **kw)
     assert figure.problems() == []
     return figure.placements
 
@@ -100,7 +100,7 @@ def test_words_may_place_every_part_there_is():
 ])
 def test_a_word_used_wrongly_says_what_to_write(placement, says):
     with pytest.raises(PlacementError, match=says):
-        Diagram(FILTER, placement)
+        Diagram(FILTER, arrange=placement)
 
 
 # --- several parts -------------------------------------------------------------
@@ -139,7 +139,7 @@ def test_a_bridge_may_be_asked_for_as_one():
 
 def test_two_parts_cannot_have_one_place():
     with pytest.raises(PlacementError, match='R1 and V1 are given the same place'):
-        Diagram(PARALLEL, {'V1': UP, 'R1': UP})
+        Diagram(PARALLEL, arrange={'V1': UP, 'R1': UP})
 
 
 # --- and with other things ------------------------------------------------------
@@ -159,8 +159,3 @@ def test_every_circuit_of_a_figure_keeps_its_own():
     at = drawn(net, {'V1': UP, 'V2': '(9,0)-(12,0)'})
     assert at['V1'].start.x == at['V1'].end.x
     assert at['V2'].start.y == at['V2'].end.y
-
-
-def test_no_part_is_ever_drawn_at_an_angle():
-    for p in drawn(BRIDGE, {'R1': '(0,0)-(3,3)'}).values():
-        assert p.start.x == p.end.x or p.start.y == p.end.y

@@ -1,7 +1,7 @@
 """``placement`` says exactly where every part goes; ``arrange`` gives hints."""
 import pytest
 
-from circuit_diagram import (Diagram, OpAmp, PlacementError, draw,
+from circuit_diagram import (Box, Diagram, OpAmp, PlacementError, draw,
                              draw_schematic)
 
 NET = [('V', 'V1', ('a', '0'), 'V_s'), ('R', 'R1', ('a', 'b'), 'R_1'),
@@ -68,3 +68,41 @@ def test_a_figure_that_was_arranged_is_saved_where_it_came_to_lie(tmp_path):
     path = tmp_path / 'fig.json'
     figure = draw(NET, arrange={'C1': 'left'}, schematic_path=path)
     assert draw_schematic(path).svg() == figure.svg()
+
+
+# --- what a hint cannot be ----------------------------------------------------------
+
+APART = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', '0'), None),
+         ('V', 'V2', ('c', 'd'), None), ('R', 'R2', ('c', 'd'), None)]
+
+
+@pytest.mark.parametrize('hints', [{'V1': 'left'}, {'V1': 'left', 'R2': 'right'}])
+def test_an_edge_is_of_one_circuit(hints):
+    with pytest.raises(PlacementError, match='holds 2, that no wire joins: '
+                                             'V1, R1; V2, R2'):
+        Diagram(APART, arrange=hints)
+
+
+def test_points_are_kept_in_each_of_two_circuits():
+    at = Diagram(APART, arrange={'V2': '(0,0)-(3,0)'}).placements
+    assert at['V2'].start.y == at['V2'].end.y
+    assert at['V1'].start.x == at['V1'].end.x
+
+
+def test_a_part_at_a_slant_cannot_be_asked_for():
+    """It used to be drawn upright, and nothing was said."""
+    with pytest.raises(PlacementError, match='R1: .* at a slant'):
+        Diagram(NET, arrange={'R1': '(0,0)-(3,3)'})
+    Diagram(NET, {**WHOLE, 'C1': '(6,0)-(8,3)'}).svg()
+
+
+def test_a_part_placed_by_an_object_needs_the_rest_placed():
+    net = [*NET, ('opamp', 'U1', ('b', '0', 'o'), None), ('R', 'RL', ('o', '0'), None)]
+    with pytest.raises(PlacementError, match='needs every part.*with U1 in it is '
+                                             'not laid out'):
+        Diagram(net, {'U1': OpAmp('(6,2)')})
+
+
+def test_a_box_takes_no_hints():
+    with pytest.raises(PlacementError, match='N is a network box'):
+        Diagram(NET, arrange={'N': Box(left='(3,0)-(3,3)')})

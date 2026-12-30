@@ -225,7 +225,7 @@ def test_a_box_is_drawn_and_joins_no_nets():
 
 
 def test_a_box_needs_the_whole_placement():
-    with pytest.raises(PlacementError, match="whole placement"):
+    with pytest.raises(PlacementError, match='needs every part'):
         Diagram(NET, {'R1': '(0,0)-(0,3)',
                       'N': Box(left='(2,0)-(2,3)')})
 

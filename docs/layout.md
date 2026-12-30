@@ -2,14 +2,14 @@
 
 [← documentation index](index.md)
 
-Place nothing and the whole figure is worked out. Place some of the parts, and
-the rest is worked out around them.
+Give only the netlist and the whole figure is worked out. With `arrange=` you say
+how you want some of the parts, and the rest is worked out around them.
 
 <!-- concept: how-much -->
 
-## How much to place
+## What to ask for
 
-| parts you place | write | what it means |
+| parts in `arrange` | write | what it means |
 |---|---|---|
 | none | nothing | everything is chosen for you |
 | **one** | `'left'` or `'right'` | that edge of the figure |
@@ -17,9 +17,10 @@ the rest is worked out around them.
 | **two** | `'left'` and `'right'` | one at each edge |
 | | two points each | how they stand, and their order |
 | **three or more** | two points each | how they stand, and their order |
-| all of them | two points each | [exact positions](placement.md) |
 
-Leave the wires out unless you place every part.
+These are hints, not positions: the figure is laid out so that they hold. When you
+want every part exactly where you say, use [`placement=`](placement.md) instead. A
+figure takes one or the other.
 
 ## One part at an edge
 
@@ -39,8 +40,8 @@ draw(netlist, path="nothing.svg")
 ```
 
 ```python compare
-{'V1': 'right'}
-{'V1': 'left', 'C2': 'right'}
+arrange={'V1': 'right'}
+arrange={'V1': 'left', 'C2': 'right'}
 ```
 
 ## How a part stands
@@ -48,14 +49,14 @@ draw(netlist, path="nothing.svg")
 Two points say whether a part lies flat or stands up, and which way round:
 
 ```python compare
-{'R2': '(0,0)-(3,0)'}
-{'R2': '(0,0)-(0,3)'}
-{'V1': '(0,3)-(0,0)'}
+arrange={'R2': '(0,0)-(3,0)'}
+arrange={'R2': '(0,0)-(0,3)'}
+arrange={'V1': '(0,3)-(0,0)'}
 ```
 
 **With one part, the numbers do nothing else.** `(0,0)-(0,3)` and `(9,0)-(9,3)`
 give the same figure: both say "upright, first node on top". To choose a side,
-write `'left'` or `'right'`.
+write `'left'` or `'right'`. A part cannot be asked for at a slant.
 
 ## The order of several parts
 
@@ -83,11 +84,11 @@ netlist = [
     ('R', 'R4', ('r', '0'), 'R_4'),
     ('R', 'R5', ('l', 'r'), 'R_5'),
 ]
-draw(netlist, {
+draw(netlist, path="bridge.svg", arrange={
     'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)',
     'R3': '(3,3)-(3,6)', 'R4': '(6,3)-(6,6)',
     'R5': '(3,3)-(6,3)',
-}, "bridge.svg")
+})
 ```
 
 ## What is chosen for you

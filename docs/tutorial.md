@@ -62,7 +62,7 @@ draw(netlist, path="values.svg")
 To have the source on the right, say so. The rest is worked out around it:
 
 ```python step
-draw(netlist, {'V1': 'right'}, "right.svg")
+draw(netlist, arrange={'V1': 'right'}, path="right.svg")
 ```
 
 *More: [Letting it lay out](layout.md)*

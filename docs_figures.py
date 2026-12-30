@@ -306,22 +306,22 @@ _FILTER = [('V', 'V1', ('a', '0'), 'V_1'), ('R', 'R1', ('a', 'b'), 'R_1'),
 
 def how_much() -> str:
     """None, one, two and all of the parts placed."""
-    def one(title, placement, code):
-        return Panel(Diagram(_FILTER, placement), code, [], title,
+    def one(title, arrange, code):
+        return Panel(Diagram(_FILTER, arrange=arrange), code, [], title,
                      pad=(0.1, 0.1, 0.1, 0.1))
     return compose([
         one("nothing", None, ["draw(netlist)"]),
         one("one part: an edge", {'V1': 'right'},
-            ["draw(netlist,", "     {'V1': 'right'})"]),
+            ["draw(netlist, arrange=", "     {'V1': 'right'})"]),
         one("one part: how it stands", {'R2': '(3,0)-(6,0)'},
-            ["draw(netlist,", "     {'R2': '(3,0)-(6,0)'})"])])
+            ["draw(netlist, arrange=", "     {'R2': '(3,0)-(6,0)'})"])])
 
 
 def order() -> str:
     """Several parts placed: the order is kept, not the numbers."""
-    def one(title, placement):
-        return Panel(Diagram(_FILTER, placement),
-                     [f"'{n}': '{at}'" for n, at in placement.items()], [],
+    def one(title, arrange):
+        return Panel(Diagram(_FILTER, arrange=arrange),
+                     [f"'{n}': '{at}'" for n, at in arrange.items()], [],
                      title, pad=(0.1, 0.1, 0.1, 0.1))
     return compose([
         one("source, C1, C2", {'V1': '(0,0)-(0,3)', 'C1': '(3,0)-(3,3)',

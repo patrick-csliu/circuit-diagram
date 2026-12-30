@@ -11,7 +11,7 @@ How it is *drawn* is a separate, optional **placement** that refers back to the
 netlist by component name. Because the two are stated separately, they can be
 checked against each other — a missing wire or a component placed backwards is
 reported rather than silently drawn. With no placement, one is worked out; with
-a partial one, the rest is fitted around it. The art itself — palette,
+a few hints, the rest is fitted around them. The art itself — palette,
 proportions, joints — is fixed in code and is never a parameter.
 
 ## How a figure is made
@@ -32,7 +32,7 @@ The three paths in full:
 
 - **Netlist only:** `model` → `network_layout` + `_engine` (places components
   *and* wires) → `place` → `validate` → `layout` → `render`
-- **Some components placed:** `model` → `partial` + `autoplace` + `topology`,
+- **Hints for some components, `arrange=`:** `model` → `partial` + `autoplace` + `topology`,
   with `network_layout` where those cannot (places components *and* wires) → `place` → `validate` → `layout` → `render`
 - **Everything placed:** `model` → `place` → `wires` (adds only missing wires) →
   `validate` → `layout` → `render`
@@ -182,9 +182,9 @@ A schematic is nets as **rails** — horizontal lines — with components as
 The result goes through `parse_placement` and `validate.check` like any
 hand-written placement — it is held to the same standard.
 
-### Some of the parts placed
+### Hints for some of the parts
 
-`partial.py` reads such a placement: how each part stands, the order of the
+`partial.py` reads `arrange=`: how each part stands, the order of the
 upright parts and of the flat ones, and the edges asked for by `'left'` and
 `'right'`. `autoplace.solve` then tries three ways to a drawing, and takes the
 first that keeps all of it (`partial.missed` says what a drawing does not keep):
@@ -262,7 +262,7 @@ through them.
 | `reading.py` | How a circuit is read: its common wire, its start and its end, and what it is worth to draw each part that way. |
 | `network_layout.py` | **No placement.** Converts the circuit into the engine's model — nets and edges, with the wishes of `reading.py` — runs it, and converts the result back into a placement with its wires. Also hangs ground from a junction, turns a net of any shape into wires, puts an output at the ends of its wires, and refuses self-loops. |
 | `_engine/` | A verbatim copy of `circuitdraw` from the separate project `circuit-diagram-network`: planarity, visibility representation, contraction into ladder rows, compaction, search. Never edited here — only re-copied. See its `README.md` and [development.md](development.md#re-syncing-the-layout-engine). |
-| `partial.py` | **Some components placed.** What such a placement asks for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
+| `partial.py` | **`arrange=`.** What such hints ask for, whether a drawing keeps it, and the words `'left'` and `'right'`. |
 | `autoplace.py` | **Some components pinned.** The rails-and-branches solver: reads pinned components as relations (flat or upright, which net is above, left-to-right order), solves the rest around them, and emits the rail wires. |
 | `topology.py` | Net graph and planar embedding for `autoplace`. Also `net_graph`, which `network_layout` reuses to split components into two-pin edges and one-pin ground markers. |
 | `routing.py` | Finds the wires between parts that are all in place. |

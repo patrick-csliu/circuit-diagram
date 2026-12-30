@@ -61,7 +61,7 @@ def _said(placement) -> str:
 
 FIGURES = {
     stem: (lambda net=net, at=at, stem=stem: Diagram(
-        net, at, title=stem.replace("-", " ")), _said(at))
+        net, arrange=at, title=stem.replace("-", " ")), _said(at))
     for stem, (net, at) in CASES.items()}
 
 

@@ -148,7 +148,7 @@ def test_a_partly_placed_circuit_is_read_from_the_left_too():
     legs = [R('R1', 'a', 'b'), R('R2', 'a', 'c'), R('R3', 'b'), R('R4', 'c'),
             R('R5', 'b', 'c')]
     for left, right in (('R1', 'R2'), ('R2', 'R1')):
-        at = Diagram([V('V1', 'a'), *legs], {left: '(3,0)-(3,3)',
+        at = Diagram([V('V1', 'a'), *legs], arrange={left: '(3,0)-(3,3)',
                                              right: '(6,0)-(6,3)'}).placements
         assert at['V1'].start.x < at[left].start.x < at[right].start.x
 
@@ -161,7 +161,7 @@ BRIDGE = [R('R1', 'a', 'b'), R('R2', 'a', 'c'), R('R3', 'b'), R('R4', 'c'),
 
 def test_what_is_not_placed_does_not_lie_in_the_ground_wire():
     at = Diagram([V('V1', 'a'), *BRIDGE],
-                 {'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}).placements
+                 arrange={'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}).placements
     for name in ('V1', 'R1', 'R2', 'R3', 'R4'):
         assert at[name].start.x == at[name].end.x, name
     assert at['R1'].start.x < at['R2'].start.x
@@ -170,7 +170,7 @@ def test_what_is_not_placed_does_not_lie_in_the_ground_wire():
 def test_what_is_asked_to_lie_there_does_and_makes_nothing_longer():
     """What is asked for has no price, so the figure does not grow to dodge it."""
     net = [V('V1', 'a'), R('R1', 'a'), R('R2', 'a')]
-    figure = Diagram(net, {'R1': '(0,0)-(3,0)'})
+    figure = Diagram(net, arrange={'R1': '(0,0)-(3,0)'})
     at = figure.placements
     assert at['R1'].start.y == at['R1'].end.y
     xs = [p.x for q in at.values() for p in (q.start, q.end)]

@@ -67,11 +67,7 @@ placement = {
     'U1': OpAmp(at='(4,2)', flip=True, inp='(2.8,3)', out='(5.5,2)'),
     'T1': '(0,U1.inn)',
     'R1': '(0,U1.inn)-(2,U1.inn)',
-    'W1': '(2,U1.inn)-U1.inn',
-    'W2': '(2,U1.inn)-(2,0.5)',
     'Rf': '(2,0.5)-(5.5,0.5)',
-    'W3': '(5.5,0.5)-(5.5,2)',
-    'W4': '(5.5,2)-(6.5,2)',
     'T2': '(6.5,2)',
     'G1': '(2.8,3)',
 }
@@ -80,8 +76,8 @@ draw(netlist, placement, "amplifier.svg", labels={'T1': 'left'})
 
 ![An inverting amplifier](https://raw.githubusercontent.com/patrick-csliu/circuit-diagram/master/docs/images/readme/amplifier.svg)
 
-Names that are not in the netlist are wires. Give every part and leave the wires out,
-and they are added for you.
+You place the parts, and the wires are found. To have one your way, write it: a name
+that is not in the netlist is a wire.
 
 ## It checks what you draw
 
@@ -146,7 +142,7 @@ draw(netlist, path="rectifier.svg", parts=[diode])
 | wires that have to cross | no | yes |
 | op-amps, two-way switches, parts with three pins | no | yes, with the whole figure placed |
 
-With only some parts placed, the rest is worked out around them. That works for many
+With `arrange=` hints for some parts, the rest is worked out around them. That works for many
 circuits, not all.
 
 ## More

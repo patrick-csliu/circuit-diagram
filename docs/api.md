@@ -36,7 +36,7 @@ solvers work on a grid of 3.
 ### `draw`
 
 ```python
-draw(netlist, placement=None, path=None, *, title=None, labels=None,
+draw(netlist, placement=None, path=None, *, arrange=None, title=None, labels=None,
      annotations=(), text=None, component_scale=1.0, parts=None,
      crossing="plain", look="color", schematic_path=None, scale=None,
      background=..., validate=True, grid=False, dpi=None) -> Diagram
@@ -47,7 +47,7 @@ The one-liner. Builds a `Diagram` and writes whichever outputs you name:
 | argument | meaning |
 |---|---|
 | `netlist` | list of `(type, name, nodes, label)` rows — see [netlist.md](netlist.md) |
-| `placement` | `None` (worked out), a mapping of name → segment (some or all components), or a path to a schematic file: its placement, and its labels, marks and settings where none are given |
+| `placement` | `None` (worked out), a mapping of name → segment with every component, or a path to a schematic file: its placement, and its labels, marks and settings where none are given |
 | `path` | write the picture here: a `.svg`, `.pdf` or `.png` |
 | `schematic_path` | write the [schematic](schematic.md) JSON here |
 | `title`, `labels`, `annotations`, `text`, `component_scale`, `parts`, `crossing`, `look` | content — as on `Diagram` |
@@ -66,20 +66,20 @@ draw(netlist, path="fig.svg", schematic_path="fig.json")   # both
 ### `Diagram`
 
 ```python
-Diagram(netlist, placement=None, *, title=None, labels=None, annotations=(),
+Diagram(netlist, placement=None, *, arrange=None, title=None, labels=None, annotations=(),
         text=None, component_scale=1.0, parts=None, crossing="plain",
         look="color")
 ```
 
 One figure: a netlist, its geometry, and what they render to. The geometry is
-resolved in the constructor, choosing the engine from what `placement` holds:
+resolved in the constructor:
 
-| `placement` | what happens | `.auto` |
+| given | what happens | `.auto` |
 |---|---|---|
-| `None` or empty | worked out from the netlist alone — every planar circuit draws | `True` |
-| names **some** components | those are read as relations; the rest is solved around them | `True` |
-| names **every** component | coordinates kept exactly; missing wires found | `False` |
-| not a mapping | treated as a path to a schematic file; its `placement` is used, and what else it holds unless given here | per the above |
+| neither `placement` nor `arrange` | worked out from the netlist alone — every planar circuit draws | `True` |
+| `arrange` | hints for some components, read as relations; the rest is solved around them | `True` |
+| `placement`, a mapping | every component; coordinates kept exactly; missing wires found | `False` |
+| `placement`, a path | a path to a schematic file; its `placement` is used, and what else it holds unless given here | per the above |
 
 See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 
@@ -89,6 +89,7 @@ See [Placing parts](placement.md) and [Letting it lay out](layout.md).
 |---|---|---|
 | `netlist` | list of rows | required; see [netlist.md](netlist.md) |
 | `placement` | mapping, path, or `None` | see the table above |
+| `arrange` | mapping or `None` | hints for a figure that is laid out: a part's name → `"left"`, `"right"` or a segment, of which how it stands and its order count. Not together with `placement`. See [layout.md](layout.md) |
 | `title` | `str` or `None` | written into the SVG `<title>` |
 | `labels` | `{name: side or Label}` | where single labels go and how they are set: a side, `"left"`, `"right"`, `"above"` or `"below"`, or a [`Label`](#label). Default is `"right"` for an upright component, `"above"` for a flat one |
 | `annotations` | iterable of `Voltage`, `Mesh`, `Current`, `Note`, `Coupling` | drawn alongside the circuit |
@@ -107,10 +108,10 @@ wire. A figure with one must be placed in full, wires included.
 |---|---|
 | `NetlistError` | a malformed netlist row |
 | `PartError` | `parts` holds two of one name, or a file that cannot be read |
-| `PlacementError` | a malformed or too-short placement segment, a malformed `Box`, or a `Box` without the whole placement |
+| `PlacementError` | a malformed or too-short placement segment, a malformed `Box`, a component missing from the placement, or a hint in `arrange` that is not one |
 | `SchematicError` | `placement` names a schematic file that cannot be read |
 | `PlanarityError` | no placement given, and the circuit cannot be drawn without a crossing |
-| `LayoutError` | a partial placement's pins cannot all be honoured, or a self-loop |
+| `LayoutError` | the hints in `arrange` cannot all hold, or a self-loop |
 | `TopologyError` | a component with more than two connected pins, when geometry must be worked out |
 
 **Attributes**

@@ -79,9 +79,11 @@ netlist says.
 
 | the message says | what to do |
 |---|---|
+| `is not in the placement, which needs every part` | a part was forgotten or its name mistyped. To place only some, write [`arrange=`](layout.md) |
+| `no way was found for the wire` | parts stand too close, or a wire of yours is in between: move one, or write that wire |
 | `cannot be drawn without a crossing` | place every part yourself; wires may cross there |
 | `has 3 connected pins` | an op-amp, a two-way switch or a part with more pins: [place every part](components.md#opamp) |
-| `no drawing was found that keeps all of this` | you asked for more than fits: leave one of the parts out of the placement |
+| `no drawing was found that keeps all of this` | you asked for more than fits: leave one of the parts out of `arrange` |
 | `are given the same place` | move one of the two |
 | `both pins are on the same net` | the part is shorted: check its two nodes |
 | `needs a wire that turns a corner` | write that wire yourself: `'W1': '(0,0)-(3,0)'` |

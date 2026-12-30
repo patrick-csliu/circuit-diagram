@@ -63,9 +63,9 @@ def test_a_file_holds_what_was_written(g1, scale):
 @pytest.mark.parametrize('place', [None, {'V1': '(0,0)-(0,3)'}])
 def test_a_worked_out_ground_is_a_point_too(place):
     """So a saved file has no stem in it, and scaling leaves the stem alone."""
-    data = to_schematic(Diagram(NET, place))
+    data = to_schematic(Diagram(NET, arrange=place))
     assert data['placement']['G1'].count('(') == 1
-    (_, y0), (_, y1) = stem(Diagram(NET, place, component_scale=2))
+    (_, y0), (_, y1) = stem(Diagram(NET, arrange=place, component_scale=2))
     assert y1 - y0 == pytest.approx(GROUND_STEM)
 
 

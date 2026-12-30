@@ -224,7 +224,7 @@ def test_automatic_placement_refuses_a_part_it_has_no_room_for(part, says):
     net = [(part.name, 'X', ('a', 'b'), None), ('V', 'V1', ('a', 'b'), None)]
     for place in (None, {'V1': '(0,0)-(0,3)'}):
         with pytest.raises(TopologyError, match=says):
-            Diagram(net, place, parts=[part])
+            Diagram(net, arrange=place, parts=[part])
 
 
 # --- behaviour --------------------------------------------------------------
@@ -241,7 +241,7 @@ def _ok(figure):
 
 @pytest.mark.parametrize('place', [None, {'C1': '(0,0)-(0,3)'}])
 def test_a_ground_of_your_own_goes_to_the_bottom(place):
-    placed = _ok(Diagram(RECTIFIER + [('chassis', 'G1', ('0',), None)], place,
+    placed = _ok(Diagram(RECTIFIER + [('chassis', 'G1', ('0',), None)], arrange=place,
                          parts=OWN))
     assert placed['G1'].start.y == max(p.start.y for p in placed.values())
     assert placed['G1'].end.y > placed['G1'].start.y
@@ -250,7 +250,7 @@ def test_a_ground_of_your_own_goes_to_the_bottom(place):
 @pytest.mark.parametrize('kind, way', [('vcc', (0, -1)), ('flag', (1, 0))])
 @pytest.mark.parametrize('place', [None, {'C1': '(0,0)-(0,3)'}])
 def test_a_mark_is_hung_where_nothing_runs_its_way(kind, way, place):
-    placed = _ok(Diagram(RECTIFIER + [(kind, 'X', ('o',), None)], place,
+    placed = _ok(Diagram(RECTIFIER + [(kind, 'X', ('o',), None)], arrange=place,
                          parts=OWN))
     x = placed['X']
     assert (x.end.x - x.start.x, x.end.y - x.start.y) == pytest.approx(way)

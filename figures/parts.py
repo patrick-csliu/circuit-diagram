@@ -109,7 +109,7 @@ def meters() -> Diagram:
         ('V', 'V1', ('a', '0'), r'V_s'), ('ammeter', 'A1', ('a', 'b'), None),
         ('R', 'R1', ('b', '0'), r'R_1'), ('voltmeter', 'M1', ('b', '0'), None),
         ('gnd', 'G1', ('0',), None)],
-        {'A1': '(0,0)-(3,0)', 'M1': '(6,0)-(6,3)'}, parts=PARTS, title="meters",
+        arrange={'A1': '(0,0)-(3,0)', 'M1': '(6,0)-(6,3)'}, parts=PARTS, title="meters",
         labels={'V1': 'left'})
 
 

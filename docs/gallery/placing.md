@@ -113,9 +113,9 @@ sides = {'R1': 'left', 'R3': 'left'}
 draw(netlist, placement, "diamond.svg", labels=sides)
 ```
 
-## Some of the parts placed
+## Laid out around two parts
 
-Two resistors are placed. The rest is laid out around them.
+`arrange` says how the two upper resistors stand. The rest is laid out around them.
 
 ```python draw
 from circuit_diagram import draw
@@ -128,8 +128,8 @@ netlist = [
     ('R', 'R4', ('c', '0'), 'R_4'),
     ('R', 'R5', ('b', 'c'), 'R_5'),
 ]
-placement = {'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}
-draw(netlist, placement, "some-placed.svg")
+arrange = {'R1': '(3,0)-(3,3)', 'R2': '(6,0)-(6,3)'}
+draw(netlist, path="arranged.svg", arrange=arrange)
 ```
 
 ## Wires that cross

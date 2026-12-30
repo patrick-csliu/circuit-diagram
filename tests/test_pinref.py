@@ -216,7 +216,7 @@ def test_a_note_may_name_a_pin_when_the_geometry_was_worked_out(scale):
 
 def test_names_in_a_partial_placement_are_saved_as_what_was_drawn():
     """Pinned components may move, so the names no longer say where they are."""
-    figure = Diagram(RC, {'V1': '(0,0)-(0,3)', 'C1': '(5,V1.p)-(5,V1.n)'})
+    figure = Diagram(RC, arrange={'V1': '(0,0)-(0,3)', 'C1': '(5,V1.p)-(5,V1.n)'})
     assert figure.auto and figure.problems() == []
     data = to_schematic(figure)
     assert '.' not in data['placement']['C1'].replace('.5', '')

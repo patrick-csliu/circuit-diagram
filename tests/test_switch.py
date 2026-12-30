@@ -224,7 +224,7 @@ def test_an_unknown_choice_is_refused(kw):
 
 
 def test_it_needs_the_whole_placement():
-    with pytest.raises(PlacementError, match='whole placement'):
+    with pytest.raises(PlacementError, match='needs every part'):
         Diagram(NET, {'S1': Switch(at='(3,0)'), 'V1': '(0,0)-(0,3)'})
 
 

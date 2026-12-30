@@ -4,7 +4,8 @@
 
 You do not have to place anything: leave the placement out and the figure is
 [laid out for you](layout.md). Place the parts yourself when you want the
-figure to look exactly your way.
+figure to look exactly your way. Then place all of them: a part you forget is an
+error. To say how you want only a few, use [`arrange=`](layout.md).
 
 ## A part goes between two points
 
@@ -264,8 +265,8 @@ draw(netlist, placement, "box.svg", labels={'V1': 'left'})
 ```
 
 `fill=` colours it, and `label=` takes a tuple for several lines. With one side
-only, `depth=` says how wide it is. A figure with a box needs every part and
-wire placed.
+only, `depth=` says how wide it is. The wires that
+end on the box are yours to write.
 
 ## Good to know
 

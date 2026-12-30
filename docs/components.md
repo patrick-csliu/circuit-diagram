@@ -96,11 +96,7 @@ placement = {
     'U1': OpAmp(at='(6,3)', flip=True, inp='(4.5,5)', out='(8,3)'),
     'V1': '(0,U1.inn)-(0,5)',
     'R1': '(0,U1.inn)-(3,U1.inn)',      # level with the - input
-    'W1': '(3,U1.inn)-U1.inn',
-    'W2': '(3.8,U1.inn)-(3.8,1)',       # the feedback
     'R2': '(3.8,1)-(8,1)',
-    'W3': '(8,1)-(8,3)',
-    'W4': '(0,5)-(4.5,5)',
     'G1': '(4.5,5)',
 }
 draw(netlist, placement, "inverting.svg", labels={'V1': 'left'})
@@ -109,7 +105,7 @@ draw(netlist, placement, "inverting.svg", labels={'V1': 'left'})
 | | |
 |---|---|
 | `at` | the middle of the triangle |
-| `inp`, `inn`, `out` | where each wire runs to |
+| `inp`, `inn`, `out` | where each wire runs to; leave one out and it is found |
 | `flip=True` | the `−` input on top |
 | `facing='left'` | the output on the left |
 | `cc`, `ee` | the supply wires, if the row has a fourth and a fifth node |
@@ -140,7 +136,6 @@ placement = {
     'S1': Switch(at='(3,0)', p='(0,0)', a='(9,3)', b='(6,3)', to='a'),
     'R1': '(9,3)-(9,6)',
     'R2': '(6,3)-(6,6)',
-    'W1': '(0,6)-(9,6)',
 }
 draw(netlist, placement, "switch.svg", labels={'V1': 'left'})
 ```

@@ -84,6 +84,16 @@ def _middle(ends, axis: int) -> float:
     return (a.x + b.x) / 2.0 if axis == 0 else (a.y + b.y) / 2.0
 
 
+def check_level(circuit: Circuit, placement: dict) -> None:
+    """A figure that is laid out has no slanted parts, so none can be asked for."""
+    for name, (a, b) in spans(circuit, placement).items():
+        if abs(a.x - b.x) > _EPS and abs(a.y - b.y) > _EPS:
+            raise PlacementError(
+                f"{name}: {a}-{b} is at a slant, and a figure that is laid out has "
+                f"parts that stand or lie. Ask for one of those, or place every "
+                f"part with placement=, where it may slant")
+
+
 def check_apart(circuit: Circuit, placement: dict) -> None:
     """Two parts given the same place cannot both be there."""
     asked = spans(circuit, placement)

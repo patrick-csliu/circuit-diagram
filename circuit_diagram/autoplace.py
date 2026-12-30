@@ -702,15 +702,25 @@ def solve(circuit: Circuit, placement: dict | None = None
     Raises :class:`LayoutError` when none of them does, saying what was asked.
     """
     from . import network_layout, partial
+    from .place import PlacementError
     from .topology import PlanarityError
 
-    if not placement or len(network_layout.pieces(circuit)) > 1:
+    if placement:
+        partial.check_words(circuit, placement)
+        partial.check_level(circuit, placement)
+    apart = network_layout.pieces(circuit)
+    if len(apart) > 1 and partial.words(placement or {}):
+        raise PlacementError(
+            f"'left' and 'right' are the edges of one circuit, and this netlist "
+            f"holds {len(apart)}, that no wire joins: "
+            f"{'; '.join(', '.join(names) for names in apart)}. They are drawn "
+            f"side by side, in the order of the netlist")
+    if not placement or len(apart) > 1:
         return _solve(circuit, placement)
     for name in placement:
         if name not in circuit.components:
             read_pins(circuit, placement)               # says so, and raises
     network_layout.refuse_self_loops(net_graph(circuit))
-    partial.check_words(circuit, placement)
     partial.check_apart(circuit, placement)
 
     def around():

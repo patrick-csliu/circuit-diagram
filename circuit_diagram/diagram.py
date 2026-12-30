@@ -145,37 +145,12 @@ class Diagram:
         placement = bind(placement, self.circuit)
         self._entries = dict(placement or {})
         self._named = {n: v for n, v in self._entries.items() if names_pins(v)}
-        from .partial import check_words
-        check_words(self.circuit, placement)
         placement, self.boxes = split(resolved(placement, self.circuit))
         #: The wires that were not written but found, by name, and what is wrong
         #: where one could not be.
         self._filled: set[str] = set()
         self._no_way: ValueError | None = None
         self._no_way_drawn: ValueError | None = None    # at component_scale
-        named = set(placement or ())
-        missing = [c.name for c in self.circuit.placeable if c.name not in named]
-        if self.boxes and (missing or not placement):
-            from .place import PlacementError
-            raise PlacementError(
-                f"a network box ({', '.join(sorted(self.boxes))}) is only in "
-                f"the placement, so nothing could say where it goes: a figure "
-                f"with one needs the whole placement, wires included"
-                + (f" -- {', '.join(missing)} unplaced" if missing else ""))
-        # An op-amp or a two-way switch is placed by its own object, and the
-        # wires that names are drawn from it. Nothing works those out, so the
-        # figure must be whole.
-        from .place import spec_kinds
-        parts = {n: type(v).__name__ for n, v in (placement or {}).items()
-                 if isinstance(v, tuple(spec_kinds().values()))}
-        if parts and missing:
-            from .place import PlacementError
-            raise PlacementError(
-                f"{', '.join(sorted(parts))} is placed by "
-                f"{' and '.join(sorted(set(parts.values())))}(...), which says "
-                f"nothing about the rest of the circuit: a figure with one "
-                f"needs the whole placement, wires included -- "
-                f"{', '.join(missing)} unplaced")
         if placement and arrange is None:
             # Every component placed: those coordinates are authoritative and
             # nothing moves. Wires are bookkeeping, so any the drawing still
@@ -667,7 +642,13 @@ def _check_whole(circuit, placement) -> None:
     from .place import PlacementError
     if not placement:
         return
-    hints = ("To say only where some parts go, and have the rest laid out round "
+    from .box import Box
+    from .place import spec_kinds
+    by_hand = [n for n, v in placement.items()
+               if isinstance(v, (Box, *spec_kinds().values()))]
+    hints = (f"A figure with {by_hand[0]} in it is not laid out for you"
+             if by_hand else
+             "To say only where some parts go, and have the rest laid out round "
              "them, write arrange= in place of placement=")
     worded = [n for n, v in placement.items() if is_word(v)]
     if worded:
@@ -702,7 +683,12 @@ def _check_hints(circuit, placement, arrange) -> None:
         raise PlacementError(
             "a figure is either placed or laid out: give placement= with every "
             "part, or arrange= with a few hints, not both")
+    from .box import Box
     for name, value in arrange.items():
+        if isinstance(value, Box):
+            raise PlacementError(
+                f"arrange: {name} is a network box, and a figure with one is not "
+                f"laid out for you. Place every part, with placement=")
         if name not in circuit.components:
             raise PlacementError(
                 f"arrange: {name!r} is not in the netlist, and the wires are laid "

@@ -36,9 +36,6 @@ placement = {
     'I1': '(5,3)-(5,0)',
     'R2': '(7,0)-(7,3)',
     'P2': '(9,0)-(9,3)',
-    'W1': '(0,0)-(2,0)',
-    'W2': '(5,0)-(9,0)',
-    'W3': '(0,3)-(9,3)',
 }
 draw(netlist, placement, "transistor.svg",
      annotations=[Voltage('P1', 'v', side='left', span='ends')])

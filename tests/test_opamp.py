@@ -114,7 +114,7 @@ def test_a_supply_pin_with_no_point_keeps_its_stub():
 
 
 def test_an_op_amp_needs_the_whole_placement():
-    with pytest.raises(PlacementError, match="whole placement"):
+    with pytest.raises(PlacementError, match='needs every part'):
         Diagram(NET, {'U1': OpAmp(at='(4.5,1.5)'), 'V1': '(0,0)-(0,3)'})
 
 

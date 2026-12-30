@@ -62,7 +62,6 @@ placement = {
     'S1': Switch(at='(2,0)', p='V1.p', a='R1.p', b='R2.p'),
     'R1': '(6,2)-(6,4)',
     'R2': '(4,2)-(4,4)',
-    'W1': '(0,4)-(6,4)',
 }
 draw(netlist, placement, "two-way.svg")
 ```
@@ -85,9 +84,7 @@ placement = {
     'V2': '(4,2)-(4,4)',
     'S1': Switch(at='(2,1)', p='(2,0)', a='V1.p', b='V2.p',
                  to='b', facing='down'),
-    'W1': '(2,0)-(6,0)',
     'R1': '(6,0)-(6,4)',
-    'W2': '(0,4)-(6,4)',
 }
 draw(netlist, placement, "thrown.svg")
 ```
@@ -108,8 +105,6 @@ placement = {
     'S1': Switch(at='(3,2)', p='R1.p', a='(2,0)', b='(2,4)', facing='left'),
     'S2': Switch(at='(7,2)', p='R1.n', a='(8,0)', b='(8,4)', to='b'),
     'R1': '(4,2)-(6,2)',
-    'W1': '(0,0)-(8,0)',
-    'W2': '(0,4)-(8,4)',
 }
 draw(netlist, placement, "h-bridge.svg")
 ```

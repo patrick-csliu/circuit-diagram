@@ -52,7 +52,8 @@ def test_a_component_may_be_called_like_a_wire():
     by_hand = {'V1': '(0,0)-(0,3)', 'W_a_0': '(3,0)-(3,3)',
                'W_net0_0': '(6,0)-(6,3)'}
     for place in (by_hand, {'W_a_0': '(3,0)-(3,3)'}, None):
-        figure = Diagram(net, place)
+        figure = (Diagram(net, place) if place is by_hand
+                  else Diagram(net, arrange=place))
         assert figure.problems() == []
         assert {'V1', 'W_a_0', 'W_net0_0'} <= set(figure.placements)
 
@@ -199,7 +200,7 @@ def test_marks_keep_clear_of_everything(marks, pinned):
     net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
            ('R', 'R2', ('b', '0'), None)]
     net += [(kind, name, (n,), None) for kind, name, n in marks]
-    _marks_are_clear(Diagram(net, pinned))
+    _marks_are_clear(Diagram(net, arrange=pinned))
 
 
 def test_a_tap_where_four_parts_meet_marks_the_net_itself():
@@ -213,16 +214,16 @@ def test_a_tap_where_four_parts_meet_marks_the_net_itself():
 def test_a_port_and_a_tap_beside_a_placed_part():
     net = [('port', 'P1', ('a', '0'), None), ('R', 'R1', ('a', '0'), None),
            ('tap', 'T1', ('a',), None)]
-    assert Diagram(net, {'R1': '(3,0)-(3,3)'}).problems() == []
+    assert Diagram(net, arrange={'R1': '(3,0)-(3,3)'}).problems() == []
 
 
 def test_several_circuits_are_each_worked_out():
     net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', '0'), None),
            ('V', 'V2', ('c', 'd'), None), ('R', 'R2', ('c', 'd'), None)]
-    figure = Diagram(net, {'R1': '(3,0)-(3,3)'})
+    figure = Diagram(net, arrange={'R1': '(3,0)-(3,3)'})
     assert figure.problems() == []
     # Both placed, the second to the left of the first: that order is kept.
-    figure = Diagram(net, {'R1': '(9,0)-(9,3)', 'R2': '(0,0)-(0,3)'})
+    figure = Diagram(net, arrange={'R1': '(9,0)-(9,3)', 'R2': '(0,0)-(0,3)'})
     assert figure.problems() == []
     at = figure.placements
     assert max(at['V2'].start.x, at['R2'].start.x) < min(at['V1'].start.x,
@@ -232,11 +233,11 @@ def test_several_circuits_are_each_worked_out():
 def test_two_parts_placed_in_one_column_stay_in_it():
     net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
            ('R', 'R2', ('b', '0'), None), ('C', 'C1', ('a', '0'), None)]
-    at = Diagram(net, {'R1': '(3,0)-(3,3)', 'R2': '(3,3)-(3,6)'}).placements
+    at = Diagram(net, arrange={'R1': '(3,0)-(3,3)', 'R2': '(3,3)-(3,6)'}).placements
     assert at['R1'].start.x == at['R2'].start.x
     with pytest.raises(PlacementError, match='the same place'):
         Diagram([*LOOP, ('C', 'C1', ('a', '0'), None)],
-                {'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(0,3)'})
+                arrange={'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(0,3)'})
 
 
 @pytest.mark.parametrize('extra, place, says', [
@@ -248,7 +249,7 @@ def test_a_bad_entry_is_named(extra, place, says):
     net = [*LOOP, ('L', 'L1', ('a', 'c'), None), ('L', 'L2', ('c', '0'), None),
            extra]
     with pytest.raises(ValueError, match=says):
-        Diagram(net, {'R1': '(3,0)-(3,3)', **place})
+        Diagram(net, arrange={'R1': '(3,0)-(3,3)', **place})
 
 
 def test_a_partial_placement_is_the_same_in_every_process():
@@ -614,7 +615,7 @@ def test_grounds_on_two_nets_do_not_cut_a_circuit_in_two(extra, pinned):
     net = [('V', 'V1', ('a', '0'), None), ('R', 'R1', ('a', 'b'), None),
            ('R', 'R2', ('b', '0'), None), ('gnd', 'G1', ('0',), None),
            ('gnd', 'G2', ('b',), None), *extra]
-    assert Diagram(net, pinned).problems() == []
+    assert Diagram(net, arrange=pinned).problems() == []
 
 
 def test_an_op_amps_wire_may_go_back_by_less_than_a_line():
