@@ -298,8 +298,13 @@ loop radius and box margin stays the same size.
 
 ## Where the numbers came from
 
-Every size here was measured off the book's own figures, against a symbol of
-known size in the same figure, so the symbols keep their relative scale.
+The sizes and line widths were measured from figures in *Basic Engineering Circuit
+Analysis* by J. David Irwin and R. Mark Nelms, which is "the book" on this page. Each
+was measured against a symbol of known size in the same figure, so the symbols keep
+their relative scale. The diode was measured from another textbook.
+
+All figures here are drawn by this package. This project is not connected with the
+authors or the publisher.
 
 The reference images and the scripts that measured them are not in this
 repository. Comments in `style.py` and `symbols.py` give the reading each value
