@@ -127,7 +127,7 @@ The sources live in `figures/`:
 | `figures/octilinear.py` | hand-placed diagonals and the diagonal variants |
 | `figures/build.py` | all of it, plus the index pages |
 | `figures/readme.py` | the README's pictures, from the README's own code |
-| `figures/banner.py` | the README banner, `docs/images/banner.svg`: book figures packed into a mosaic of random tiles |
+| `figures/banner.py` | the README banner, `docs/images/banner.svg`: circuits of the docs gallery, named in `CIRCUITS`, packed into a mosaic of random tiles |
 
 The banner and the README's pictures are not part of the build, since they are
 committed with the README. After changing the README's code, or the art, run

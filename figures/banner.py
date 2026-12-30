@@ -1,15 +1,14 @@
-"""The README banner: book figures packed into one wide mosaic.
+"""The README banner: circuits of the docs gallery packed into one wide mosaic.
 
     python figures/banner.py            # writes docs/images/banner.svg
     python figures/banner.py --seed 7   # another arrangement
 
 The rectangle is cut into tiles of random sizes -- each cut splits the largest
 tile across its longer side -- so squares and rectangles fill it with no gaps.
-Each tile then takes a book figure, largest tile first: the one that, fitted
+Each tile then takes one of ``CIRCUITS``, largest tile first: the one that, fitted
 into the tile, comes out nearest one common scale -- so every circuit is drawn
-at about the same size, and a busy circuit gets a big tile. Figures with fewer
-than ``MIN_PARTS`` parts are left out as too plain. Seeded, so the same seed
-always gives the same banner.
+at about the same size, and a busy circuit gets a big tile. Seeded, so the same
+seed always gives the same banner.
 """
 from __future__ import annotations
 
@@ -23,10 +22,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from figures import book  # noqa: E402
+import docs_hooks  # noqa: E402
 
 WIDTH, HEIGHT = 1800, 600
-TILES = 12
+#: What is shown: the pages of ``docs/gallery/``, and the figures taken of each.
+CIRCUITS = {
+    "basic": ("rectifier", "supply"),
+    "labels": ("meshes",),
+    "opamps": ("summing",),
+    "switches": ("two-way",),
+    "coupling": ("centre-tap",),
+    "sources": ("transistor",),
+    "parts": ("in-a-line", "push-pull", "pair", "chip"),
+}
+TILES = sum(map(len, CIRCUITS.values()))
 #: No tile is cut narrower than this, so every circuit stays readable.
 MIN_SIDE = 170
 #: The widths over heights a tile may have. Circuits are mostly wider than
@@ -34,10 +43,9 @@ MIN_SIDE = 170
 ASPECT = (0.8, 3.2)
 #: Blank space kept round a circuit inside its tile, as a share of the tile.
 PAD = 0.06
-#: A figure needs at least this many parts to be worth a tile.
-MIN_PARTS = 5
 LINE = "#d0d4d8"
-SEED = 55
+#: Of 6000 tried, among the few in which the smallest circuit is largest.
+SEED = 5934
 OUT = ROOT / "docs" / "images" / "banner.svg"
 
 
@@ -75,24 +83,35 @@ def tiles(rng: random.Random) -> list[tuple[float, float, float, float]]:
     return out
 
 
-def figure_svg(name: str) -> tuple[float, float, str, str]:
-    """A book figure as ``(width, height, viewBox, body)``, with no page."""
-    text = book.figure(name).svg(background=None)
+def circuits() -> dict[str, str]:
+    """Each circuit's SVG by its name, from the code the gallery shows."""
+    out = {}
+    for page, names in CIRCUITS.items():
+        text = (ROOT / "docs" / "gallery" / f"{page}.md").read_text(encoding="utf-8")
+        for code in re.findall(r"^```python draw\n(.*?)^```", text, re.S | re.M):
+            if any(f'"{name}.svg"' in code for name in names):
+                file, svg, _ = docs_hooks.run(code)
+                out[file.removesuffix(".svg")] = svg
+    return out
+
+
+def figure_svg(text: str) -> tuple[float, float, str, str]:
+    """A figure as ``(width, height, viewBox, body)``, with no page."""
     head = re.match(r"<svg[^>]*>", text).group(0)
     view = re.search(r'viewBox="([^"]+)"', head).group(1)
     _, _, w, h = (float(v) for v in view.split())
     body = text[len(head):text.rindex("</svg>")]
     body = re.sub(r"<title>.*?</title>", "", body, flags=re.S)
+    body = re.sub(r"<rect [^>]*/>", "", body, count=1)      # its page
     return w, h, view, body.strip()
 
 
 def banner(seed: int = SEED) -> str:
     rng = random.Random(seed)
     cells = sorted(tiles(rng), key=lambda t: t[2] * t[3], reverse=True)
-    names = [n for n in book.names()
-             if len(book.CIRCUITS[n]["netlist"]) >= MIN_PARTS]
+    drawn = {n: figure_svg(svg) for n, svg in circuits().items()}
+    names = list(drawn)
     rng.shuffle(names)                  # ties go to a random figure
-    drawn = {n: figure_svg(n) for n in names}
 
     # The one scale every figure should come out near: the tiles' drawable
     # area spread over the figures' own area, as if each had its share.

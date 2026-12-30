@@ -163,6 +163,7 @@ circuits, not all.
 
 [Examples and notebooks](https://github.com/patrick-csliu/circuit-diagram/tree/master/examples) ·
 [When something goes wrong](https://patrick-csliu.github.io/circuit-diagram/troubleshooting/) ·
+[Where the art comes from](https://patrick-csliu.github.io/circuit-diagram/art/#where-the-numbers-came-from) ·
 [Contributing](https://github.com/patrick-csliu/circuit-diagram/blob/master/CONTRIBUTING.md) ·
 [Changes](https://github.com/patrick-csliu/circuit-diagram/blob/master/CHANGELOG.md)
 
