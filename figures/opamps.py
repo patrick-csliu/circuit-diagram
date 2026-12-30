@@ -229,6 +229,20 @@ def rails(scale: float) -> Diagram:
 
 
 #: Each figure, and the line written under it.
+def feeding_back() -> Diagram:
+    """A follower that faces left, in the path under the block."""
+    return Diagram([
+        ('R', 'R1', ('in', 'e'), r'R_1'), ('square', 'B1', ('e', 'out'), 'G'),
+        ('V', 'V1', ('in', '0'), r'V_s'), ('R', 'RL', ('out', '0'), r'R_L'),
+        ('opamp', 'U1', ('out', 'f', 'f'), None), ('R', 'R2', ('e', 'f'), r'R_2')],
+        {'V1': '(0,0)-(0,5)', 'R1': '(0,0)-(3,0)', 'B1': '(3,0)-(7,0)',
+         'RL': '(9,0)-(9,5)', 'R2': '(3,0)-(3,3)',
+         'U1': OpAmp('(5.5,3)', facing='left')},
+        title="a follower facing left", labels={'V1': 'left'},
+        annotations=[Note('V1.p', r'\mathrm{in}', side='left'),
+                     Note('RL.p', r'\mathrm{out}', side='right')])
+
+
 FIGURES = {
     "follower": (follower, "the output fed straight back"),
     "inverting": (inverting, "R1 and its source level with the - input"),
@@ -243,6 +257,7 @@ FIGURES = {
                   "component_scale=1.5"),
     "rails-2": (lambda: rails(2.0), "the same placement at "
                 "component_scale=2: the wires still meet the pins"),
+    "facing-left": (feeding_back, "a follower that faces left, wires found"),
 }
 
 

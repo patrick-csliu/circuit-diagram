@@ -36,6 +36,26 @@ draw(netlist, path="voltages.svg", annotations=marks,
      labels={'R2': 'left'})
 ```
 
+## Voltages the other way
+
+`plus='n'` puts the `+` at the second pin. `distance` moves the signs away from the
+part.
+
+```python draw
+from circuit_diagram import Voltage, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('b', '0'), 'R_2'),
+]
+marks = [
+    Voltage('R1', 'v_1', plus='n'),
+    Voltage('R2', 'v_2', side='right', distance=1.2),
+]
+draw(netlist, path="reversed.svg", annotations=marks)
+```
+
 ## Currents
 
 An arrow goes on a component's lead, or on a wire.
@@ -53,7 +73,36 @@ marks = [Current('R1', 'i_1'), Current('R2', 'i_2'), Current('R3', 'i_3')]
 draw(netlist, path="currents.svg", annotations=marks)
 ```
 
+## Currents at a node
+
+Name a wire to put an arrow on it. `spot` is the place along it, `1`, `2` or `3`, and
+`toward` the end it points at.
+
+```python draw
+from circuit_diagram import Current, draw
+
+netlist = [
+    ('I', 'I1', ('a', '0'), 'I_s'),
+    ('R', 'R1', ('a', '0'), 'R_1'),
+    ('R', 'R2', ('a', '0'), 'R_2'),
+]
+placement = {
+    'I1': '(0,0)-(0,3)', 'R1': '(4,0)-(4,3)', 'R2': '(8,0)-(8,3)',
+    'in':  '(0,0)-(4,0)',
+    'out': '(4,0)-(8,0)',
+}
+marks = [
+    Current('in', 'i', spot=2),
+    Current('out', 'i_2', spot=3, side='above'),
+    Current('R1', 'i_1', toward='p'),
+]
+draw(netlist, placement, "node.svg", annotations=marks,
+     labels={'I1': 'left'})
+```
+
 ## Mesh currents
+
+`direction='ccw'` turns one the other way, and `radius` sets its size.
 
 ```python draw
 from circuit_diagram import Mesh, draw
@@ -73,7 +122,8 @@ placement = {
     'V2': '(6,0)-(6,3)',
     'W1': '(0,3)-(6,3)',
 }
-marks = [Mesh((1.6, 1.6), 'i_1'), Mesh((4.8, 1.6), 'i_2')]
+marks = [Mesh((1.6, 1.6), 'i_1'), 
+         Mesh((4.8, 1.6), 'i_2', direction='ccw', radius=0.5)]
 draw(netlist, placement, "meshes.svg", annotations=marks,
      labels={'V1': 'left'})
 ```
@@ -95,6 +145,30 @@ marks = [
 draw(netlist, path="notes.svg", annotations=marks)
 ```
 
+## Words in the figure
+
+A `Note` goes at any point. Left alone, it is centred on it; `side` puts it beside
+the point.
+
+```python draw
+from circuit_diagram import Note, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), None),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('R', 'R2', ('b', '0'), None),
+]
+placement = {
+    'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)',
+}
+marks = [
+    Note((1.5, 1.5), r'\mathrm{loop\ 1}'),
+    Note('V1.p', r'\mathrm{in}', side='left'),
+    Note('R2.p', r'\mathrm{out}', side='right'),
+]
+draw(netlist, placement, "words.svg", annotations=marks)
+```
+
 ## Moving a label
 
 ```python draw
@@ -107,6 +181,24 @@ netlist = [
 ]
 sides = {'V1': 'left', 'R1': 'below', 'C1': 'right'}
 draw(netlist, path="sides.svg", labels=sides)
+```
+
+## Moving it by hand
+
+`offset` moves any label, of a part or of a mark, to the right and down.
+
+```python draw
+from circuit_diagram import Current, Label, TextStyle, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('R', 'R1', ('a', 'b'), 'R_1'),
+    ('C', 'C1', ('b', '0'), 'C_1'),
+]
+marks = [Current('R1', 'i', offset=(0.4, 0),
+                 style=TextStyle(color='crimson'))]
+draw(netlist, path="offset.svg", annotations=marks,
+     labels={'R1': Label('above', offset=(-0.6, 0))})
 ```
 
 ## Black for print

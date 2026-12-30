@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from circuit_diagram import At, Diagram
+from circuit_diagram import At, Diagram, Part
 
 PARTS = Path(__file__).resolve().parent.parent / "examples" / "parts"
 
@@ -103,7 +103,6 @@ def rectangular() -> Diagram:
         title="rectangular resistors", labels={'V1': 'left'})
 
 
-#: Each figure, and the line written under it.
 def meters() -> Diagram:
     return Diagram([
         ('V', 'V1', ('a', '0'), r'V_s'), ('ammeter', 'A1', ('a', 'b'), None),
@@ -113,6 +112,41 @@ def meters() -> Diagram:
         labels={'V1': 'left'})
 
 
+def european() -> Diagram:
+    circle = "M 0,5 A 5,5 0 0 1 10,5 A 5,5 0 0 1 0,5 Z "
+    ends = {'p': (0, 5), 'n': (10, 5)}
+    return Diagram([
+        ('V', 'V1', ('a', '0'), r'V_s'), ('R', 'R1', ('a', 'b'), r'R_1'),
+        ('R', 'R2', ('b', '0'), r'R_2'), ('I', 'I1', ('0', 'b'), r'I_s'),
+        ('gnd', 'G1', ('0',), None)], parts=[
+        Part('V', ends, circle + "M 0,5 H 10", replace=True),
+        Part('I', ends, circle + "M 5,0 V 10", replace=True),
+        Part('R', {'p': (0, 2), 'n': (10, 2)}, "M 0,0 H 10 V 4 H 0 Z", height=4,
+             replace=True),
+        Part('gnd', {'p': (5, 0)}, "M 5,0 V 4 M 0,4 H 10 L 5,9 Z", replace=True)],
+        title="European symbols", labels={'V1': 'left'})
+
+
+def any_shape() -> Diagram:
+    """Pins on one side, and pins that control: neither lies along a line."""
+    speaker = Part('speaker', {'p': (0, 3), 'n': (0, 7)},
+                   "M 0,3 H 3 M 0,7 H 3 M 3,1 H 6 V 9 H 3 Z "
+                   "M 6,3 L 10,0 V 10 L 6,7")
+    vcvs = Part('vcvs', {'cp': (0, 2), 'cn': (0, 12), 'p': (20, 2), 'n': (20, 12)},
+                "M 0,2 H 3 M 0,12 H 3 M 20,2 H 14 V 3 L 18,7 L 14,11 V 12 H 20 "
+                "M 14,3 L 10,7 L 14,11", width=20, height=14,
+                upright=["M 2,4.5 H 4 M 3,3.5 V 5.5", "M 2,9.5 H 4",
+                         "M 13,5.5 H 15 M 14,4.5 V 6.5", "M 13,9 H 15"])
+    return Diagram([
+        ('V', 'V1', ('a', '0'), r'V_s'), ('R', 'R1', ('a', 'b'), r'R_1'),
+        ('vcvs', 'E1', ('b', '0', 'c', '0'), r'\mu v'),
+        ('speaker', 'LS1', ('c', '0'), r'LS')], {
+        'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'E1': At('(5.5,1.5)'),
+        'LS1': At('(9.5,1.5)')}, parts=[speaker, vcvs],
+        title="pins on any side", labels={'V1': 'left'})
+
+
+#: Each figure, and the line written under it.
 FIGURES = {
     "rectifier": (rectifier, "laid out from its netlist"),
     "bridge": (bridge, "diodes on the slant"),
@@ -123,6 +157,8 @@ FIGURES = {
     "pair": (pair, "the second one with facing='left'"),
     "meters": (meters, "the letters stay level, flat or upright"),
     "rectangular": (rectangular, "the built-in R, replaced"),
+    "european": (european, "V, I, R and gnd replaced"),
+    "any-shape": (any_shape, "a controlled source and a speaker"),
 }
 
 

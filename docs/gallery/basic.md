@@ -116,9 +116,29 @@ placement = {
 draw(netlist, placement, "rectifier.svg", labels={'D1': 'left', 'D3': 'left'})
 ```
 
+## Power supply
+
+A transformer, a diode and a polarized capacitor, whose straight plate is at the
+first node.
+
+```python draw
+from circuit_diagram import Voltage, draw
+
+netlist = [
+    ('V',     'V1', ('a', '0'), 'v_s'),
+    ('L',     'L1', ('a', '0'), None),
+    ('L',     'L2', ('b', 'g'), None),
+    ('T',     'T1', ('L1', 'L2'), '10{:}1'),
+    ('D',     'D1', ('b', 'c'), 'D_1'),
+    ('Cpol',  'C1', ('c', 'g'), 'C'),
+    ('oport', 'P1', ('c', 'g'), None),
+]
+draw(netlist, path="supply.svg", annotations=[Voltage('P1', 'v_o')])
+```
+
 ## Input and output ports
 
-A `port` is a pair of open terminals, `oport` the same as rings.
+A `port` is a pair of open terminals.
 
 ```python draw
 from circuit_diagram import draw
@@ -131,4 +151,44 @@ netlist = [
     ('port', 'P2', ('out', '0'),  None),
 ]
 draw(netlist, path="two-port.svg")
+```
+
+## An output drawn back
+
+`gport` is drawn in grey, with its wires, so the circuit stands out from it.
+
+```python draw
+from circuit_diagram import Voltage, draw
+
+netlist = [
+    ('V',     'V1', ('a', '0'), 'V_s'),
+    ('R',     'R1', ('a', 'b'), 'R_1'),
+    ('R',     'R2', ('b', '0'), 'R_2'),
+    ('gport', 'P1', ('b', '0'), None),
+]
+draw(netlist, path="grey-output.svg", annotations=[Voltage('P1', 'v_o')])
+```
+
+## Terminals with names
+
+`otap` is one ring, for the ends of a circuit. `gtap` is a grey one, here for a
+point to measure at.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('V',    'V1', ('p', '0'), 'V_s'),
+    ('R',    'R1', ('p', 'a'), 'R_s'),
+    ('R',    'R2', ('a', '0'), 'R_p'),
+    ('otap', 'T1', ('a',),     'a'),
+    ('otap', 'T2', ('0',),     'b'),
+    ('gtap', 'T3', ('p',),     'v_1'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'R2': '(3,0)-(3,3)',
+    'T1': '(5,0)', 'T2': '(5,3)', 'T3': '(0,-1)',
+}
+draw(netlist, placement, "terminals.svg",
+     labels={'V1': 'left', 'R2': 'left', 'T3': 'left'})
 ```

@@ -362,6 +362,25 @@ def diode_bridge() -> Diagram:
                    annotations=[Voltage('R1', 'v_o', side='right')])
 
 
+def rings() -> Diagram:
+    """An open and a closed switch, black rings, and labels moved by hand."""
+    netlist = [('V', 'V1', ('a', '0'), r'V_s'),
+               ('cswitch', 'S1', ('a', 'b'), r't \geq 0'),
+               ('R', 'R1', ('b', 'c'), r'R'), ('L', 'L1', ('c', '0'), r'L'),
+               ('switch', 'S2', ('c', 'd'), r't < 0'),
+               ('oport', 'P1', ('d', '0'), None),
+               ('otap', 'T1', ('a',), r'a'), ('otap', 'T2', ('0',), r'b')]
+    placement = {
+        'V1': '(0,0)-(0,3)', 'S1': '(0,0)-(3,0)', 'R1': '(3,0)-(6,0)',
+        'L1': '(6,0)-(6,3)', 'S2': '(6,0)-(9,0)', 'P1': '(11,0)-(11,3)',
+        'T1': '(-2,0)', 'T2': '(-2,3)'}
+    return Diagram(netlist, placement, title="rings and closed switches",
+                   labels={'T1': 'left', 'T2': 'left',
+                           'R1': Label('above', offset=(-0.6, 0))},
+                   annotations=[Voltage('P1', 'v_o'),
+                                Current('R1', 'i', offset=(0.4, 0))])
+
+
 FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "meshes": meshes, "labels": labels, "terminals": terminals,
            "styles": styles, "boxes": boxes, "one-port": one_port,
@@ -370,7 +389,7 @@ FIGURES = {"voltages": voltages, "spans": spans, "currents": currents,
            "scale-1.5": lambda: _ladder(1.5),
            "crossing-gap": lambda: crossing("gap"),
            "crossing-bump": lambda: crossing("bump"),
-           "diodes": diodes, "diode-bridge": diode_bridge}
+           "diodes": diodes, "diode-bridge": diode_bridge, "rings": rings}
 
 
 def build(out: Path) -> list[tuple[str, str, list]]:

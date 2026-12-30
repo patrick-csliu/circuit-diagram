@@ -63,6 +63,23 @@ placement = {
 draw(netlist, placement, "blocks.svg", labels={'T1': 'left'})
 ```
 
+## A box with a cross
+
+`xbox` is a box with a cross and its label beside it, as a Josephson junction is
+drawn.
+
+```python draw
+from circuit_diagram import draw
+
+netlist = [
+    ('I',    'I1', ('a', '0'), 'I_b'),
+    ('xbox', 'J1', ('a', '0'), 'J'),
+    ('C',    'C1', ('a', '0'), 'C'),
+    ('R',    'R1', ('a', '0'), 'R'),
+]
+draw(netlist, path="junction.svg")
+```
+
 ## A network box
 
 A `Box` stands for a circuit you do not draw. It is only in the placement: give
@@ -86,4 +103,22 @@ placement = {
     'W3': '(5,3)-(7,3)',
 }
 draw(netlist, placement, "box.svg", labels={'V1': 'left'})
+```
+
+With wires on one side only, `depth` says how wide it is. `fill` is its colour, and a
+label in brackets has several lines.
+
+```python draw
+from circuit_diagram import Box, draw
+
+netlist = [
+    ('V', 'V1', ('a', 'b'), 'V_s'),
+    ('R', 'R1', ('a', 'c'), 'R_s'),
+]
+placement = {
+    'V1': '(0,0)-(0,3)', 'R1': '(0,0)-(3,0)', 'W1': '(0,3)-(3,3)',
+    'N': Box(left='(3,0)-(3,3)', depth=3, fill='#d9dee3',
+             label=(r'\mathrm{linear}', r'\mathrm{circuit}')),
+}
+draw(netlist, placement, "one-port.svg", labels={'V1': 'left'})
 ```

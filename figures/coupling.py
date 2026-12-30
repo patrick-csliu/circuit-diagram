@@ -364,6 +364,21 @@ def auto_transformer() -> Diagram:
     return Diagram(netlist, annotations=[Coupling('T1', dots=('p', 'n'))])
 
 
+def by_hand() -> Diagram:
+    """The mark, its label, and the word at a core, each given by hand."""
+    netlist = [('V', 'V1', ('s', 'a0'), r'V_s'), ('L', 'L1', ('s', 'a0'), r'L_1'),
+               ('L', 'L2', ('b', 'b0'), r'L_2'), ('L', 'L3', ('b', 'b0'), None),
+               ('L', 'L4', ('c', 'c0'), None), ('R', 'RL', ('c', 'c0'), r'R_L'),
+               ('K', 'M1', ('L1', 'L2'), r'M'), ('T', 'T1', ('L3', 'L4'), r'1{:}n')]
+    placement = {
+        'V1': '(0,0)-(0,3)', 'L1': '(3,0)-(3,3)', 'L2': '(4,0)-(4,3)',
+        'L3': '(7,0)-(7,3)', 'L4': '(8,0)-(8,3)', 'RL': '(11,0)-(11,3)'}
+    return Diagram(netlist, placement, title="marks set by hand",
+                   labels={'V1': 'left'},
+                   annotations=[Coupling('M1', r'k = 0.9', mark='arrows'),
+                                Coupling('T1', word=r'\mathrm{Iron}')])
+
+
 FIGURES = {
     "no-dots": (no_dots, "a K row and nothing else"),
     "dots-same": (dots_same, "dots=('p', 'p')"),
@@ -388,6 +403,7 @@ FIGURES = {
     "auto-one-circuit": (auto_one_circuit, "from the netlist alone"),
     "transformer": (transformer, "a T row: an ideal transformer"),
     "auto-transformer": (auto_transformer, "from the netlist alone"),
+    "by-hand": (by_hand, "mark='arrows' with a label of its own, and word="),
 }
 
 

@@ -130,6 +130,29 @@ draw(netlist, placement, "summing.svg",
      labels={'T1': 'left', 'T2': 'left'})
 ```
 
+## Facing left
+
+`facing='left'` puts the output on the left, as in a path that feeds back.
+
+```python draw
+from circuit_diagram import OpAmp, draw
+
+netlist = [
+    ('tap',    'T1', ('in',),           'v_i'),
+    ('R',      'R1', ('in', 'e'),       'R_1'),
+    ('square', 'B1', ('e', 'out'),      'G'),
+    ('tap',    'T2', ('out',),          'v_o'),
+    ('opamp',  'U1', ('out', 'f', 'f'), None),      # a follower
+    ('R',      'R2', ('e', 'f'),        'R_2'),
+]
+placement = {
+    'T1': '(0,0)', 'R1': '(0,0)-(3,0)', 'B1': '(3,0)-(7,0)', 'T2': '(8,0)',
+    'R2': '(3,0)-(3,3)',
+    'U1': OpAmp('(5.5,3)', facing='left'),
+}
+draw(netlist, placement, "facing-left.svg", labels={'T1': 'left'})
+```
+
 ## Power supplies
 
 A fourth and a fifth net are the supplies.

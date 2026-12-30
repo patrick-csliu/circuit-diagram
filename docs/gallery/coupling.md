@@ -113,6 +113,25 @@ draw(netlist, placement, "centre-tap.svg", annotations=marks,
      labels={'V1': 'left'})
 ```
 
+## Another mark and label
+
+`mark='arrows'` points at the coils, and a label given here takes the place of the
+row's own.
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', '0'), 'L_1'),
+    ('L', 'L2', ('b', 'c'), 'L_2'),
+    ('R', 'R1', ('b', 'c'), 'R'),
+    ('K', 'M1', ('L1', 'L2'), 'M'),
+]
+marks = [Coupling('M1', r'k = 0.9', mark='arrows')]
+draw(netlist, path="arrows.svg", annotations=marks)
+```
+
 ## Ideal transformer
 
 A `T` line, with the turns ratio as its label.
@@ -130,4 +149,22 @@ netlist = [
 ]
 marks = [Coupling('T1', dots=('p', 'p'))]
 draw(netlist, path="transformer.svg", annotations=marks)
+```
+
+## Another word at the core
+
+`word` takes the place of "Ideal"; `word=''` leaves it out.
+
+```python draw
+from circuit_diagram import Coupling, draw
+
+netlist = [
+    ('V', 'V1', ('a', '0'), 'V_s'),
+    ('L', 'L1', ('a', '0'), None),
+    ('L', 'L2', ('c', 'd'), None),
+    ('R', 'R2', ('c', 'd'), 'R_2'),
+    ('T', 'T1', ('L1', 'L2'), '1{:}2'),
+]
+marks = [Coupling('T1', word=r'\mathrm{Iron}')]
+draw(netlist, path="iron.svg", annotations=marks)
 ```
