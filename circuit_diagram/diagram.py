@@ -684,6 +684,7 @@ def _check_hints(circuit, placement, arrange) -> None:
             "a figure is either placed or laid out: give placement= with every "
             "part, or arrange= with a few hints, not both")
     from .box import Box
+    from .partial import is_word
     for name, value in arrange.items():
         if isinstance(value, Box):
             raise PlacementError(
@@ -694,6 +695,11 @@ def _check_hints(circuit, placement, arrange) -> None:
                 f"arrange: {name!r} is not in the netlist, and the wires are laid "
                 f"out too, so they take no hints"
                 f"{did_you_mean(name, circuit.components)}")
+        if isinstance(value, str) and value.strip().isalpha() and not is_word(value):
+            raise PlacementError(
+                f"arrange: {name}: {value!r} is not a hint. Write 'left' or "
+                f"'right' for an edge, or two points for how it stands, as "
+                f"'(0,0)-(0,3)'")
         if isinstance(value, tuple(spec_kinds().values())):
             raise PlacementError(
                 f"arrange: {name} is placed by {type(value).__name__}(...), and "

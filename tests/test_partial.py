@@ -96,7 +96,7 @@ def test_words_may_place_every_part_there_is():
     ({'V1': 'left', 'C2': 'right', 'C1': 'left'}, 'one part can stand'),
     ({'G': 'left'}, 'two pins'),
     ({'V9': 'left'}, 'not in the netlist'),
-    ({'V1': 'top'}, 'cannot read placement'),
+    ({'V1': 'top'}, "'top' is not a hint. Write 'left' or 'right'"),
 ])
 def test_a_word_used_wrongly_says_what_to_write(placement, says):
     with pytest.raises(PlacementError, match=says):
